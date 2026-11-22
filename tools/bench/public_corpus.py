@@ -103,7 +103,7 @@ def run(split, args):
         raise ValueError("supply one logical CPU per distinct available physical core")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         raise ValueError("invalid solver timeout")
-    profiles = CONFIGS["public-cnf"]
+    profiles = CONFIGS[args.config]
     per_instance = len(profiles) * math.ceil(args.timeout)
     worst = per_instance * len(rows)
     if args.core_seconds < worst:
@@ -122,14 +122,15 @@ def run(split, args):
                      for key in ("path", "original_source_path")}
             slice_manifest.append({**item, **paths})
         write_json(shard_manifest, {**original, "instances": slice_manifest})
-        argv = [sys.executable, str(ROOT / "tools/bench/run.py"), "--suite", suite, "--config", "public-cnf",
+        argv = [sys.executable, str(ROOT / "tools/bench/run.py"), "--suite", suite, "--config", args.config,
                 "--manifest", str(shard_manifest), "--output", str(worker), "--cpu", str(cpu),
                 "--timeout", str(args.timeout), "--checker-timeout", str(args.checker_timeout),
                 "--file-mib", str(args.file_mib), "--core-seconds", str(len(cases) * per_instance),
-                "--order-seed", str(args.order_seed + index)]
+                "--order-seed", str(args.order_seed + index), "--candidate", str(args.candidate.resolve())]
         shards.append((worker, argv))
     write_json(target / "schedule.json", {"lock_sha256": sha256(LOCK), "manifest_sha256": sha256(input_file),
                                           "started_utc": started, "split": split, "workers": shards_as_json(shards),
+                                          "config": args.config, "profiles": profiles,
                                           "solver_budget_core_seconds": args.core_seconds,
                                           "worst_case_solver_core_seconds": worst})
     print(f"{len(rows) * len(profiles)} trials, {len(cpus)} independent workers, bound {worst} core-seconds",
@@ -193,6 +194,8 @@ def main():
     cli.add_argument("--output", type=Path, required=True)
     cli.add_argument("--cache", type=Path, default=DEPS / "sat2026/public30")
     cli.add_argument("--manifest", type=Path)
+    cli.add_argument("--config", choices=("public-cnf", "public-structured"), default="public-cnf")
+    cli.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")
     cli.add_argument("--cpus", type=int, nargs="+", default=[min(os.sched_getaffinity(0))])
     cli.add_argument("--timeout", type=float, default=30)
     cli.add_argument("--checker-timeout", type=float, default=180)

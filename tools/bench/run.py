@@ -180,6 +180,8 @@ def run(args):
     native = args.suite.endswith("-native")
     diagnostic = args.config == "gauss"
     choices = {SUITE_CONFIGS[args.suite]}
+    if args.suite in PUBLIC_TIMEOUTS:
+        choices.add("public-structured")
     if args.suite == "public-development":
         choices.update(("proof-policy", "proof-encoding-public"))
     elif args.suite in {"pivot", "pivot-native"}:

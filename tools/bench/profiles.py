@@ -31,6 +31,7 @@ BINARY_XOR = {f"{name}-binary": XOR_MODES[name] for name in
 PROFILES.update({profile: ("candidate", "xor") for profile in BINARY_XOR})
 PROFILES["adaptive-xor-binary"] = ("candidate", "component")
 PROFILES["adaptive-structured"] = ("candidate", "component")
+PROFILES["adaptive-structured-gated"] = ("candidate", "component")
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 SEPARATOR = {"separator-flat": "off", "separator-symbolic": "symbolic", "separator-conditioned": "separator"}
@@ -76,6 +77,8 @@ CONFIGS = {
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "frozen-native": ("policy-adaptive", "xor-native-off", "cms-native"),
     "public-cnf": ("policy-adaptive", "candidate", "cadical-full", "kissat", "cms-parity"),
+    "public-structured": ("policy-adaptive", "adaptive-structured-gated", "candidate", "cadical-full",
+                          "kissat", "cms-parity"),
     "proof-policy": (*PROOF_CONTROLS, "candidate"),
     "proof-policy-native": (*PROOF_CONTROLS, "xor-native-off"),
     "pivot": ("xor-rebuild", "xor-trail", "xor-pivot", "kissat", "cms-parity"),
@@ -109,9 +112,11 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--xor={BINARY_XOR[profile]}", "--proof-format=xor-binary"])
         if profile == "adaptive-xor-binary":
             flags.extend(["--policy=adaptive", "--proof-format=xor-binary"])
-        if profile == "adaptive-structured":
+        if profile in {"adaptive-structured", "adaptive-structured-gated"}:
             flags.extend(["--policy=adaptive-pivot", "--proof-format=auto-binary", "--xor-split=root",
                           "--cdcl-chrono=backend"])
+        if profile == "adaptive-structured-gated":
+            flags.append("--local-search=adaptive")
         if profile in DECOMPOSE:
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in STRUCTURAL:
