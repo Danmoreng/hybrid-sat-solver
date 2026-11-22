@@ -15,7 +15,7 @@ from build_deps import ARTIFACTS, SOURCES
 from generate import encode, generate_case
 from process import execute
 from profiles import checker_result, failure_kind, run_case
-from validate.model import read_status, verify
+from validate.model import read_formula, read_status, verify
 
 LIMITS = {"solver_wall_seconds": 3, "checker_wall_seconds": 5, "memory_bytes": None, "cpu": None}
 EDGE = [
@@ -24,6 +24,7 @@ EDGE = [
     (3, [[3], [-3]], "p cnf 3 2\n3 0\n-3 0\n"),
     (5, [[2, 2, -3], [2, -2], [-5]], "p cnf 5 3\n2 2 -3 0\n2 -2 0\n-5 0\n"),
     (4, [[1, -3], [4]], "c wrapped input\r\np cnf 4 2\r\n1\r\n-3 0 4 0\r\n"),
+    (5, [[1, -2], [5]], "\tcomment\n\tp cnf\v5\t2 \r\n1\f-2 0\t5 0"),
     (9, [[9], [-7, 2]], "p cnf 9 2\n9 0\n-7 2 0\n"),
 ]
 MALFORMED = [
@@ -31,6 +32,7 @@ MALFORMED = [
     "p cnf 1 0\n0\n", "p cnf 1 1\n2 0\n", "p cnf 1 1\n-2147483648 0\n",
     "p cnf 1 1\n-00\n", "p cnf 1 2\n1 0\n", "p cnf 1 1\n1 0 1\n",
     "p cnf 1 1\np cnf 1 1\n", "p cnf 2147483648 0\n", "1 0\n",
+    "p cnf 1 1\n1\x000\n", "p cnf 1 1\n+1 0\n",
 ]
 
 
@@ -67,7 +69,7 @@ def expect_status(argv, folder, label, expected, formula):
     if expected == "SAT":
         assigned = verify(formula, stdout)
         if label == "candidate":
-            assert assigned == int(formula.read_text().split("p cnf ")[1].split()[0])
+            assert assigned == read_formula(formula)[0]
     return stdout
 
 

@@ -2,12 +2,29 @@
 
 #include <charconv>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
 namespace {
+bool space(char ch) {
+    return ch == ' ' || (ch >= '\t' && ch <= '\r');
+}
+
+std::string_view next_token(std::string_view& line) {
+    std::size_t first = 0;
+    while (first < line.size() && space(line[first])) {
+        ++first;
+    }
+    std::size_t end = first;
+    while (end < line.size() && !space(line[end])) {
+        ++end;
+    }
+    const auto token = line.substr(first, end - first);
+    line.remove_prefix(end);
+    return token;
+}
+
 int integer(std::string_view token) {
     int value;
     const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
@@ -26,14 +43,17 @@ Cnf read_dimacs(std::istream& input, bool native) {
     bool pending = false;
     std::string line;
     while (std::getline(input, line)) {
-        std::istringstream row(line);
-        std::string token;
-        if (!(row >> token) || token.front() == 'c') {
+        std::string_view row(line);
+        auto token = next_token(row);
+        if (token.empty() || token.front() == 'c') {
             continue;
         }
         if (declared_clauses < 0) {
-            std::string format, variables, count, extra;
-            if (token != "p" || !(row >> format >> variables >> count) || format != "cnf" || row >> extra) {
+            const auto format = next_token(row);
+            const auto variables = next_token(row);
+            const auto count = next_token(row);
+            if (token != "p" || format != "cnf" || variables.empty() || count.empty() ||
+                !next_token(row).empty()) {
                 throw std::runtime_error("expected 'p cnf <variables> <clauses>'");
             }
             cnf.variables = integer(variables);
@@ -46,7 +66,8 @@ Cnf read_dimacs(std::istream& input, bool native) {
         if (native && token == "x" && !pending && !xor_row) {
             xor_row = true;
             cnf.xors.emplace_back();
-            if (!(row >> token)) {
+            token = next_token(row);
+            if (token.empty()) {
                 continue;
             }
         }
@@ -67,7 +88,8 @@ Cnf read_dimacs(std::istream& input, bool native) {
                 xor_row = false;
                 ++clauses;
             }
-        } while (row >> token);
+            token = next_token(row);
+        } while (!token.empty());
     }
     if (!input.eof() || declared_clauses < 0 || clauses != declared_clauses || pending || xor_row) {
         throw std::runtime_error("incomplete DIMACS input or clause count mismatch");
