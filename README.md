@@ -63,4 +63,4 @@ python3 tools/bench/report.py --run-dir results/m35-cnf
 python3 tools/bench/report.py --run-dir results/m35-native
 ```
 
-[The XOR experiment specification](docs/m3-m5-experiment.md) defines the hypotheses, controls and promotion criteria.
+[The XOR experiment specification](docs/m3-m5-experiment.md) defines the hypotheses, controls and promotion criteria. [The M3–M5 report](docs/m3-m5-results.md) contains the measured comparison and correctness evidence.
