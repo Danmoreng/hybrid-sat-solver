@@ -1,0 +1,8 @@
+[
+  {"id":"frontier-path-96-sat","family":"ordered-path","kind":"frontier-path","stages":96,"sat":true,"expected_status":"SAT"},
+  {"id":"frontier-path-96-unsat","family":"ordered-path","kind":"frontier-path","stages":96,"sat":false,"expected_status":"UNSAT"},
+  {"id":"frontier-path-640-sat","family":"ordered-path","kind":"frontier-path","stages":640,"sat":true,"expected_status":"SAT"},
+  {"id":"frontier-path-640-unsat","family":"ordered-path","kind":"frontier-path","stages":640,"sat":false,"expected_status":"UNSAT"},
+  {"id":"frontier-grouped-96-unsat","family":"order-control","kind":"frontier-path","stages":96,"sat":false,"grouped":true,"expected_status":"UNSAT"},
+  {"id":"frontier-pigeon-control","family":"ordinary-control","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"}
+]

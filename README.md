@@ -125,6 +125,8 @@ python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 38
 
 `--decompose=cached` reuses verified SAT models for exactly matching compact components within the same query.
 
+`--decompose=frontier` tries a bounded Boolean dynamic program in local variable order. The independent component checker verifies a frontier contradiction by reverse elimination.
+
 For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
 
 ```sh

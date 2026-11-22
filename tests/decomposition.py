@@ -10,6 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/validate"))
 from model import read_formula, read_model
+from frontier import contradiction
 
 VERIFY = ROOT / "tools/validate/component.py"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -59,7 +60,8 @@ def random_queries(exe, directory):
         assert independent == [(p, tuple(r)) for p, r in rows]
         witnesses = [bits for bits in product((False, True), repeat=n)
                      if valid(independent, scope, dict(enumerate(bits, 1)))]
-        for mode in ("off", "exact", "symbolic"):
+        assert contradiction(n, independent + [(False, (lit,)) for lit in scope]) == (not witnesses)
+        for mode in ("off", "exact", "symbolic", "frontier"):
             result = run([exe, "--native-xor", f"--decompose={mode}",
                           *(["--assume", "-1"] if scope else []), source], {10 if witnesses else 20})
             if witnesses:
@@ -153,6 +155,24 @@ def cached_components(exe, directory):
     run(check, {1})
 
 
+def frontier_components(exe, directory):
+    source, proof, bad = (directory / name for name in ("frontier.xnf", "frontier.proof", "bad-frontier.proof"))
+    rows = [(True, [-1, 2, 2]), (True, [-2]), (False, [1, 2, 3])]
+    query(source, 3, rows)
+    args = [exe, "--native-xor", "--decompose=frontier", "--proof-format=auto-binary", "--proof", proof]
+    scope = ["--assume", "-3"]
+    result = run([*args, *scope, source], {20})
+    assert "frontier=1 " in result.stderr and b"hybrid-frontier " in proof.read_bytes()
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
+    run([*check, proof, *scope], {0})
+    payload = proof.read_bytes()
+    bad.write_bytes(payload[:-2] + (b"a" if payload[-2:-1] != b"a" else b"b") + b"\n")
+    run([*check, bad, *scope], {1})
+    result = run([*args, source], {10})
+    assert "frontier=1 " in result.stderr
+    assert valid(rows, [], read_model(result.stdout.splitlines(), 3))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -163,4 +183,5 @@ if __name__ == "__main__":
         certificates(args.candidate, directory)
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
-        print("64 exhaustive component systems, scoped cache hits, conditioned native XOR and certificate mutations passed.")
+        frontier_components(args.candidate, directory)
+        print("64 exhaustive component systems, width elimination, scoped cache hits, conditioned XOR and certificate mutations passed.")

@@ -157,6 +157,36 @@ def cached_parts(spec):
     return width * spec["count"], clauses, equations
 
 
+def frontier_path(spec):
+    stages = spec["stages"]
+    grouped = spec.get("grouped", False)
+
+    def wires(stage):
+        return tuple(1 + stage + bit * (stages + 1) if grouped else 1 + 3 * stage + bit for bit in range(3))
+
+    clauses = [[wires(0)[1]]]
+    equations = []
+    for i in range(stages):
+        a, b, c = wires(i)
+        x, y, z = wires(i + 1)
+        for values in product((False, True), repeat=4):
+            av, bv, cv, xv = values
+            if xv != (bv ^ (av and cv)):
+                clauses.append([-var if bit else var for var, bit in zip((a, b, c, x), values)])
+        equations.extend([([c, y], 0), ([a, z], 0)])
+
+    def advance(value):
+        a, b, c = (bool(value & (1 << bit)) for bit in range(3))
+        return (b ^ (a and c)) | (c << 1) | (a << 2)
+
+    reachable = {value for value in range(8) if value & 2}
+    for _ in range(stages):
+        reachable = {advance(state) for state in reachable}
+    target = min(reachable if spec["sat"] else set(range(8)) - reachable)
+    clauses.extend([[var if target & (1 << bit) else -var] for bit, var in enumerate(wires(stages))])
+    return 3 * (stages + 1), clauses, equations
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -188,6 +218,8 @@ def generate_case(spec):
         variables, clauses, xors = separator_case(spec)
     elif kind == "cached-parts":
         variables, clauses, xors = cached_parts(spec)
+    elif kind == "frontier-path":
+        variables, clauses, xors = frontier_path(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -222,7 +254,7 @@ def materialize(output):
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
-                             "separator", "component-cache")}
+                             "separator", "component-cache", "frontier")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

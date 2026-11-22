@@ -35,7 +35,8 @@ DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 SEPARATOR = {"separator-flat": "off", "separator-symbolic": "symbolic", "separator-conditioned": "separator"}
 CACHED = {"cache-flat": "off", "cache-symbolic": "symbolic", "cache-model": "cached"}
-STRUCTURAL = {**SEPARATOR, **CACHED}
+FRONTIER = {"frontier-flat": "off", "frontier-symbolic": "symbolic", "frontier-dp": "frontier"}
+STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
@@ -53,6 +54,7 @@ CONFIGS = {
     "components-native": ("xor-native-off", "xor-native-root", "decomp-exact", "decomp-symbolic", "cms-native"),
     "separator": tuple(SEPARATOR),
     "component-cache": tuple(CACHED),
+    "frontier": tuple(FRONTIER),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),

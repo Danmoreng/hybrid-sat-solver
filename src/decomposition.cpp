@@ -3,6 +3,7 @@
 #include "input_digest.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -219,7 +221,7 @@ State evaluate(const std::vector<SourceRow>& source, std::span<const std::int8_t
     return any_open ? State::open : State::satisfied;
 }
 
-enum class Kind { none, two_sat, horn, affine, bdd };
+enum class Kind { none, two_sat, horn, affine, bdd, frontier };
 struct Attempt {
     int status = 0;
     Kind kind = Kind::none;
@@ -332,6 +334,119 @@ Attempt affine(const std::vector<SourceRow>& source, int variables) {
 
 struct LimitReached {};
 
+Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::size_t& work, Stats& stats) {
+    if (variables > 8192 || source.size() > 50'000 || work == 0) {
+        return {};
+    }
+    constexpr std::size_t maximum_width = 12;
+    constexpr auto absent = std::numeric_limits<std::uint16_t>::max();
+    std::vector<std::vector<const SourceRow*>> ending(variables + 1);
+    std::vector<int> last(variables + 1);
+    for (const auto& row : source) {
+        if (row.literals.empty()) {
+            return {20, Kind::frontier, {}, 0};
+        }
+        std::size_t bound = row.literals.size();
+        if (bound > 2 * (maximum_width + 1) || bound > work) {
+            ++stats.frontier_budget_stops;
+            return {};
+        }
+        work -= bound;
+        int end = 0;
+        for (const int lit : row.literals) {
+            end = std::max(end, std::abs(lit));
+        }
+        ending[end].push_back(&row);
+        for (const int lit : row.literals) {
+            auto& seen = last[std::abs(lit)];
+            seen = std::max(seen, end);
+        }
+    }
+    struct Test {
+        unsigned positive = 0, negative = 0;
+        bool parity = false, rhs = true;
+
+        bool holds(unsigned value) const {
+            return parity ? ((std::popcount(value & positive) & 1) == rhs)
+                          : ((value & positive) || (~value & negative));
+        }
+    };
+    std::vector<int> live;
+    std::vector<std::vector<std::uint16_t>> routes(variables + 1);
+    routes[0].push_back(0);
+    for (int var = 1; var <= variables; ++var) {
+        const std::size_t bit = live.size();
+        live.push_back(var);
+        std::vector<unsigned> keep;
+        for (std::size_t i = 0; i < live.size(); ++i) {
+            if (last[live[i]] > var) {
+                keep.push_back(i);
+            }
+        }
+        const auto& previous = routes[var - 1];
+        const std::size_t cost = 2 * previous.size() * (1 + keep.size() + ending[var].size());
+        if (keep.size() > maximum_width || cost > work) {
+            ++stats.frontier_budget_stops;
+            return {};
+        }
+        work -= cost;
+        stats.frontier_width = std::max(stats.frontier_width, keep.size());
+        std::vector<Test> tests;
+        tests.reserve(ending[var].size());
+        for (const auto* row : ending[var]) {
+            Test next;
+            next.parity = row->parity;
+            for (const int lit : row->literals) {
+                const auto pos = std::ranges::lower_bound(live, std::abs(lit)) - live.begin();
+                const auto mask = 1U << pos;
+                if (next.parity) {
+                    next.positive ^= mask;
+                    next.rhs ^= lit < 0;
+                } else {
+                    (lit > 0 ? next.positive : next.negative) |= mask;
+                }
+            }
+            tests.push_back(next);
+        }
+        auto& following = routes[var];
+        following.resize(1U << keep.size(), absent);
+        stats.frontier_states += following.size();
+        bool reachable = false;
+        for (unsigned prior = 0; prior < previous.size(); ++prior) {
+            if (previous[prior] == absent) {
+                continue;
+            }
+            for (unsigned value = 0; value < 2; ++value) {
+                const unsigned mask = prior | (value << bit);
+                if (std::ranges::any_of(tests, [mask](const auto& test) { return !test.holds(mask); })) {
+                    continue;
+                }
+                unsigned index = 0;
+                for (std::size_t i = 0; i < keep.size(); ++i) {
+                    index |= ((mask >> keep[i]) & 1U) << i;
+                }
+                following[index] = static_cast<std::uint16_t>(2U * prior + value);
+                reachable = true;
+            }
+        }
+        if (!reachable) {
+            return {20, Kind::frontier, {}, 0};
+        }
+        for (std::size_t i = 0; i < keep.size(); ++i) {
+            live[i] = live[keep[i]];
+        }
+        live.resize(keep.size());
+    }
+    std::vector<std::int8_t> model(variables + 1);
+    unsigned index = 0;
+    for (int var = variables; var > 0; --var) {
+        const auto choice = routes[var][index];
+        model[var] = choice & 1 ? 1 : -1;
+        index = choice >> 1;
+    }
+    return {10, Kind::frontier, std::move(model), 0};
+}
+
 Attempt bdd(const std::vector<SourceRow>& source, int variables,
             std::size_t& visits, Stats& stats) {
     if (variables > 14 || visits == 0) {
@@ -386,7 +501,7 @@ Attempt bdd(const std::vector<SourceRow>& source, int variables,
     return {10, Kind::bdd, std::move(value)};
 }
 
-Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, Stats& stats) {
+Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, std::size_t& width_work, Stats& stats) {
     const auto source = rows(formula);
     auto result = two_sat(source, formula.variables);
     if (!result.status) {
@@ -395,7 +510,10 @@ Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, Stats& s
     if (!result.status) {
         result = affine(source, formula.variables);
     }
-    if (!result.status && mode == Mode::symbolic) {
+    if (!result.status && mode == Mode::frontier) {
+        result = frontier_dp(source, formula.variables, width_work, stats);
+    }
+    if (!result.status && (mode == Mode::symbolic || mode == Mode::frontier)) {
         result = bdd(source, formula.variables, visits, stats);
     }
     if (result.status == 10 && evaluate(source, result.values) != State::satisfied) {
@@ -405,6 +523,7 @@ Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, Stats& s
     stats.horn += result.kind == Kind::horn;
     stats.affine += result.kind == Kind::affine;
     stats.bdd += result.kind == Kind::bdd;
+    stats.frontier += result.kind == Kind::frontier;
     return result;
 }
 
@@ -651,14 +770,17 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     };
     std::unique_ptr<Temporary> temp;
     std::size_t remaining_bdd = 240'000;
+    std::size_t remaining_frontier = 2'000'000;
     for (const auto& indices : groups) {
         const auto part = compact(source, indices);
         auto key = cache ? ModelCache::key(part.formula) : std::string{};
         const auto hit = key.empty() ? nullptr : cache->find(key);
         stats.cache_hits += hit != nullptr;
         stats.cache_misses += !hit && !key.empty();
-        auto attempt = hit ? Attempt{10, Kind::none, *hit} : specialized(part.formula, mode, remaining_bdd, stats);
-        const bool direct_proof = attempt.kind == Kind::two_sat || attempt.kind == Kind::horn;
+        auto attempt = hit ? Attempt{10, Kind::none, *hit}
+                           : specialized(part.formula, mode, remaining_bdd, remaining_frontier, stats);
+        const bool direct_proof = attempt.kind == Kind::two_sat || attempt.kind == Kind::horn ||
+            attempt.kind == Kind::frontier;
         if (!attempt.status && groups.size() == 1) {
             ++stats.backend;
             auto fallback = solve_cnf(input, options);
@@ -701,10 +823,14 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
             }
             std::ofstream out(temp->path);
             out.exceptions(std::ios::badbit | std::ios::failbit);
-            if (attempt.rup_unit) {
-                out << attempt.rup_unit << " 0\n";
+            if (attempt.kind == Kind::frontier) {
+                out << "hybrid-frontier 1 " << input_digest(serialize(part.formula)) << '\n';
+            } else {
+                if (attempt.rup_unit) {
+                    out << attempt.rup_unit << " 0\n";
+                }
+                out << "0\n";
             }
-            out << "0\n";
             out.close();
         }
         if (attempt.status == 20 && options.proof) {
@@ -743,6 +869,8 @@ void log(std::ostream& out, const Stats& s) {
         << " certified_by_backend=" << s.certified_by_backend << " separator=" << s.separator
         << " separator_candidates=" << s.separator_candidates << " conditioned_branches=" << s.conditioned_branches
         << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
+        << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
+        << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
         << '\n';
 }
 
