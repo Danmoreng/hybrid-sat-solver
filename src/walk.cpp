@@ -15,7 +15,7 @@ struct Occurrence {
 };
 }  // namespace
 
-WalkResult walk_four_cnf(const Cnf& formula) {
+WalkResult walk_four_cnf(const Cnf& formula, bool stop_early) {
     const auto variables = static_cast<std::size_t>(formula.variables);
     const auto clauses = formula.literals.size() / 5;
     if (variables < 48 || variables > 256 || formula.literals.size() % 5 ||
@@ -64,6 +64,9 @@ WalkResult walk_four_cnf(const Cnf& formula) {
     auto best = values;
 
     while (!pending.empty() && result.work < work_limit) {
+        if (stop_early && result.work >= 60'000 && 2 * result.best > result.initial) {
+            break;
+        }
         const auto clause = pending[random() % pending.size()];
         const auto* row = formula.literals.data() + 5 * clause;
         const auto offset = random() % 4;

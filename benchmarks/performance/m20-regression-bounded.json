@@ -1,0 +1,397 @@
+{
+  "format": "cnf",
+  "order_seed": 220261324,
+  "cases": [
+    {
+      "id": "01-affine-sparse-sat",
+      "family": "affine",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/9e9fabb8cbee4a1d7a148e520f4251bd26b76c2269db8ca3c4e6d092302a143d.cnf",
+          "sha256": "9e9fabb8cbee4a1d7a148e520f4251bd26b76c2269db8ca3c4e6d092302a143d"
+        }
+      }
+    },
+    {
+      "id": "02-affine-sparse-unsat",
+      "family": "affine",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/c146d539f2cfb6d1ef927cd1b3517ba4b7931584147a848400906772e76c7439.cnf",
+          "sha256": "c146d539f2cfb6d1ef927cd1b3517ba4b7931584147a848400906772e76c7439"
+        }
+      }
+    },
+    {
+      "id": "03-affine-dense-sat",
+      "family": "affine",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/eb7a2e17966f334b23505cfd4db3582132fc49fd65f73bebc832d2d5851fc0dd.cnf",
+          "sha256": "eb7a2e17966f334b23505cfd4db3582132fc49fd65f73bebc832d2d5851fc0dd"
+        }
+      }
+    },
+    {
+      "id": "04-affine-dense-unsat",
+      "family": "affine",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/74206953ad3f5e67c86ee2403797b1f310ab3e90070787d385b4a5801e81e56f.cnf",
+          "sha256": "74206953ad3f5e67c86ee2403797b1f310ab3e90070787d385b4a5801e81e56f"
+        }
+      }
+    },
+    {
+      "id": "05-tseitin-sat",
+      "family": "tseitin",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/86cdda2661269cf6d9ddc647968f43c98ae9806f3f723296b18bd6c17d5b64c6.cnf",
+          "sha256": "86cdda2661269cf6d9ddc647968f43c98ae9806f3f723296b18bd6c17d5b64c6"
+        }
+      }
+    },
+    {
+      "id": "06-tseitin-unsat",
+      "family": "tseitin",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/1b1402aa327686d5ad25a74b3fdfc21bef6bbd759cb3e5c7b24371d829362ede.cnf",
+          "sha256": "1b1402aa327686d5ad25a74b3fdfc21bef6bbd759cb3e5c7b24371d829362ede"
+        }
+      }
+    },
+    {
+      "id": "07-tseitin-sat",
+      "family": "tseitin",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/ea1346d0c07a489712d86db8019771f7b58f5fb1dff0eaf3214f9b6ea218435b.cnf",
+          "sha256": "ea1346d0c07a489712d86db8019771f7b58f5fb1dff0eaf3214f9b6ea218435b"
+        }
+      }
+    },
+    {
+      "id": "08-tseitin-unsat",
+      "family": "tseitin",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/d377230ab5a9acea2124464b0d22e702690d790832c4171ebb3f29d797440cb6.cnf",
+          "sha256": "d377230ab5a9acea2124464b0d22e702690d790832c4171ebb3f29d797440cb6"
+        }
+      }
+    },
+    {
+      "id": "09-guarded-sat",
+      "family": "mixed",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/a82eb3454d476f1d85cbe5053aa3d7726839f961cc2afc0f9fd09752217075c2.cnf",
+          "sha256": "a82eb3454d476f1d85cbe5053aa3d7726839f961cc2afc0f9fd09752217075c2"
+        }
+      }
+    },
+    {
+      "id": "10-guarded-unsat",
+      "family": "mixed",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/13ac05683f9ec2437254d6c70728aab5f27e1efe7ed26e49978c8be675988713.cnf",
+          "sha256": "13ac05683f9ec2437254d6c70728aab5f27e1efe7ed26e49978c8be675988713"
+        }
+      }
+    },
+    {
+      "id": "11-guarded-sat",
+      "family": "mixed",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/76b1f47015853a0cfd4cd67e1264699addfc52a13d7316bdef8e0b0a24bfb495.cnf",
+          "sha256": "76b1f47015853a0cfd4cd67e1264699addfc52a13d7316bdef8e0b0a24bfb495"
+        }
+      }
+    },
+    {
+      "id": "12-guarded-unsat",
+      "family": "mixed",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/b85e61b62fe7a8def38dde13cbaea3f3486285f8930baa74aa9da30ea78a9901.cnf",
+          "sha256": "b85e61b62fe7a8def38dde13cbaea3f3486285f8930baa74aa9da30ea78a9901"
+        }
+      }
+    },
+    {
+      "id": "13-duplicate-equivalence",
+      "family": "equivalence",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/f8234565c01ccacc2fc1e6009f87ef5e649aaad7b0a4d5e05715f0ee9ed107db.cnf",
+          "sha256": "f8234565c01ccacc2fc1e6009f87ef5e649aaad7b0a4d5e05715f0ee9ed107db"
+        }
+      }
+    },
+    {
+      "id": "14-consensus-equivalence",
+      "family": "equivalence",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/96b60ba8cb0e6680f1af771ac9906d6b9b9709b1b5cf7cb5fe38462d52801999.cnf",
+          "sha256": "96b60ba8cb0e6680f1af771ac9906d6b9b9709b1b5cf7cb5fe38462d52801999"
+        }
+      }
+    },
+    {
+      "id": "15-consensus-mutant",
+      "family": "equivalence",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/d91674ac5562bd8546bbaec5241e97fb878c576caf312eb99851f99f068a65f9.cnf",
+          "sha256": "d91674ac5562bd8546bbaec5241e97fb878c576caf312eb99851f99f068a65f9"
+        }
+      }
+    },
+    {
+      "id": "16-scoped-difference",
+      "family": "equivalence",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/424e6e086e0c55a409c5576d124dda88fa8ce0bd6090d44a7e080bd0c3e9d62d.cnf",
+          "sha256": "424e6e086e0c55a409c5576d124dda88fa8ce0bd6090d44a7e080bd0c3e9d62d"
+        }
+      }
+    },
+    {
+      "id": "17-adder-equivalence",
+      "family": "arithmetic",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/7cb37c5837bd79efaee5d011b58464fb7ab906110e07579f9bf041a8f2180856.cnf",
+          "sha256": "7cb37c5837bd79efaee5d011b58464fb7ab906110e07579f9bf041a8f2180856"
+        }
+      }
+    },
+    {
+      "id": "18-adder-mutant",
+      "family": "arithmetic",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/a807b2592abb25980c1cdefddbb98106393bfa169c1e6027e6f9d638714fbbf9.cnf",
+          "sha256": "a807b2592abb25980c1cdefddbb98106393bfa169c1e6027e6f9d638714fbbf9"
+        }
+      }
+    },
+    {
+      "id": "19-multiplier-commutativity",
+      "family": "arithmetic",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/9b0028b300f7b27d60b624d5d17cf7dae4cef6c54b0494497e70153f9cfdd6f3.cnf",
+          "sha256": "9b0028b300f7b27d60b624d5d17cf7dae4cef6c54b0494497e70153f9cfdd6f3"
+        }
+      }
+    },
+    {
+      "id": "20-nontrivial-full-product",
+      "family": "arithmetic",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/ca5c593df5f5173d49a750864c225012da602a340bd8ac6c85a4443ac1010dcd.cnf",
+          "sha256": "ca5c593df5f5173d49a750864c225012da602a340bd8ac6c85a4443ac1010dcd"
+        }
+      }
+    },
+    {
+      "id": "21-sha1-fixed-conflict",
+      "family": "hash",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/dec806b6f40f4e737554fdbffc7b3363a11ed9a4027a9467d9e37c07bfbdb913.cnf",
+          "sha256": "dec806b6f40f4e737554fdbffc7b3363a11ed9a4027a9467d9e37c07bfbdb913"
+        }
+      }
+    },
+    {
+      "id": "22-sha2-planted",
+      "family": "hash",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/95a17839c9b5334cc8d9f9459c8ecf6174114b20fa1f6032e79fa5c5f5fc927c.cnf",
+          "sha256": "95a17839c9b5334cc8d9f9459c8ecf6174114b20fa1f6032e79fa5c5f5fc927c"
+        }
+      }
+    },
+    {
+      "id": "23-sha3-planted",
+      "family": "hash",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/6b94f2abc2d748ba1876a1c44c7d5ad5435f359506a549dc94e93b9e1a27f66f.cnf",
+          "sha256": "6b94f2abc2d748ba1876a1c44c7d5ad5435f359506a549dc94e93b9e1a27f66f"
+        }
+      }
+    },
+    {
+      "id": "24-sha4-planted",
+      "family": "hash",
+      "status": null,
+      "repeats": 3,
+      "files": {
+        "source": {
+          "path": "inputs/4bef60819bce2b0ffc43f505062b393406bc64140f1f8ef93aa8d5e14f630b71.cnf",
+          "sha256": "4bef60819bce2b0ffc43f505062b393406bc64140f1f8ef93aa8d5e14f630b71"
+        }
+      }
+    },
+    {
+      "id": "25-pigeonhole8",
+      "family": "cardinality-graph",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/026f8b7061585ae8f0c983bb57c72935426775f31f4a04c03035c9af8377c052.cnf",
+          "sha256": "026f8b7061585ae8f0c983bb57c72935426775f31f4a04c03035c9af8377c052"
+        }
+      }
+    },
+    {
+      "id": "26-odd-cycle-coloring",
+      "family": "cardinality-graph",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/609839c38c6cf9d44ae7859728284f4867c9e435405603c2626f27afb29938ca.cnf",
+          "sha256": "609839c38c6cf9d44ae7859728284f4867c9e435405603c2626f27afb29938ca"
+        }
+      }
+    },
+    {
+      "id": "27-even-cycle-coloring",
+      "family": "cardinality-graph",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/7f53a07d6255a047f2797723a646357257fb4c2de1b145ea624cce8aecec24ba.cnf",
+          "sha256": "7f53a07d6255a047f2797723a646357257fb4c2de1b145ea624cce8aecec24ba"
+        }
+      }
+    },
+    {
+      "id": "28-planted",
+      "family": "general",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/c8fdce4a6f1aa0f016e0765a96362e8884f1907cb4017e4b5f8bc592ecc84cea.cnf",
+          "sha256": "c8fdce4a6f1aa0f016e0765a96362e8884f1907cb4017e4b5f8bc592ecc84cea"
+        }
+      }
+    },
+    {
+      "id": "29-random3-near-threshold",
+      "family": "general",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/3db002b7e5cf4580446e881f762b373873bbbb9b1f9359c61d12b791aecec7e1.cnf",
+          "sha256": "3db002b7e5cf4580446e881f762b373873bbbb9b1f9359c61d12b791aecec7e1"
+        }
+      }
+    },
+    {
+      "id": "30-random4-near-threshold",
+      "family": "general",
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/d5a784224be193b12c3e7311f5691ee9c674b84a18706a734a29c17b1b52d2b0.cnf",
+          "sha256": "d5a784224be193b12c3e7311f5691ee9c674b84a18706a734a29c17b1b52d2b0"
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--progress=bounded"
+        ]
+      }
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "cadical-full": {
+      "backend": "cadical-full"
+    },
+    "cms-default": {
+      "backend": "cms-default"
+    },
+    "cms-parity": {
+      "backend": "cms-parity"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 57960
+}

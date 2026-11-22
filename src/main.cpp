@@ -47,6 +47,7 @@ constexpr auto usage =
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
+    "Specialist scheduling: --progress=legacy|always|bounded\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
     "Oversized XOR experiment: --xor-split=root\n"
@@ -86,6 +87,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool timing = false, buffered = false;
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
+        auto progress = policy::ProgressMode::legacy;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
         bool native_pb = false, pb_selected = false;
@@ -98,6 +100,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
+        bool explicit_recovery = false, explicit_sharing = false, explicit_graph = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
@@ -108,6 +111,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto match = std::ranges::find(names, token.substr(14));
                 if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
+                explicit_recovery = true;
             } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
             } else if (token == "--cnf-cubes=off" || token == "--cnf-cubes=covered") {
@@ -119,6 +123,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                     throw std::runtime_error("unknown CNF sharing mode");
                 }
                 share = static_cast<GateSharing>(found - modes.begin());
+                explicit_sharing = true;
+            } else if (token.starts_with("--progress=")) {
+                constexpr std::array modes{"legacy", "always", "bounded"};
+                const auto found = std::ranges::find(modes, token.substr(11));
+                if (found == modes.end()) throw std::runtime_error("unknown specialist scheduling mode");
+                progress = static_cast<policy::ProgressMode>(found - modes.begin());
             } else if (token == "--timing") {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
@@ -188,6 +198,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.split_xor_root = true;
             } else if (token == "--xor-graph=off" || token == "--xor-graph=degree-two") {
                 options.degree_two = token == "--xor-graph=degree-two";
+                explicit_graph = true;
             } else if (token == "--branching=cdcl" || token == "--branching=algebraic") {
                 options.algebraic_branching = token == "--branching=algebraic";
             } else if (token.starts_with("--local-search=")) {
@@ -291,7 +302,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
             options.mode != parity::Mode::off || decompose != decomposition::Mode::off ||
-            share == GateSharing::short_proof || input_cubes);
+            share == GateSharing::short_proof || input_cubes || progress != policy::ProgressMode::legacy);
         std::string snapshot;
         std::string digest;
         Cnf original;
@@ -452,6 +463,28 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " covered_clauses=" << decision.covered_clauses
                       << " explicit_xor=" << explicit_xor << " explicit_decompose=" << explicit_decomposition << '\n';
         }
+        bool additional_recovery = false;
+        if (progress != policy::ProgressMode::legacy && !circuit_input.enabled) {
+            const auto begin = Clock::now();
+            const auto plan = policy::plan_progress(progress, original, options.mode);
+            const bool add_sharing = !scoped_dimacs && plan.share && !explicit_sharing &&
+                                     (!options.proof || proof_format != "drat");
+            if (add_sharing) share = GateSharing::short_proof;
+            additional_recovery = !scoped_dimacs && plan.recover && !explicit_recovery;
+            const bool add_walk = !scoped_dimacs && plan.walk &&
+                                  (!options.local_search || options.local_search == LocalSearch::adaptive);
+            if (add_walk) {
+                options.local_search = LocalSearch::four_phases;
+                options.bounded_walk = progress == policy::ProgressMode::bounded;
+            }
+            if (plan.parity_graph && !explicit_graph) options.degree_two = true;
+            selector_seconds += std::chrono::duration<double>(Clock::now() - begin).count();
+            std::cerr << "c progress_stats mode=" << (progress == policy::ProgressMode::always ? "always" : "bounded")
+                      << " sampled=" << plan.clauses << " complete=" << plan.complete_gates
+                      << " ascending=" << plan.ascending_gates << " repeated=" << plan.repeated_pairs
+                      << " sharing=" << add_sharing << " recovery=" << additional_recovery
+                      << " walk=" << add_walk << " parity_graph=" << options.degree_two << '\n';
+        }
         const auto bind_start = std::chrono::steady_clock::now();
         options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
         if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off ||
@@ -479,11 +512,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         std::vector<int> recovery_phases;
         std::array<int, 2> cube_inputs{};
         const bool mixed_recovery = recovery >= circuit::Recovery::xor_gates;
-        if (recovery != circuit::Recovery::off && !circuit_input.enabled && !scoped_dimacs &&
-            (!options.hybrid_proof || mixed_recovery) && decompose == decomposition::Mode::off) {
+        if (!circuit_input.enabled && !scoped_dimacs && decompose == decomposition::Mode::off) {
             const auto begin = std::chrono::steady_clock::now();
             circuit::RecoveryStats stats;
-            witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes);
+            if (recovery != circuit::Recovery::off && (!options.hybrid_proof || mixed_recovery)) {
+                witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes);
+            }
+            if (!witness && !stats.cube_inputs.front() && additional_recovery) {
+                stats = {};
+                witness = circuit::recover_witness(original, circuit::Recovery::mux_gates, stats, &recovery_phases,
+                                                    input_cubes);
+            }
             cube_inputs = stats.cube_inputs;
             options.recovery_phases = recovery_phases;
             packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();

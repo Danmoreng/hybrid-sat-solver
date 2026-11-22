@@ -261,7 +261,8 @@ def four_search(directory, paths):
         source.write_text(formula)
         for mode in ("4cnf-walk", "4cnf-phases", "4cnf-resume"):
             case = directory / f"{name}-{mode}"
-            result = run_case("candidate", paths, source, case, LIMITS, expected=expected,
+            limits = {**LIMITS, "solver_wall_seconds": 10} if name == "seeded-cdcl" else LIMITS
+            result = run_case("candidate", paths, source, case, limits, expected=expected,
                               extra_flags=[f"--local-search={mode}", "--cdcl-chrono=backend"])
             assert result["event"] == "SOLVED", result
             counters = result["cdcl_stats"]

@@ -5,12 +5,51 @@ from pathlib import Path
 import sys
 import tempfile
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
+
 from decomposition import CAKE, DRAT, VERIFY, query, run
+from generate import encode
+from performance_gates import duplicate_pair, unique_cones
+from performance_mixed import circuit
 
 
 def parity(variables, odd):
     return [(False, [var if not bit else -var for var, bit in zip(variables, bits)])
             for bits in product((0, 1), repeat=len(variables)) if sum(bits) % 2 != odd]
+
+
+def progress_profiles(exe, source, proof, check):
+    base = [exe, "--policy=adaptive-pivot", "--proof-format=auto-binary",
+            "--local-search=adaptive", "--proof", proof]
+    bounded = [*base, "--progress=bounded"]
+    source.write_text(duplicate_pair(60, 200071))
+    result = run([*bounded, source], {20})
+    assert "sharing=1" in result.stderr and proof.read_bytes().startswith(b"hybrid-share ")
+    run(check, {0})
+    result = run([*bounded, "--cnf-share=off", source], {20})
+    assert "sharing=0" in result.stderr and not proof.read_bytes().startswith(b"hybrid-share ")
+    run(check, {0})
+
+    source.write_text(unique_cones(320, 200087))
+    result = run([*bounded, source], {10})
+    assert "sharing=0 recovery=0" in result.stderr
+    result = run([*base, "--progress=always", source], {10})
+    assert "sharing=1 recovery=1" in result.stderr
+
+    source.write_text(encode(*circuit(170019, 15, 252, "xor")))
+    result = run([*bounded, source], {10})
+    assert "recovery=1" in result.stderr and "witness=1" in result.stderr
+    result = run([*bounded, "--cnf-circuit=off", source], {10})
+    assert "recovery=0" in result.stderr
+
+    source.write_text(encode(78, [[1, 2, 3, 4]] * 725))
+    result = run([*bounded, source], {10})
+    assert "walk=1" in result.stderr
+    result = run([*bounded, "--local-search=disabled", source], {10})
+    assert "walk=0" in result.stderr
+    result = run([*base, "--progress=legacy", source], {10})
+    assert "progress_stats" not in result.stderr
 
 
 def main():
@@ -83,6 +122,7 @@ def main():
         assert proof.read_bytes().startswith(b"hybrid-component ")
         assert b"hybrid-xlrup 2 " in proof.read_bytes()
         run([*check, "--native-xor"], {0})
+        progress_profiles(exe, source, proof, check)
     print("Policy coverage, native decisions, overrides and independent proofs passed.")
 
 

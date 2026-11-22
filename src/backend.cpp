@@ -136,7 +136,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     WalkResult walk;
     double walk_seconds = 0;
     if (four && options.mode == Mode::off && !options.native && !options.hybrid_proof && options.assumptions.empty()) {
-        walk = walk_four_cnf(original);
+        walk = walk_four_cnf(original, options.bounded_walk);
         walk_seconds = seconds(algebra, Clock::now());
         if (!walk.assignment.empty() && !walk.best) {
             if (options.proof) {
@@ -236,7 +236,8 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     for (const int lit : options.recovery_phases) {
         solver.phase(lit);
     }
-    const bool staged = options.recovery_phases.empty() && (seed_phases || resume_only) && walk.best < walk.initial;
+    const bool improved = options.bounded_walk ? 2 * walk.best < walk.initial : walk.best < walk.initial;
+    const bool staged = options.recovery_phases.empty() && (seed_phases || resume_only) && improved;
     const auto phases = seed_phases ? std::span<const int>(walk.assignment) : std::span<const int>{};
     std::int64_t seed_conflicts = 0;
     const int status = staged ? solve_in_stages(solver, phases, options.conflict_limit, seed_conflicts) : solver.solve();

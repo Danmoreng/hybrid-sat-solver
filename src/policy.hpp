@@ -4,6 +4,7 @@
 
 namespace policy {
 enum class Mode { off, fixed, always, adaptive, adaptive_pivot };
+enum class ProgressMode { legacy, always, bounded };
 
 struct Decision {
     parity::Mode algebra = parity::Mode::off;
@@ -15,4 +16,11 @@ struct Decision {
 };
 
 Decision select(Mode mode, const Cnf& original);
+
+struct Progress {
+    bool share = false, recover = false, walk = false, parity_graph = false;
+    std::size_t clauses = 0, complete_gates = 0, ascending_gates = 0, repeated_pairs = 0;
+};
+
+Progress plan_progress(ProgressMode mode, const Cnf& original, parity::Mode algebra);
 }

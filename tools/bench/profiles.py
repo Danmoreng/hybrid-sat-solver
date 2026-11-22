@@ -250,6 +250,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     sharing = re.search(r"^c sharing_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     recovery = re.search(r"^c recovered_circuit (.*)$", stderr, re.M) if tool == "candidate" else None
+    progress = re.search(r"^c progress_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
@@ -267,6 +268,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
         if sharing else None,
         "recovery_stats": {k: int(v) for k, v in (item.split("=") for item in recovery[1].split())}
         if recovery else None,
+        "progress_stats": dict(item.split("=") for item in progress[1].split()) if progress else None,
         "cdcl_stats": {key: int(value) for key, value in values.items()} or None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
