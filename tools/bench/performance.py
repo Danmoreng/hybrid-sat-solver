@@ -103,7 +103,7 @@ def polynomial_trial(source, target, width, folder, limits):
 
 def report(out, records):
     with (out / "trials.csv").open("x", newline="") as stream:
-        writer = csv.DictWriter(stream, records[0])
+        writer = csv.DictWriter(stream, records[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(records)
     by_profile = defaultdict(lambda: defaultdict(list))
