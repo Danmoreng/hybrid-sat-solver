@@ -31,6 +31,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Circuit input: --aiger [--packed=auto|off] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"

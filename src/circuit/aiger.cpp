@@ -104,7 +104,7 @@ void read_symbols(std::istream& in, Signal inputs, Signal outputs) {
 }
 }  // namespace
 
-Graph read_aiger(std::istream& in) {
+Graph read_aiger(std::istream& in, std::vector<Signal>* source_ids) {
     std::istringstream header(require_line(in));
     std::string type;
     header >> type;
@@ -130,6 +130,9 @@ Graph read_aiger(std::istream& in) {
     // Grow while parsing. An untrusted header alone must not allocate the declared graph.
     Graph graph;
     graph.inputs = inputs;
+    if (source_ids) {
+        source_ids->assign(1, 0);
+    }
     std::unordered_map<Signal, Signal> mapped{{0, 0}};
     for (Signal index = 1; index <= inputs; ++index) {
         const auto lit = type == "aig" ? 2 * index : scalar(in);
@@ -138,6 +141,9 @@ Graph read_aiger(std::istream& in) {
             throw std::runtime_error("invalid or repeated AIGER input");
         }
         graph.nodes.push_back({Op::input});
+        if (source_ids) {
+            source_ids->push_back(lit);
+        }
     }
     std::vector<Signal> output_lits;
     for (Signal index = 0; index < outputs; ++index) {
@@ -210,6 +216,9 @@ Graph read_aiger(std::istream& in) {
         const auto id = ready[next];
         const auto& args = pending.at(id);
         mapped.emplace(id, graph.add(Op::conjunction, translate(args[0]), translate(args[1])));
+        if (source_ids) {
+            source_ids->push_back(2 * id);
+        }
         if (const auto found = users.find(id); found != users.end()) {
             for (const auto user : found->second) {
                 if (!--unresolved.at(user)) {

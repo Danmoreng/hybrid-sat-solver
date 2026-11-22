@@ -1,9 +1,13 @@
 #include "circuit/command.hpp"
+#include "circuit/arithmetic.hpp"
+#include "input_digest.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <fstream>
-#include <set>
+#include <iterator>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -30,6 +34,39 @@ void output(const std::filesystem::path& path, const auto& write) {
     out.exceptions(std::ios::badbit | std::ios::failbit);
     write(out);
     out.close();
+}
+
+struct ArithmeticSource {
+    std::vector<Signal> source_ids;
+    std::string bytes;
+    Graph graph;
+
+    explicit ArithmeticSource(std::istream& in)
+        : bytes(std::istreambuf_iterator<char>(in), {}), graph(parse()) {}
+
+    Signal original(Signal lit) const { return source_ids[lit / 2] ^ (lit & 1); }
+
+private:
+    Graph parse() {
+        std::istringstream stream(bytes);
+        return read_aiger(stream, &source_ids);
+    }
+};
+
+void write_arithmetic(const ArithmeticProof& proof, const ArithmeticSource& left,
+                      const ArithmeticSource& right, std::ostream& out) {
+    out << "arithmetic 1 " << (proof.kind == ArithmeticKind::multiply ? "multiply" : "add") << ' '
+        << proof.width << ' ' << input_digest(left.bytes) << ' ' << input_digest(right.bytes) << '\n';
+    for (std::size_t index = 0; index < proof.steps.size(); ++index) {
+        const auto& source = index ? right : left;
+        out << proof.steps[index].size() << '\n';
+        for (const auto& step : proof.steps[index]) {
+            for (const auto lit : step.inputs) {
+                out << source.original(lit) << ' ';
+            }
+            out << source.original(step.sum) << ' ' << source.original(step.carry) << '\n';
+        }
+    }
 }
 }  // namespace
 
@@ -60,6 +97,8 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
         pb_trace = value();
     } else if (arg == "--emit-xnf-trace") {
         xnf_trace = value();
+    } else if (arg == "--arithmetic-proof") {
+        arithmetic_proof = value();
     } else if (arg.starts_with("--copt=")) {
         constexpr std::array modes{"off", "hash", "rewrite", "sweep"};
         const auto match = std::ranges::find(modes, arg.substr(7));
@@ -76,18 +115,23 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
 void Command::validate(const char* input, const char* proof) const {
     const bool emits = !view.empty() || !cnf.empty() || !aig.empty() || !anf_trace.empty() || !pb_trace.empty() ||
         !xnf_trace.empty();
-    const bool options = compile_only || mode != Mode::off || !miter.empty() || !expected.empty() || emits;
+    const bool options = compile_only || mode != Mode::off || !miter.empty() || !expected.empty() || emits ||
+                         !arithmetic_proof.empty();
     if ((options && !enabled) || (compile_only && (proof || !emits))) {
         throw std::runtime_error("circuit options require --aiger and compile-only requires an emitted artifact");
     }
     if (!enabled) {
         return;
     }
+    if (!arithmetic_proof.empty() && (miter.empty() || compile_only || !expected.empty())) {
+        throw std::runtime_error("--arithmetic-proof requires an AIGER miter solve");
+    }
     std::vector<std::filesystem::path> paths{input};
     if (!miter.empty()) {
         paths.push_back(miter);
     }
-    for (const auto& path : {view, cnf, aig, anf_trace, pb_trace, xnf_trace, std::filesystem::path(proof ? proof : "")}) {
+    for (const auto& path : {view, cnf, aig, anf_trace, pb_trace, xnf_trace, arithmetic_proof,
+                             std::filesystem::path(proof ? proof : "")}) {
         if (path.empty()) {
             continue;
         }
@@ -103,6 +147,25 @@ void Command::validate(const char* input, const char* proof) const {
 }
 
 Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Stats& stats) const {
+    if (!arithmetic_proof.empty()) {
+        std::ifstream input(miter, std::ios::binary);
+        if (!input) {
+            throw std::runtime_error("could not open the second circuit");
+        }
+        const ArithmeticSource first(left), second(input);
+        const auto proof = arithmetic_miter(first.graph, second.graph);
+        if (proof && std::ranges::all_of(assumptions, [&](int lit) {
+                return lit && std::abs(std::int64_t(lit)) <= static_cast<std::int64_t>(first.graph.inputs);
+            })) {
+            output(arithmetic_proof, [&](auto& out) { write_arithmetic(*proof, first, second, out); });
+            stats.source_nodes = first.graph.nodes.size() + second.graph.nodes.size() - 2 * (first.graph.inputs + 1);
+            Graph result(first.graph.inputs);
+            result.outputs = {0};
+            return result;
+        }
+        output(arithmetic_proof, [](auto&) {});
+        return optimize(query(first.graph, &second.graph, expected, assumptions), mode, stats);
+    }
     const auto first = read_aiger(left);
     if (!miter.empty()) {
         std::ifstream input(miter, std::ios::binary);

@@ -12,6 +12,7 @@ sys.path[:0] = [str(ROOT / "tools/validate"), str(ROOT / "tools/bench")]
 from circuit_cases import Aag, ordered_associativity
 from circuit import (CNF, check_unsat, evaluate, query_value, read_aiger, read_view)
 from model import read_formula, read_model
+from performance_arithmetic import adder, multiplier
 
 CADICAL = ROOT / ".deps/src/cadical/build/cadical"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -129,6 +130,41 @@ def packed_cases(exe, tmp):
     assert "witness=0" in failed.stderr and proof.stat().st_size > 0
 
 
+def arithmetic_miters(exe, tmp):
+    left, right, proof = (tmp / name for name in ("arith-left.aag", "arith-right.aag", "arithmetic.proof"))
+    checker = [sys.executable, Path(__file__).resolve().parents[1] / "tools/validate/circuit.py",
+               left, "--miter", right]
+    solve = [exe, "--aiger", "--copt=rewrite", "--miter", right, "--arithmetic-proof", proof, left]
+    for width, build in ((6, multiplier), (32, adder)):
+        for path, other in ((left, False), (right, True)):
+            circuit, outputs = build(width, other)
+            circuit.write(path, outputs)
+        # Preserve the interface while permuting all literal IDs and gate rows.
+        header, *rows = right.read_text().splitlines()
+        _, last, inputs, _, outputs, _ = header.split()
+        last, interface = int(last), int(inputs) + int(outputs)
+        renumber = lambda n: 2 * (last + 1 - n // 2) + (n & 1) if n >= 2 else n
+        rows = [" ".join(str(renumber(int(lit))) for lit in row.split()) for row in rows]
+        right.write_text("\n".join([header, *rows[:interface], *reversed(rows[interface:])]) + "\n")
+        run(solve, {20})
+        assert "s VERIFIED UNSAT" in run([*checker, "--arithmetic-proof", proof], {0}).stdout
+        if build == multiplier:
+            header, count, first, *rest = proof.read_text().splitlines()
+            a, b, c, low, high = first.split()
+            proof.write_text("\n".join([header, count, " ".join((a, b, c, high, low)), *rest]) + "\n")
+            run([*checker, "--arithmetic-proof", proof], {1})
+    left_net, left_outputs = multiplier(8, False)
+    right_net, right_outputs = multiplier(8, True, "one-pair")
+    left_net.write(left, left_outputs)
+    right_net.write(right, right_outputs)
+    result = run(solve, {10})
+    assert not proof.read_bytes()
+    model = tmp / "arithmetic.model"
+    model.write_text(result.stdout)
+    assert "s VERIFIED SAT" in run([*checker, "--witness", model], {0}).stdout
+    run([*solve[:-3], "--arithmetic-proof", left, left], {2})
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -138,5 +174,6 @@ if __name__ == "__main__":
         checks = exhaustive(args.candidate, temp)
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
+        arithmetic_miters(args.candidate, temp)
         parser(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

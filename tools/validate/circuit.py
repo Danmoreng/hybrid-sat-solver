@@ -69,7 +69,11 @@ def topological(inputs, definitions):
 
 
 def read_aiger(path):
-    stream = BytesIO(path.read_bytes())
+    return parse_aiger(path.read_bytes())
+
+
+def parse_aiger(data):
+    stream = BytesIO(data)
     header = stream.readline().split()
     if not 6 <= len(header) <= 10 or header[0] not in {b"aag", b"aig"}:
         raise ValueError("invalid AIGER header")
@@ -292,10 +296,21 @@ def main():
     cli.add_argument("--expect", action="append", default=[])
     cli.add_argument("--assume", type=int, action="append", default=[])
     cli.add_argument("--witness", type=Path)
-    for key in ("view", "cnf", "proof", "cadical", "drat", "cake", "work"):
+    for key in ("view", "cnf", "proof", "cadical", "drat", "cake", "work", "arithmetic-proof"):
         cli.add_argument("--" + key, type=Path)
     args = cli.parse_args()
     try:
+        if args.arithmetic_proof:
+            from arithmetic import verify
+
+            if not args.miter or args.expect or args.witness:
+                raise ValueError("arithmetic validation requires a complete AIGER miter")
+            sources = args.source.read_bytes(), args.miter.read_bytes()
+            graphs = tuple(map(parse_aiger, sources))
+            validate_query(*graphs, [], args.assume)
+            verify(args.arithmetic_proof, sources, graphs)
+            print("s VERIFIED UNSAT")
+            return 0
         left = read_aiger(args.source)
         right = read_aiger(args.miter) if args.miter else None
         expected = [parsed_assertion(text) for text in args.expect]

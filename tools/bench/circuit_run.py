@@ -46,7 +46,7 @@ def stage(argv, target, label, deadline, cpu, *, cwd=None):
     return result, failure_kind(result, stdout, stderr)
 
 
-def run_case(profile, instance, tools, root, case, cpu, *, solver_limit=SOLVER_LIMIT):
+def run_case(profile, instance, tools, root, case, cpu, *, solver_limit=SOLVER_LIMIT, arithmetic=False):
     source = root / instance["source"]
     query_args = flags(instance["query"], root)
     exe = tools["candidate"]["path"]
@@ -84,6 +84,9 @@ def run_case(profile, instance, tools, root, case, cpu, *, solver_limit=SOLVER_L
     job = [exe, "--aiger", f"--copt={profile if profile != 'abc' else 'off'}", *solve_args,
            "--emit-view", artifacts_paths["view"], "--emit-cnf", artifacts_paths["cnf"],
            "--proof", artifacts_paths["proof"], solve_source]
+    if arithmetic:
+        proof = case / "arithmetic.proof"
+        job[-1:-1] = ["--arithmetic-proof", proof]
     process, event = stage(job, case, "solver", deadline, cpu)
     record["wall_seconds"] = time.monotonic() - start
     if process:
@@ -113,6 +116,10 @@ def run_case(profile, instance, tools, root, case, cpu, *, solver_limit=SOLVER_L
     validate = [sys.executable, checker, source, *query_args]
     if status == "SAT":
         validate.extend(["--witness", case / process["stdout"]])
+    elif arithmetic and proof.is_file() and proof.stat().st_size:
+        validate.extend(["--arithmetic-proof", proof])
+        record["proof_bytes"] = proof.stat().st_size
+        artifacts_paths["arithmetic"] = proof
     else:
         for label, file in artifacts_paths.items():
             validate.extend([f"--{label}", file])
