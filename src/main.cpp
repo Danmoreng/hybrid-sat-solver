@@ -5,6 +5,7 @@
 #include "decomposition.hpp"
 #include "dimacs.hpp"
 #include "input_digest.hpp"
+#include "policy.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +17,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -28,6 +30,7 @@ constexpr auto usage =
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
+    "Selection: --policy=off|fixed|always|adaptive\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -63,8 +66,10 @@ int main(int argc, char** argv) {
     try {
         SolveOptions options;
         auto decompose = decomposition::Mode::off;
+        std::optional<policy::Mode> selection;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
+        bool explicit_xor = false, explicit_decomposition = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
@@ -72,6 +77,7 @@ int main(int argc, char** argv) {
             const std::string_view token(argv[index]);
             if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
+                explicit_xor = true;
             } else if (token.starts_with("--decompose=")) {
                 constexpr std::array names{"off", "exact", "symbolic"};
                 const auto match = std::ranges::find(names, token.substr(12));
@@ -79,6 +85,14 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("unknown decomposition mode");
                 }
                 decompose = static_cast<decomposition::Mode>(match - names.begin());
+                explicit_decomposition = true;
+            } else if (token.starts_with("--policy=")) {
+                constexpr std::array names{"off", "fixed", "always", "adaptive"};
+                const auto match = std::ranges::find(names, token.substr(9));
+                if (match == names.end()) {
+                    throw std::runtime_error("unknown policy mode");
+                }
+                selection = static_cast<policy::Mode>(match - names.begin());
             } else if (token == "--card-input") {
                 native_card = true;
             } else if (token.starts_with("--card=")) {
@@ -135,7 +149,8 @@ int main(int argc, char** argv) {
             throw std::runtime_error("choose either native CNF-XOR or AIGER");
         }
         const bool needs_hybrid_proof = options.mode != parity::Mode::off ||
-                                        options.native || (!circuit_input.enabled && !options.assumptions.empty());
+                                        options.native || (!circuit_input.enabled && !options.assumptions.empty()) ||
+                                        selection.has_value();
         if (options.proof && needs_hybrid_proof && proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
@@ -228,6 +243,27 @@ int main(int argc, char** argv) {
         }
         const double parse_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        double selector_seconds = 0;
+        if (selection) {
+            const auto selector_start = std::chrono::steady_clock::now();
+            const auto decision = policy::select(*selection, original);
+            if (!explicit_xor) {
+                options.mode = decision.algebra;
+            }
+            if (!explicit_decomposition) {
+                decompose = decision.components;
+            }
+            selector_seconds =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - selector_start).count();
+            constexpr std::array xor_names{"off", "extract", "root", "rebuild", "trail"};
+            constexpr std::array component_names{"off", "exact", "symbolic"};
+            std::cerr << "c policy_stats reason=" << decision.reason
+                      << " xor=" << xor_names[static_cast<unsigned>(options.mode)]
+                      << " decompose=" << component_names[static_cast<unsigned>(decompose)]
+                      << " sampled_clauses=" << decision.sampled_clauses << " parity_rows=" << decision.parity_rows
+                      << " covered_clauses=" << decision.covered_clauses
+                      << " explicit_xor=" << explicit_xor << " explicit_decompose=" << explicit_decomposition << '\n';
+        }
         decomposition::Stats partition;
         SolveResult result = decompose == decomposition::Mode::off
             ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
@@ -256,7 +292,8 @@ int main(int argc, char** argv) {
             std::cout << (result.status == 20 ? "s UNSATISFIABLE\n" : "s UNKNOWN\n");
         }
         std::cerr << std::setprecision(10) << "c phase_seconds"
-                  << " parse=" << parse_seconds << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
+                  << " parse=" << parse_seconds << " selector=" << selector_seconds
+                  << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
                   << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds << '\n';
         if (options.mode != parity::Mode::off) {
             const auto& stats = result.xor_stats;

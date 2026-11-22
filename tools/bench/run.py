@@ -21,7 +21,8 @@ SCREENING_CORE_SECONDS = 15 * 60
 SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
                  "gauss": "gauss", "gauss-native": "gauss",
                  "xor": "xor", "xor-native": "xor-native",
-                 "components": "components", "components-native": "components-native"}
+                 "components": "components", "components-native": "components-native",
+                 "policy": "policy", "policy-native": "policy-native"}
 GAUSS_CALLS = re.compile(r"^c \[g (\d+)\]\s+elim called\s*:\s*([0-9]+)", re.M)
 GAUSS_MATRIX = re.compile(r"^c \[matrix\] Good\s+matrix\s+(\d+)\s+(\d+) x\s+(\d+)", re.M)
 

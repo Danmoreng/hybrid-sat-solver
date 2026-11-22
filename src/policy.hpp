@@ -1,0 +1,18 @@
+#pragma once
+
+#include "decomposition.hpp"
+
+namespace policy {
+enum class Mode { off, fixed, always, adaptive };
+
+struct Decision {
+    parity::Mode algebra = parity::Mode::off;
+    decomposition::Mode components = decomposition::Mode::off;
+    const char* reason;
+    std::size_t sampled_clauses = 0;
+    std::size_t parity_rows = 0;
+    std::size_t covered_clauses = 0;
+};
+
+Decision select(Mode mode, const Cnf& original);
+}

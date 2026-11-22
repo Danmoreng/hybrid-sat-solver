@@ -129,3 +129,13 @@ python3 tools/bench/generate.py
 python3 tools/bench/run.py --suite components --config components --cpu 3 --repetitions 4 --core-seconds 336 --output results/m9-components
 python3 tools/bench/run.py --suite components-native --config components-native --cpu 3 --repetitions 4 --core-seconds 120 --output results/m9-components-native
 ```
+
+## Adaptive selection
+
+`--policy=adaptive` samples clause structure and uses native row types to choose parity and decomposition. The comparison modes are `off`, `fixed` (root parity) and `always` (trail parity with symbolic components). Explicit `--xor` or `--decompose` flags override the corresponding choice. The solver logs the decision and selector time to standard error. Use the component checker for certified UNSAT under any policy.
+
+```sh
+python3 tools/bench/generate.py
+python3 tools/bench/run.py --suite policy --config policy --cpu 3 --repetitions 4 --core-seconds 432 --output results/m10-policy
+python3 tools/bench/run.py --suite policy-native --config policy-native --cpu 3 --repetitions 4 --core-seconds 280 --output results/m10-policy-native
+```

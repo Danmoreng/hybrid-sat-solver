@@ -1,0 +1,11 @@
+[
+  {"id": "policy-affine-sat", "family": "affine", "kind": "tseitin", "vertices": 54, "seed": 101037, "sat": true},
+  {"id": "policy-affine-unsat", "family": "affine", "kind": "tseitin", "vertices": 70, "seed": 101039, "sat": false},
+  {"id": "policy-guarded-sat", "family": "mixed", "kind": "tseitin", "vertices": 42, "seed": 101051, "guarded": true, "sat": true},
+  {"id": "policy-guarded-unsat", "family": "mixed", "kind": "tseitin", "vertices": 54, "seed": 101053, "guarded": true, "sat": false},
+  {"id": "policy-sparse-mixed", "family": "mixed", "kind": "mixed", "variables": 90, "count": 8, "width": 4, "clauses": 380, "seed": 101059, "contradiction": false},
+  {"id": "policy-affine-parts-sat", "family": "affine", "kind": "affine-parts", "count": 8, "variables": 62, "rows": 46, "seed": 101063, "contradiction": false},
+  {"id": "policy-affine-parts-unsat", "family": "affine", "kind": "affine-parts", "count": 8, "variables": 62, "rows": 46, "seed": 101069, "contradiction": true},
+  {"id": "policy-planted", "family": "control", "kind": "planted", "variables": 210, "count": 930, "seed": 101071},
+  {"id": "policy-pigeonhole", "family": "control", "kind": "pigeonhole", "holes": 7}
+]
