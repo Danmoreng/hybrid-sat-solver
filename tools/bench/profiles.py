@@ -42,7 +42,7 @@ STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
-LOCAL_SEARCH = {f"walk-{mode}": mode for mode in ("backend", "disabled", "initial-small", "initial-large")}
+LOCAL_SEARCH = {f"walk-{mode}": mode for mode in ("backend", "disabled", "initial-small", "initial-large", "adaptive")}
 PROFILES.update({profile: ("candidate", "drat") for profile in LOCAL_SEARCH})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
@@ -64,7 +64,8 @@ CONFIGS = {
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),
     "algebraic-branching": tuple(BRANCHING),
-    "local-search": tuple(LOCAL_SEARCH),
+    "local-search": ("walk-backend", "walk-disabled", "walk-initial-small", "walk-initial-large"),
+    "local-search-gate": ("walk-backend", "walk-initial-small", "walk-adaptive"),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),

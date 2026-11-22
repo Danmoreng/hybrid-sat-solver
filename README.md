@@ -170,6 +170,8 @@ The measured combined structured profile is `--policy=adaptive-pivot --proof-for
 
 `--local-search=initial-small` and `--local-search=initial-large` try one initial CaDiCaL DDFW round before ordinary solving. The `backend` and `disabled` settings provide controls for the backend walk schedule.
 
+`--local-search=adaptive` uses the smaller initial walk on plain 3-CNF with 128–2,048 variables and 3.8–5.0 clauses per variable when XOR reasoning is off.
+
 ## Weighted pseudo-Boolean input
 
 `--pb-input` accepts `p pb VARIABLES CONSTRAINTS`, followed by rows such as `>= 7 5:1 3:-2 0`. Each term is a positive coefficient and a one-based signed literal. The sum of coefficients per row must fit signed 64-bit range. Bounds are signed 64-bit integers. Repeated terms are counted exactly.

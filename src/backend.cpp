@@ -23,6 +23,24 @@ void add_clause(CaDiCaL::Solver& solver, std::span<const int> clause) {
     }
     solver.add(0);
 }
+
+bool eligible_initial_walk(const Cnf& formula, const SolveOptions& options) {
+    if (options.native || options.mode != parity::Mode::off || formula.variables < 128 ||
+        formula.variables > 2048 || !formula.xors.empty()) {
+        return false;
+    }
+    const auto vars = static_cast<std::size_t>(formula.variables);
+    const auto count = formula.literals.size() / 4;
+    if (formula.literals.size() % 4 || count > 5 * vars || count * 10 < 38 * vars) {
+        return false;
+    }
+    for (std::size_t i = 0; i < formula.literals.size(); ++i) {
+        if ((formula.literals[i] == 0) != (i % 4 == 3)) {
+            return false;
+        }
+    }
+    return true;
+}
 }
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
@@ -83,10 +101,16 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (options.local_search == LocalSearch::disabled) {
         solver.set("walk", 0);
     }
-    const bool initial_walk = options.local_search == LocalSearch::initial_small ||
-                              options.local_search == LocalSearch::initial_large;
-    if (initial_walk) {
-        solver.set("walkmineffinit", options.local_search == LocalSearch::initial_small ? 25'000 : 250'000);
+    const bool small_walk = options.local_search == LocalSearch::initial_small ||
+        (options.local_search == LocalSearch::adaptive && eligible_initial_walk(original, options));
+    int walk_ticks = 0;
+    if (small_walk) {
+        walk_ticks = 25'000;
+    } else if (options.local_search == LocalSearch::initial_large) {
+        walk_ticks = 250'000;
+    }
+    if (walk_ticks) {
+        solver.set("walkmineffinit", walk_ticks);
     }
     const bool trail = parity::uses_trail(options.mode);
     if (options.disable_chronological_backtracking()) {
@@ -133,7 +157,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (options.conflict_limit > 0) {
         solver.limit("conflicts", options.conflict_limit);
     }
-    if (initial_walk) {
+    if (walk_ticks) {
         solver.limit("localsearch", 1);
     }
     const int status = solver.solve();
@@ -161,7 +185,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     SearchStats search;
     if (options.local_search) {
         search = {solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
-                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks")};
+                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks};
     }
     return {status, std::move(model), seconds(start, algebra), seconds(algebra, loaded),
             seconds(loaded, solved), seconds(solved, Clock::now()), stats, search};

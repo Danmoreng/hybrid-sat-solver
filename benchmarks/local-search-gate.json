@@ -1,0 +1,9 @@
+[
+  {"id":"walk-gate-266-a","family":"fresh-3sat","kind":"planted","variables":266,"count":1130,"seed":606517,"expected_status":"SAT"},
+  {"id":"walk-gate-266-b","family":"fresh-3sat","kind":"planted","variables":266,"count":1130,"seed":606521,"expected_status":"SAT"},
+  {"id":"walk-gate-550","family":"fresh-3sat","kind":"planted","variables":550,"count":2337,"seed":606527,"expected_status":"SAT"},
+  {"id":"walk-gate-3cnf-unsat","family":"eligible-unsat","kind":"padded-3cnf","vertices":96,"cap":605,"seed":606539,"expected_status":"UNSAT"},
+  {"id":"walk-gate-small","family":"excluded-small","kind":"planted","variables":90,"count":384,"seed":606547,"expected_status":"SAT"},
+  {"id":"walk-gate-mixed","family":"excluded-width","kind":"mixed","variables":180,"count":28,"width":4,"clauses":530,"seed":606551,"contradiction":false,"expected_status":"SAT"},
+  {"id":"walk-gate-pigeon7","family":"excluded-width","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"}
+]

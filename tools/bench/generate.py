@@ -229,6 +229,16 @@ def abstraction_noise(spec):
     return n, clauses, equations
 
 
+def padded_3cnf(spec):
+    variables, _, equations = tseitin(dict(spec, sat=False))
+    clauses = [[-var if bit else var for var, bit in zip(ids, bits)]
+               for ids, rhs in equations for bits in product((0, 1), repeat=3) if sum(bits) % 2 != rhs]
+    rng = random.Random(spec["seed"] + 1)
+    witness = [False] + [rng.randrange(2) for _ in range(variables)]
+    clauses.extend(planted_clauses(rng, range(1, variables + 1), witness, spec["cap"] - len(clauses)))
+    return variables, clauses
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -266,6 +276,8 @@ def generate_case(spec):
         variables, clauses = symmetry_guard(spec)
     elif kind == "abstraction-noise":
         variables, clauses, xors = abstraction_noise(spec)
+    elif kind == "padded-3cnf":
+        variables, clauses = padded_3cnf(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -301,7 +313,7 @@ def materialize(output):
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
                              "separator", "component-cache", "frontier", "symmetry", "abstraction",
-                             "algebraic-branching", "local-search")}
+                             "algebraic-branching", "local-search", "local-search-gate")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

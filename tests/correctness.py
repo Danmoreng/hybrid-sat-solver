@@ -133,6 +133,11 @@ def checks(directory, paths):
         for expected, original in (("SAT", easy), ("UNSAT", hard)):
             row = run_case(profile, paths, original, directory / f"{profile}-{expected}", LIMITS, expected=expected)
             assert row["event"] == "SOLVED" and min(row["cdcl_stats"].values()) >= 0, row
+    gate = directory / "walk-shape.cnf"
+    gate.write_text(encode(128, [[1, 2, -3]] * 500))
+    for expected_ticks, formula in ((25000, gate), (0, easy)):
+        row = run_case("walk-adaptive", paths, formula, directory / f"adaptive-{expected_ticks}", LIMITS, expected="SAT")
+        assert row["event"] == "SOLVED" and row["cdcl_stats"]["initial_walk_ticks"] == expected_ticks, row
 
     spec = {"kind": "parity", "variables": 10, "count": 5, "width": 3, "seed": 19}
     for contradiction in (False, True):
