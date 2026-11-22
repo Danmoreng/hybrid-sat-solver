@@ -18,13 +18,15 @@ from record_candidate_build import INPUTS as CANDIDATE_INPUTS
 from profiles import CONFIGS, PARITY, read_log, run_case
 
 SCREENING_CORE_SECONDS = 15 * 60
+PUBLIC_TIMEOUTS = {"public-development": 300, "public-confirmation": 5000}
 SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
                  "gauss": "gauss", "gauss-native": "gauss",
                  "xor": "xor", "xor-native": "xor-native",
                  "components": "components", "components-native": "components-native",
                  "policy": "policy", "policy-native": "policy-native",
                  "analogue30": "frozen-cnf", "analogue30-native": "frozen-native",
-                 "sat2026": "frozen-cnf"}
+                 "sat2026": "frozen-cnf",
+                 **dict.fromkeys(PUBLIC_TIMEOUTS, "public-cnf")}
 GAUSS_CALLS = re.compile(r"^c \[g (\d+)\]\s+elim called\s*:\s*([0-9]+)", re.M)
 GAUSS_MATRIX = re.compile(r"^c \[matrix\] Good\s+matrix\s+(\d+)\s+(\d+) x\s+(\d+)", re.M)
 
@@ -167,15 +169,27 @@ def run(args):
     need(SUITE_CONFIGS[args.suite] == args.config, "configuration is incompatible with suite")
     need(args.cpu in os.sched_getaffinity(0), "selected CPU is outside allowed affinity")
     need(not diagnostic or args.repetitions == 1, "a capability diagnostic needs exactly one repetition")
-    max_timeout = 5 if args.suite == "sat2026" else 2
+    extended = args.suite in PUBLIC_TIMEOUTS
+    max_timeout = PUBLIC_TIMEOUTS.get(args.suite, 5 if args.suite == "sat2026" else 2)
     need(args.repetitions > 0 and math.isfinite(args.timeout) and 0 < args.timeout <= max_timeout,
          f"runs require positive repetitions and at most {max_timeout} seconds per solver invocation")
     profiles = (("cms-native" if native else "cms-parity"),) if diagnostic else CONFIGS[args.config]
     manifest = (args.manifest or ROOT / f"build/benchmarks/{args.suite}.json").resolve()
     suite = load_suite(args.suite, manifest, native)
     worst = args.repetitions * len(suite["instances"]) * len(profiles) * math.ceil(args.timeout)
-    need(0 < args.core_seconds <= SCREENING_CORE_SECONDS and worst <= args.core_seconds,
-         f"screening budget exceeded: up to {worst} core-seconds, budget {args.core_seconds}")
+    budget = args.core_seconds
+    if extended:
+        need(budget is not None, "public evaluation requires an explicit --core-seconds budget")
+        need(all(row["split"] == args.suite.removeprefix("public-") for row in suite["instances"]),
+             "manifest mixes development and confirmation inputs")
+    else:
+        budget = SCREENING_CORE_SECONDS if budget is None else budget
+        need(budget <= SCREENING_CORE_SECONDS, "screening budget cannot exceed 900 core-seconds")
+    need(0 < budget and worst <= budget,
+         f"solver budget exceeded: up to {worst} core-seconds, budget {budget}")
+    need(math.isfinite(args.checker_timeout) and 0 < args.checker_timeout <= (3600 if extended else 60),
+         "checker timeout outside the suite limit")
+    need(0 < args.file_mib <= (4096 if extended else 128), "file limit outside the suite limit")
     schedule = [(repeat, index, profile) for repeat in range(1, args.repetitions + 1)
                 for index in range(len(suite["instances"])) for profile in profiles]
     random.Random(args.order_seed).shuffle(schedule)
@@ -183,8 +197,10 @@ def run(args):
     tools, build = artifacts(candidate)
     source = source_identity(tools, candidate)
     output = args.output.resolve()
-    limits = {"solver_wall_seconds": args.timeout, "checker_wall_seconds": 60.0,
-              "memory_bytes": 8 * 1024**3, "file_bytes": LOG_AND_PROOF_LIMIT_BYTES, "cpu": args.cpu}
+    limits = {"solver_wall_seconds": args.timeout, "checker_wall_seconds": args.checker_timeout,
+              "memory_bytes": 8 * 1024**3, "file_bytes": args.file_mib * 1024**2, "cpu": args.cpu}
+    if extended:
+        limits.update(extended_checker=True, cake_heap_mib=3072, cake_stack_mib=256)
     output.mkdir(parents=True)
     snapshot_inputs(manifest, suite, output)
     compile_commands = candidate.parent / "compile_commands.json"
@@ -204,7 +220,7 @@ def run(args):
         "environment": environment(args.cpu), "source": source,
         "artifacts": tools, "dependency_build": build,
         "build_logs": {path.name: sha256(path) for path in sorted(build_logs.iterdir()) if path.is_file()},
-        "solver_budget_core_seconds": args.core_seconds, "worst_case_solver_core_seconds": worst,
+        "solver_budget_core_seconds": budget, "worst_case_solver_core_seconds": worst,
         "separate_checker_upper_bound_seconds": len(schedule) * limits["checker_wall_seconds"],
         "input_manifest_sha256": sha256(output / "instances.json"),
     }, indent=2) + "\n")
@@ -248,7 +264,9 @@ if __name__ == "__main__":
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=2.0)
-    parser.add_argument("--core-seconds", type=int, default=SCREENING_CORE_SECONDS)
+    parser.add_argument("--core-seconds", type=int)
+    parser.add_argument("--checker-timeout", type=float, default=60.0)
+    parser.add_argument("--file-mib", type=int, default=LOG_AND_PROOF_LIMIT_BYTES // 1024**2)
     parser.add_argument("--order-seed", type=int, default=291140)
     try:
         sys.exit(run(parser.parse_args()))

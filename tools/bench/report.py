@@ -14,8 +14,10 @@ def report(directory):
                 for profile in run["profiles"] for repeat in range(1, run["repetitions"] + 1)
                 for row in suite["instances"]}
     observed = {(row["profile"], row["repetition"], row["instance"]) for row in rows}
+    hashes = {row["instance_id"]: row["sha256"] for row in suite["instances"]}
     if (expected != observed or len(expected) != len(rows)
-            or any(row["timing_regime"] != run["timing_regime"] for row in rows)):
+            or any(row["timing_regime"] != run["timing_regime"]
+                   or row["input_sha256"] != hashes[row["instance"]] for row in rows)):
         raise ValueError("incomplete, duplicated, or mixed-regime results")
 
     limit = run["limits"]["solver_wall_seconds"]

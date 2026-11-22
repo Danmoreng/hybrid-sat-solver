@@ -1,12 +1,13 @@
 """Bind a Hybrid XLRUP certificate to a DIMACS query and check it with CakeML."""
 import argparse
 from hashlib import sha256
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-from model import normalize_xor, read_formula
+from model import formula_rows, normalize_xor, read_formula
 
 
 def parity_clauses(variables, rhs):
@@ -16,6 +17,19 @@ def parity_clauses(variables, rhs):
 
 
 def formula_view(formula, native, assumptions, destination):
+    if not native:
+        with formula.open(encoding="ascii") as source, destination.open("w", encoding="ascii") as out:
+            rows = formula_rows(source)
+            variables, count = next(rows)
+            if any(not lit or abs(lit) > variables for lit in assumptions):
+                raise ValueError("assumption outside original variables")
+            out.write(f"p cnf {variables} {count + len(assumptions)}\n")
+            for _, clause in rows:
+                out.write("".join(f"{lit} " for lit in clause) + "0\n")
+            for lit in assumptions:
+                out.write(f"{lit} 0\n")
+        return
+
     variables, rows = read_formula(formula, native)
     if any(not lit or abs(lit) > variables for lit in assumptions):
         raise ValueError("assumption outside original variables")
@@ -66,7 +80,9 @@ def verify(original, certificate, cake, native, assumptions):
         formula_view(snapshot, native, assumptions, encoded)
         with body.open("wb") as out:
             shutil.copyfileobj(proof, out)
-        check = subprocess.run([str(cake), "--CML_HEAP_SIZE=512", "--CML_STACK_SIZE=128",
+        heap = int(os.environ.get("SAT_CAKE_HEAP_MIB", "512"))
+        stack = int(os.environ.get("SAT_CAKE_STACK_MIB", "128"))
+        check = subprocess.run([str(cake), f"--CML_HEAP_SIZE={heap}", f"--CML_STACK_SIZE={stack}",
                                 "--no-binary", str(encoded), str(body)],
                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output = (check.stdout + check.stderr).strip()

@@ -4,7 +4,7 @@ import signal
 import sys
 
 from build_deps import sha256
-from process import execute
+from process import LOG_AND_PROOF_LIMIT_BYTES, execute
 from validate.model import read_status
 
 PARITY = ["--autodisablegauss", "0", "--presimp", "1", "--maxmatrixrows", "100000",
@@ -13,6 +13,7 @@ PARITY = ["--autodisablegauss", "0", "--presimp", "1", "--maxmatrixrows", "10000
 PROFILES = {
     "candidate": ("candidate", "drat"),
     "cadical": ("cadical", "drat"),
+    "cadical-full": ("cadical", "drat"),
     "kissat": ("kissat", "drat"),
     "cms-default": ("cryptominisat", "xlrup"),
     "cms-parity": ("cryptominisat", "xlrup"),
@@ -36,6 +37,7 @@ CONFIGS = {
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "frozen-native": ("policy-adaptive", "xor-native-off", "cms-native"),
+    "public-cnf": ("policy-adaptive", "candidate", "cadical-full", "kissat", "cms-parity"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -56,7 +58,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.append("--native-xor")
         return [exe, *flags, "--proof", proof, formula]
     if tool in {"cadical", "kissat"}:
-        return [exe, "-q", formula, proof]
+        witness = ["--modelalllits=1"] if profile == "cadical-full" else []
+        return [exe, "-q", *witness, formula, proof]
     options = PARITY if profile in {"cms-parity", "cms-native"} else []
     return [exe, "--threads", "1", "--verb", "2" if diagnostic else "0",
             "--xlrup", "2", *options, formula, proof]
@@ -81,6 +84,8 @@ def failure_kind(proc, stdout, stderr):
 
 
 def checker_result(answer, proof_format, artifacts, formula, proof, directory, limits, native):
+    cake_heap = limits.get("cake_heap_mib", 512)
+    cake_stack = limits.get("cake_stack_mib", 128)
     if answer == "SAT":
         checker = artifacts["model_checker"]
         argv = [sys.executable, checker["path"]]
@@ -112,14 +117,17 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
         reject = "s REJECTED"
     else:
         checker = artifacts["cake_xlrup"]
-        argv = [checker["path"], "--CML_HEAP_SIZE=512", "--CML_STACK_SIZE=128", formula, proof]
+        argv = [checker["path"], f"--CML_HEAP_SIZE={cake_heap}", f"--CML_STACK_SIZE={cake_stack}", formula, proof]
         accept = "s VERIFIED UNSAT"
         reject = None
     if answer == "UNSAT" and not proof.is_file():
         return {"status": "UNVERIFIED", "detail": "MISSING_PROOF", "checker": checker, "process": None}
 
+    checker_env = {"SAT_CHECKER_CHILD_SECONDS": str(limits["checker_wall_seconds"]),
+                   "SAT_CAKE_HEAP_MIB": str(cake_heap), "SAT_CAKE_STACK_MIB": str(cake_stack)}
     proc = execute(argv, directory, "checker", limits["checker_wall_seconds"],
-                   limits["memory_bytes"], limits["cpu"])
+                   limits["memory_bytes"], limits["cpu"], file_bytes=limits.get("file_bytes", LOG_AND_PROOF_LIMIT_BYTES),
+                   env=checker_env if limits.get("extended_checker") else None)
     output = read_log(directory, proc["stdout"])
     errors = read_log(directory, proc["stderr"])
     lines = {line.strip() for line in output.splitlines()}
@@ -135,7 +143,9 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
         validation.update(status="VERIFIED", detail=None)
     elif reject in lines or (answer == "UNSAT" and proof_format == "xlrup"
                              and "empty clause not derived" in output + errors):
-        validation.update(status="REJECTED", detail="INVALID_MODEL" if answer == "SAT" else "INVALID_PROOF")
+        incomplete = answer == "SAT" and any(line.startswith("c INCOMPLETE_MODEL ") for line in lines)
+        reason = "INCOMPLETE_MODEL" if incomplete else ("INVALID_MODEL" if answer == "SAT" else "INVALID_PROOF")
+        validation.update(status="REJECTED", detail=reason)
     return validation
 
 
@@ -145,7 +155,8 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     tool, proof_format = PROFILES[profile]
     proof = directory / f"proof.{proof_format}"
     proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic, native), directory, "solver",
-                   limits["solver_wall_seconds"], limits["memory_bytes"], limits["cpu"])
+                   limits["solver_wall_seconds"], limits["memory_bytes"], limits["cpu"],
+                   file_bytes=limits.get("file_bytes", LOG_AND_PROOF_LIMIT_BYTES))
     stdout = read_log(directory, proc["stdout"])
     stderr = read_log(directory, proc["stderr"])
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None

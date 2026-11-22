@@ -8,43 +8,60 @@ STATUSES = {"s SATISFIABLE": "SAT", "s UNSATISFIABLE": "UNSAT",
             "s UNKNOWN": "UNKNOWN", "s INDETERMINATE": "UNKNOWN"}
 
 
-def read_formula(path, native=False):
+class IncompleteWitness(ValueError):
+    pass
+
+
+def formula_rows(source, native=False):
+    """Yield the DIMACS dimensions followed by verified, original rows."""
     header = None
     pending = []
-    clauses = []
+    clauses = 0
     xor_row = False
-    with path.open(encoding="ascii") as source:
-        for line in source:
-            fields = line.split()
-            if not fields or fields[0].startswith("c"):
-                continue
-            if header is None:
-                if len(fields) != 4 or fields[:2] != ["p", "cnf"]:
-                    raise ValueError("expected DIMACS header")
-                if not all(re.fullmatch(r"[0-9]+", text) for text in fields[2:]):
-                    raise ValueError("invalid DIMACS dimensions")
-                header = tuple(map(int, fields[2:]))
-                if header[0] >= 2**31 - 1 or header[1] >= 2**31:
-                    raise ValueError("DIMACS dimensions out of range")
-                continue
-            if native and fields[0] == "x" and not pending and not xor_row:
-                xor_row = True
-                fields = fields[1:]
-            for token in fields:
-                if not re.fullmatch(r"-?[0-9]+", token) or token.startswith("-") and int(token) == 0:
-                    raise ValueError(f"invalid literal {token!r}")
-                literal = int(token)
-                if abs(literal) > header[0]:
-                    raise ValueError("literal outside DIMACS header")
-                if literal:
-                    pending.append(literal)
-                else:
-                    clauses.append((xor_row, tuple(pending)))
-                    pending.clear()
-                    xor_row = False
-    if header is None or pending or xor_row or len(clauses) != header[1]:
+    integer = re.compile(r"-?[0-9]+")
+    for line in source:
+        fields = line.split()
+        if not fields or fields[0].startswith("c"):
+            continue
+        if header is None:
+            if len(fields) != 4 or fields[:2] != ["p", "cnf"]:
+                raise ValueError("expected DIMACS header")
+            if not all(re.fullmatch(r"[0-9]+", text) for text in fields[2:]):
+                raise ValueError("invalid DIMACS dimensions")
+            header = tuple(map(int, fields[2:]))
+            if header[0] >= 2**31 - 1 or header[1] >= 2**31:
+                raise ValueError("DIMACS dimensions out of range")
+            yield header
+            continue
+        if native and fields[0] == "x" and not pending and not xor_row:
+            xor_row = True
+            fields = fields[1:]
+        for token in fields:
+            if not integer.fullmatch(token):
+                raise ValueError(f"invalid literal {token!r}")
+            literal = int(token)
+            if literal == 0 and token.startswith("-"):
+                raise ValueError(f"invalid literal {token!r}")
+            if abs(literal) > header[0]:
+                raise ValueError("literal outside DIMACS header")
+            if literal:
+                pending.append(literal)
+            else:
+                clauses += 1
+                if clauses > header[1]:
+                    raise ValueError("more constraints than declared in DIMACS header")
+                yield xor_row, tuple(pending)
+                pending.clear()
+                xor_row = False
+    if header is None or pending or xor_row or clauses != header[1]:
         raise ValueError("missing header, clause terminator or declared clauses")
-    return header[0], clauses
+
+
+def read_formula(path, native=False):
+    with path.open(encoding="ascii") as source:
+        rows = formula_rows(source, native)
+        variables, _ = next(rows)
+        return variables, list(rows)
 
 
 def normalize_xor(literals):
@@ -62,20 +79,25 @@ def read_status(lines):
 
 
 def read_model(lines, variables, allow_omitted=False):
-    if read_status(lines) != "SAT":
-        raise ValueError("output is missing SAT status")
+    status = None
     model = {}
     has_values = False
     terminated = False
+    integer = re.compile(r"-?[0-9]+")
     for line in lines:
         fields = line.split()
+        if fields[:1] == ["s"]:
+            text = line.strip()
+            if status is not None or text not in STATUSES:
+                raise ValueError("expected exactly one recognized solver status line")
+            status = STATUSES[text]
         if not fields or fields[0] != "v":
             continue
         has_values = True
         if terminated:
             raise ValueError("value line after model terminator")
         for token in fields[1:]:
-            if terminated or not re.fullmatch(r"-?[0-9]+", token):
+            if terminated or not integer.fullmatch(token):
                 raise ValueError("invalid token or trailing data in model")
             literal = int(token)
             if literal == 0:
@@ -88,22 +110,33 @@ def read_model(lines, variables, allow_omitted=False):
     # Standalone CaDiCaL omits witness lines for a formula with no clauses.
     if not terminated and (not allow_omitted or has_values):
         raise ValueError("missing model terminator")
+    if status != "SAT":
+        raise ValueError("output is missing SAT status")
     return model
 
 
 def verify(formula, witness, native=False, assumptions=()):
-    variables, clauses = read_formula(formula, native)
-    model = read_model(witness.read_text(encoding="utf-8", errors="replace").splitlines(),
-                       variables, allow_omitted=not clauses)
-    for index, (xor_row, clause) in enumerate(clauses, 1):
-        if xor_row:
-            support, rhs = normalize_xor(clause)
-            values = [model.get(var) for var in support]
-            satisfied = None not in values and bool(sum(values) % 2) == rhs
-        else:
-            satisfied = any(model.get(abs(literal)) == (literal > 0) for literal in clause)
-        if not satisfied:
-            raise ValueError(f"model does not satisfy original constraint {index}")
+    unassigned = None
+    with formula.open(encoding="ascii") as source, witness.open(encoding="utf-8", errors="replace") as output:
+        rows = formula_rows(source, native)
+        variables, clauses = next(rows)
+        model = read_model(output, variables, allow_omitted=clauses == 0)
+        for index, (xor_row, clause) in enumerate(rows, 1):
+            if xor_row:
+                support, rhs = normalize_xor(clause)
+                values = [model.get(var) for var in support]
+                missing = None in values
+                satisfied = not missing and bool(sum(values) % 2) == rhs
+            else:
+                satisfied = any(model.get(abs(literal)) == (literal > 0) for literal in clause)
+                missing = not satisfied and any(abs(literal) not in model for literal in clause)
+            if missing:
+                if unassigned is None:
+                    unassigned = index
+            elif not satisfied:
+                raise ValueError(f"model does not satisfy original constraint {index}")
+    if unassigned is not None:
+        raise IncompleteWitness(f"model leaves original constraint {unassigned} unresolved")
     for literal in assumptions:
         if not literal or abs(literal) > variables or model.get(abs(literal)) != (literal > 0):
             raise ValueError(f"model does not satisfy assumption {literal}")
@@ -119,6 +152,9 @@ def main():
     args = parser.parse_args()
     try:
         assigned = verify(args.formula, args.witness, args.native_xor, args.assume)
+    except IncompleteWitness as error:
+        print(f"s REJECTED\nc INCOMPLETE_MODEL {error}")
+        return 1
     except ValueError as error:
         print(f"s REJECTED\nc {error}")
         return 1

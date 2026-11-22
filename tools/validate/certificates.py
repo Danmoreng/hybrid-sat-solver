@@ -1,11 +1,13 @@
 """Shared terminal proof dispatch for the independent source checkers."""
+import os
 import subprocess
 
 from xor_certificate import verify as verify_xor
 
 
 def check_drat(checker, cnf, proof):
-    result = subprocess.run([str(checker), str(cnf), str(proof)], capture_output=True, text=True, timeout=30)
+    timeout = float(os.environ.get("SAT_CHECKER_CHILD_SECONDS", "30"))
+    result = subprocess.run([str(checker), str(cnf), str(proof)], capture_output=True, text=True, timeout=timeout)
     messages = {line.strip() for line in result.stdout.splitlines()}
     trivial = result.returncode == 1 and "c trivial UNSAT" in messages
     if "s VERIFIED" not in messages or "s NOT VERIFIED" in messages or (result.returncode and not trivial):

@@ -105,6 +105,15 @@ def checks(directory, paths):
     bad_model.write_text("s SATISFIABLE\nv 1 0\n")
     result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
     assert result["status"] == "VERIFIED", result
+    formula.write_text("p cnf 3 2\n1 2 0\n3 0\n")
+    result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
+    assert result["detail"] == "INCOMPLETE_MODEL", result
+    bad_model.write_text("s SATISFIABLE\nv -3 0\n")
+    result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
+    assert result["detail"] == "INVALID_MODEL", result
+    bad_model.write_text("s SATISFIABLE\nv 1 3 0\n")
+    result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
+    assert result["status"] == "VERIFIED", result
 
     # Corrupt actual emitted proofs for a formula that is UNSAT without an input unit conflict.
     hard = directory / "nontrivial.cnf"
