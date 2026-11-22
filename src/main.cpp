@@ -5,6 +5,7 @@
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
 #include "decomposition.hpp"
+#include "counting.hpp"
 #include "dimacs.hpp"
 #include "input_digest.hpp"
 #include "policy.hpp"
@@ -34,6 +35,7 @@ constexpr auto usage =
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
+    "CNF counting refutation: --counting=auto|off\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive\n"
@@ -79,6 +81,7 @@ int main(int argc, char** argv) {
         bool native_pb = false, pb_selected = false;
         bool native_xnf = false;
         std::optional<bool> packed;
+        bool counting = true;
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
@@ -87,7 +90,9 @@ int main(int argc, char** argv) {
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
-            if (token == "--packed=off" || token == "--packed=auto") {
+            if (token == "--counting=off" || token == "--counting=auto") {
+                counting = token == "--counting=auto";
+            } else if (token == "--packed=off" || token == "--packed=auto") {
                 packed = token == "--packed=auto";
             } else if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
@@ -424,6 +429,7 @@ int main(int argc, char** argv) {
         }
         decomposition::Stats partition;
         SolveResult result{};
+        const auto counting_start = std::chrono::steady_clock::now();
         if (witness) {
             if (options.proof) {
                 std::ofstream proof;
@@ -433,6 +439,11 @@ int main(int argc, char** argv) {
             }
             result.status = 10;
             result.model = std::move(*witness);
+        } else if (counting && !circuit_input.enabled && !scoped_dimacs && !options.hybrid_proof &&
+                   decompose == decomposition::Mode::off && refute_counting(original, options.proof)) {
+            result.status = 20;
+            result.solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - counting_start).count();
+            std::cerr << "c counting_stats refuted=1\n";
         } else {
             result = decompose == decomposition::Mode::off
                 ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);

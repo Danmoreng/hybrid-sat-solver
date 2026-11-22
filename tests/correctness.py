@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
 
 from build_deps import ARTIFACTS, SOURCES
-from generate import encode, generate_case
+from generate import encode, generate_case, pigeonhole
 from process import execute
 from profiles import checker_result, failure_kind, run_case
 from validate.model import read_formula, read_status, verify
@@ -175,6 +175,33 @@ def process_checks(directory):
     assert missing["launch_error"] and missing["exit_code"] is None, missing
 
 
+def counting_cases(directory, paths):
+    rng = random.Random(51731)
+    for holes in (2, 4, 6):
+        n = holes * (holes + 1)
+        perm = [0, *rng.sample(range(1, n + 1), n)]
+        original = pigeonhole(holes)
+        for label, remove in (("full", None), ("edge", -1), ("demand", 0)):
+            rows = original.copy()
+            if remove is not None:
+                del rows[remove]
+            rows = [[perm[abs(v)] if v > 0 else -perm[-v] for v in clause] for clause in rows]
+            rows.append(rows[-1].copy())  # duplicate conflict edges cannot fill a missing edge
+            for row in rows:
+                rng.shuffle(row)
+            rng.shuffle(rows)
+            formula = directory / f"count-{holes}-{label}.cnf"
+            formula.write_text(encode(n, rows))
+            job = directory / f"count-{holes}-{label}"
+            expected = "UNSAT" if remove is None else "SAT"
+            result = run_case("candidate", paths, formula, job, LIMITS, expected=expected)
+            assert result["event"] == "SOLVED", result
+            assert ("counting_stats refuted=1" in (job / "solver.stderr").read_text()) == (remove is None)
+            if remove is None:
+                disabled = execute([paths["candidate"]["path"], "--counting=off", formula], job, "off", 3, None)
+                assert disabled["exit_code"] == 20 and "counting_stats" not in (job / "off.stderr").read_text()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
@@ -187,6 +214,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sat-correctness-") as tmp:
         directory = Path(tmp)
         checks(directory, paths)
+        counting_cases(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")
