@@ -123,6 +123,8 @@ python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 38
 
 `--decompose=separator` first tries conditioning on one verified structural separator in a connected query. The component checker validates both values of that variable for an UNSAT branch certificate.
 
+`--decompose=cached` reuses verified SAT models for exactly matching compact components within the same query.
+
 For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
 
 ```sh

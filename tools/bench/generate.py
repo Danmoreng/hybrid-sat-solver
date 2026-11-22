@@ -135,6 +135,28 @@ def separator_case(spec):
     return variables, clauses, equations
 
 
+def cached_parts(spec):
+    width = 12
+    clauses, equations = [], []
+    available = list(range(1, width + 1))
+    for index in range(spec["count"]):
+        pattern = spec["pattern"]
+        rng = random.Random(spec["seed"] + (index if pattern == "distinct" else 0))
+        witness = [False] + [rng.randrange(2) for _ in available]
+        block = planted_clauses(rng, available, witness, 37)
+        anchor = 1 if witness[1] else -1
+        altered = pattern == "altered" and index + 1 == spec["count"]
+        block.extend([[anchor], [-anchor if altered else anchor]])
+        if pattern == "reordered":
+            random.Random(spec["seed"] + index * 37 + 10000).shuffle(block)
+        offset = index * width
+        clauses.extend([offset + lit if lit > 0 else lit - offset for lit in row] for row in block)
+        if spec.get("native", False):
+            for support in ([1, 2, 3, 4], [5, 6, 7, 8]):
+                equations.append(([offset + var for var in support], sum(witness[var] for var in support) % 2))
+    return width * spec["count"], clauses, equations
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -164,6 +186,8 @@ def generate_case(spec):
         variables, clauses, xors = component_case(spec)
     elif kind in {"gated-components", "affine-interface"}:
         variables, clauses, xors = separator_case(spec)
+    elif kind == "cached-parts":
+        variables, clauses, xors = cached_parts(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -198,7 +222,7 @@ def materialize(output):
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
-                             "separator")}
+                             "separator", "component-cache")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

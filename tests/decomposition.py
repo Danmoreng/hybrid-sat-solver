@@ -135,6 +135,24 @@ def separator(exe, directory):
     assert valid(rows, [-2], read_model(solve.stdout.splitlines(), 5))
 
 
+def cached_components(exe, directory):
+    source, proof = directory / "cached.xnf", directory / "cached.proof"
+    rows = []
+    for a, b, c in ((1, 2, 3), (4, 5, 6), (7, 8, 9)):
+        rows += [(False, [-a, b, c]), (False, [a, -b, c]), (False, [a]), (True, [-a, b, c])]
+    query(source, 9, rows)
+    args = [exe, "--native-xor", "--decompose=cached", "--proof-format=auto-binary", "--proof", proof]
+    result = run([*args, source], {10})
+    assert "cache_hits=2 " in result.stderr and "cache_entries=1" in result.stderr
+    assert valid(rows, [], read_model(result.stdout.splitlines(), 9))
+    scope = ["--assume", "-7"]
+    result = run([*args, *scope, source], {20})
+    assert "cache_hits=1 " in result.stderr
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof", proof]
+    run([*check, *scope], {0})
+    run(check, {1})
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -144,4 +162,5 @@ if __name__ == "__main__":
         random_queries(args.candidate, directory)
         certificates(args.candidate, directory)
         separator(args.candidate, directory)
-        print("64 exhaustive component systems, conditioned native XOR and certificate mutations passed.")
+        cached_components(args.candidate, directory)
+        print("64 exhaustive component systems, scoped cache hits, conditioned native XOR and certificate mutations passed.")

@@ -429,6 +429,46 @@ std::string serialize(const Cnf& formula) {
     return out.str();
 }
 
+class ModelCache {
+public:
+    static std::string key(const Cnf& formula) {
+        if (formula.variables < 2 || formula.variables > 128) {
+            return {};
+        }
+        auto size = formula.literals.size();
+        for (const auto& equation : formula.xors) {
+            size += equation.size() + 1;
+        }
+        return size <= 4096 ? serialize(formula) : std::string{};
+    }
+
+    const std::vector<std::int8_t>* find(const std::string& key) const {
+        if (const auto it = models_.find(key); it != models_.end()) {
+            return &it->second;
+        }
+        return nullptr;
+    }
+
+    bool insert(std::string key, const Cnf& formula, const std::vector<std::int8_t>& model) {
+        const auto bytes = key.size() + model.size();
+        if (models_.size() >= 512 || bytes > remaining_) {
+            return false;
+        }
+        if (evaluate(rows(formula), model) != State::satisfied) {
+            throw std::logic_error("cached component model violates its scoped input");
+        }
+        if (!models_.emplace(std::move(key), model).second) {
+            throw std::logic_error("duplicate admission into the component model cache");
+        }
+        remaining_ -= bytes;
+        return true;
+    }
+
+private:
+    std::size_t remaining_ = 8 * 1024 * 1024;
+    std::unordered_map<std::string, std::vector<std::int8_t>> models_;
+};
+
 class Temporary {
 public:
     Temporary() {
@@ -589,6 +629,13 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
         }
         mode = Mode::symbolic;
     }
+    std::optional<ModelCache> cache;
+    if (mode == Mode::cached) {
+        if (groups.size() > 1) {
+            cache.emplace();
+        }
+        mode = Mode::symbolic;
+    }
     stats.parts += groups.size();
     const auto partitioned = Clock::now();
     SolveResult result{};
@@ -606,7 +653,11 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     std::size_t remaining_bdd = 240'000;
     for (const auto& indices : groups) {
         const auto part = compact(source, indices);
-        auto attempt = specialized(part.formula, mode, remaining_bdd, stats);
+        auto key = cache ? ModelCache::key(part.formula) : std::string{};
+        const auto hit = key.empty() ? nullptr : cache->find(key);
+        stats.cache_hits += hit != nullptr;
+        stats.cache_misses += !hit && !key.empty();
+        auto attempt = hit ? Attempt{10, Kind::none, *hit} : specialized(part.formula, mode, remaining_bdd, stats);
         const bool direct_proof = attempt.kind == Kind::two_sat || attempt.kind == Kind::horn;
         if (!attempt.status && groups.size() == 1) {
             ++stats.backend;
@@ -664,6 +715,9 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
             result.solve_seconds = std::chrono::duration<double>(Clock::now() - partitioned).count();
             return result;
         }
+        if (!hit && !key.empty()) {
+            stats.cache_entries += cache->insert(std::move(key), part.formula, attempt.values);
+        }
         prepare_witness();
         for (std::size_t local = 0; local < part.variables.size(); ++local) {
             const int var = part.variables[local];
@@ -688,6 +742,7 @@ void log(std::ostream& out, const Stats& s) {
         << " bdd_budget_stops=" << s.bdd_budget_stops << " backend=" << s.backend
         << " certified_by_backend=" << s.certified_by_backend << " separator=" << s.separator
         << " separator_candidates=" << s.separator_candidates << " conditioned_branches=" << s.conditioned_branches
+        << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
         << '\n';
 }
 

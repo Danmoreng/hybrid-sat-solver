@@ -1,0 +1,8 @@
+[
+  {"id":"cache-repeated-mixed","family":"repeated","kind":"cached-parts","count":400,"seed":287421,"pattern":"same","expected_status":"SAT"},
+  {"id":"cache-reordered-mixed","family":"order-control","kind":"cached-parts","count":180,"seed":287421,"pattern":"reordered","expected_status":"SAT"},
+  {"id":"cache-distinct-mixed","family":"distinct-control","kind":"cached-parts","count":180,"seed":287421,"pattern":"distinct","expected_status":"SAT"},
+  {"id":"cache-altered-unsat","family":"scope-control","kind":"cached-parts","count":60,"seed":287421,"pattern":"altered","expected_status":"UNSAT"},
+  {"id":"cache-repeated-native","family":"native-mixed","kind":"cached-parts","count":180,"seed":287423,"pattern":"same","native":true,"expected_status":"SAT"},
+  {"id":"cache-repeated-horn","family":"cheap-control","kind":"parts","style":"horn","count":180,"expected_status":"SAT"}
+]
