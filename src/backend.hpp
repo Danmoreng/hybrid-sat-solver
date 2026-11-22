@@ -17,6 +17,7 @@ struct SolveOptions {
     bool hybrid_proof = false;
     bool binary_xor_proof = false;
     bool split_xor_root = false;
+    bool degree_two = false;
     bool algebraic_branching = false;
     std::int64_t conflict_limit = 0;
     std::optional<LocalSearch> local_search;

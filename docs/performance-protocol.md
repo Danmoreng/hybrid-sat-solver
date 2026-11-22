@@ -19,6 +19,7 @@ The [reserved public inventory](../benchmarks/performance/public-reserved.json) 
 - [M16 · Checked sharing of complete AND definitions](performance/m16-sharing.md)
 - [M17 · Mixed CNF circuit recovery](performance/m17-mixed.md)
 - [M18 · Certified covered-input cubes](performance/m18-cubes.md)
+- [M19 · Direct parity graph proofs](performance/m19-parity-graph.md)
 
 ## Reproduction
 

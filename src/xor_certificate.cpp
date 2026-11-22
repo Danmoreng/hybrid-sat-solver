@@ -1,6 +1,7 @@
 #include "xor_certificate.hpp"
 
 #include <array>
+#include <numeric>
 #include <stdexcept>
 
 namespace {
@@ -104,22 +105,38 @@ void XorCertificate::add_original_clause(std::int64_t id, bool, const std::vecto
     if (!pending_ || pending_->clause != clause || !ids_.emplace(id, next_).second) {
         throw std::runtime_error("unjustified CaDiCaL external clause");
     }
-    const auto proof_id = next_++;
+    write_lemma(next_++, *pending_);
+    pending_.reset();
+}
+
+void XorCertificate::write_lemma(std::size_t proof_id, const parity::Lemma& lemma) {
     if (binary_) {
         out_.write("xc", 2);
         binary_number(out_, binary_id(proof_id));
-        binary_list(out_, clause, binary_literal);
-        binary_list(out_, pending_->origins, [](auto origin) { return binary_id(origin + 1); });
+        binary_list(out_, lemma.clause, binary_literal);
+        binary_list(out_, lemma.origins, [](auto origin) { return binary_id(origin + 1); });
     } else {
         out_ << "i cx " << proof_id << ' ';
-        list(out_, clause);
+        list(out_, lemma.clause);
         out_ << ' ';
-        for (auto origin : pending_->origins) {
+        for (auto origin : lemma.origins) {
             out_ << origin + 1 << ' ';
         }
         out_ << "0\n";
     }
-    pending_.reset();
+}
+
+void XorCertificate::graph_conflict(const char* path, std::string_view digest, bool native,
+                                    std::span<const int> assumptions, std::size_t base_clauses,
+                                    bool binary, const std::vector<parity::Equation>& selected) {
+    XorCertificate certificate(path, digest, native, assumptions, base_clauses, binary);
+    certificate.base_seen_ = base_clauses;
+    certificate.origins(selected);
+    parity::Lemma contradiction;
+    contradiction.origins.resize(selected.size());
+    std::iota(contradiction.origins.begin(), contradiction.origins.end(), 0);
+    certificate.write_lemma(base_clauses + 1, contradiction);
+    certificate.finish();
 }
 
 void XorCertificate::add_derived_clause(std::int64_t id, bool, int witness,

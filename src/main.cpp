@@ -50,6 +50,7 @@ constexpr auto usage =
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
     "Oversized XOR experiment: --xor-split=root\n"
+    "Degree-two XOR components: --xor-graph=off|degree-two\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -185,6 +186,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.native = true;
             } else if (token == "--xor-split=root") {
                 options.split_xor_root = true;
+            } else if (token == "--xor-graph=off" || token == "--xor-graph=degree-two") {
+                options.degree_two = token == "--xor-graph=degree-two";
             } else if (token == "--branching=cdcl" || token == "--branching=algebraic") {
                 options.algebraic_branching = token == "--branching=algebraic";
             } else if (token.starts_with("--local-search=")) {
@@ -261,6 +264,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("choose either native CNF-XOR or AIGER");
         }
         const bool scoped_dimacs = options.native || (!circuit_input.enabled && !options.assumptions.empty());
+        if (options.degree_two && !explicit_xor && !selection) {
+            options.mode = parity::Mode::root;
+        }
         const bool automatic_proof = proof_format == "auto" || proof_format == "auto-binary";
         const bool force_hybrid = proof_format == "xor" || proof_format == "xor-binary" ||
                                   (selection.has_value() && !automatic_proof);
@@ -607,7 +613,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " split_groups=" << stats.split_groups << " split_blocks=" << stats.split_blocks
                       << " split_skipped_rows=" << stats.split_skipped_rows
                       << " decision_suggestions=" << stats.decision_suggestions
-                      << " decision_row_scans=" << stats.decision_row_scans << '\n';
+                      << " decision_row_scans=" << stats.decision_row_scans
+                      << " graph_examined=" << stats.graph_examined
+                      << " graph_conflict_rows=" << stats.graph_conflict_rows << '\n';
         }
         std::cout.flush();
         if (!std::cout) {

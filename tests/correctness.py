@@ -7,6 +7,7 @@ import random
 import signal
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
@@ -160,12 +161,16 @@ def process_checks(directory):
     assert proc["timed_out"] and proc["exit_code"] == -signal.SIGKILL and proc["wall_seconds"] < 2, proc
     child = int((directory / proc["stdout"]).read_text())
     stat = Path(f"/proc/{child}/stat")
-    # A killed descendant can briefly remain a zombie awaiting adoption/reaping.
-    if stat.exists():
+    # The descendant can still be scheduled when wait4 reaps the leader.
+    deadline = time.monotonic() + 0.5
+    while True:
         try:
-            assert stat.read_text().rsplit(") ", 1)[1][0] in "ZX"
+            if stat.read_text().rsplit(") ", 1)[1][0] in "ZX":
+                break
         except FileNotFoundError:
-            pass
+            break
+        assert time.monotonic() < deadline, f"timeout descendant {child} remains live"
+        time.sleep(0.01)
 
     crash = execute([sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"],
                     directory, "crash", 2, None)

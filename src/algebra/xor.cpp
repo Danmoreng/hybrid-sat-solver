@@ -216,6 +216,72 @@ void split_group(const std::vector<Equation>& equations, std::span<const std::si
 }
 }  // namespace
 
+std::vector<std::size_t> degree_two_conflict(std::span<const Equation> equations) {
+    if (equations.size() < 2 || equations.size() > 100'000) {
+        return {};
+    }
+    std::vector<std::size_t> parent(equations.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto root = [&parent](std::size_t id) {
+        while (id != parent[id]) {
+            id = parent[id] = parent[parent[id]];
+        }
+        return id;
+    };
+    struct Occurrence {
+        std::size_t first;
+        unsigned degree;
+    };
+    std::unordered_map<int, Occurrence> variables;
+    std::size_t cells = 0;
+    for (std::size_t i = 0; i < equations.size(); ++i) {
+        cells += equations[i].vars.size();
+        if (cells > 500'000) {
+            return {};
+        }
+        for (const int variable : equations[i].vars) {
+            const auto [it, fresh] = variables.try_emplace(variable, Occurrence{i, 1});
+            if (!fresh) {
+                ++it->second.degree;
+                parent[root(i)] = root(it->second.first);
+            }
+        }
+    }
+    struct Component {
+        std::size_t count = 0;
+        bool odd = false;
+        bool invalid = false;
+    };
+    std::vector<Component> components(equations.size());
+    for (std::size_t i = 0; i < equations.size(); ++i) {
+        auto& component = components[root(i)];
+        ++component.count;
+        component.odd ^= equations[i].rhs;
+        component.invalid |= equations[i].vars.empty();
+    }
+    for (const auto& [_, occurrence] : variables) {
+        if (occurrence.degree != 2) {
+            components[root(occurrence.first)].invalid = true;
+        }
+    }
+    auto smallest = equations.size();
+    for (std::size_t i = 0; i < components.size(); ++i) {
+        const auto& component = components[i];
+        if (component.odd && !component.invalid &&
+            (smallest == equations.size() || component.count < components[smallest].count)) {
+            smallest = i;
+        }
+    }
+    std::vector<std::size_t> conflict;
+    if (smallest != equations.size()) {
+        conflict.reserve(components[smallest].count);
+        for (std::size_t i = 0; i < equations.size(); ++i) {
+            if (root(i) == smallest) conflict.push_back(i);
+        }
+    }
+    return conflict;
+}
+
 std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats,
                               std::vector<Matrix>* bounded_root) {
     std::vector<std::size_t> parent(equations.size());

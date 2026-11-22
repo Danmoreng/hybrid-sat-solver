@@ -55,6 +55,7 @@ struct Stats {
     std::size_t pivot_index_builds = 0, pivot_index_drops = 0, pivot_index_updates = 0;
     std::size_t split_groups = 0, split_blocks = 0, split_skipped_rows = 0;
     std::size_t decision_suggestions = 0, decision_row_scans = 0;
+    std::size_t graph_examined = 0, graph_conflict_rows = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
@@ -63,6 +64,7 @@ std::vector<Equation> extract(const Cnf& cnf);
 void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);
 std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats,
                               std::vector<Matrix>* bounded_root = nullptr);
+std::vector<std::size_t> degree_two_conflict(std::span<const Equation> equations);
 
 bool bit(const Bits& bits, std::size_t index);
 void toggle(Bits& bits, std::size_t index);

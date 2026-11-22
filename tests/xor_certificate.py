@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
 from build_deps import SOURCES
 from generate import encode, generate_case
+from performance_parity_graph import clausal, data as graph_controls
 from process import execute
 from validate.model import verify
 
@@ -29,7 +30,33 @@ def check(directory, formula, proof, code, *flags):
                directory, "check", code)[0]
 
 
+def graph_proofs(exe, directory):
+    source, proof = directory / "parity-graph.cnf", directory / "parity-graph.proof"
+    for name, family, (variables, rows), _, expected, _ in graph_controls():
+        if name not in {"two-components", "third-occurrence", "even-64"}:
+            continue
+        conflict = expected == "UNSAT"
+        for native in (False, True):
+            source.write_text(encode(variables, [], rows) if native else encode(variables, clausal(rows)))
+            flags = ["--native-xor"] if native else []
+            model, log = run([exe, "--xor-graph=degree-two", "--proof-format=xor-binary", *flags,
+                              "--proof", proof, source], directory, "graph", 20 if conflict else 10)
+            assert "graph_examined=" in log
+            if conflict:
+                assert "graph_conflict_rows=38" in log
+                assert "s VERIFIED UNSAT" in check(directory, source, proof, 0, *flags)
+                recorded = proof.read_bytes()
+                conflict_step = recorded.rfind(b"xc")
+                assert conflict_step > 0
+                proof.write_bytes(recorded[:conflict_step])
+                assert "s REJECTED" in check(directory, source, proof, 1, *flags)
+            else:
+                assert "graph_conflict_rows=0" in log
+                assert verify(source, directory / "graph.stdout", native=native) == variables
+
+
 def checks(exe, directory):
+    graph_proofs(exe, directory)
     spec = dict(kind="parity", variables=10, count=7, width=4, seed=814, contradiction=True)
     cnf, native = generate_case(spec)
     formula, xnf = directory / "input.cnf", directory / "input.xnf"

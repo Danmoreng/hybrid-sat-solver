@@ -87,6 +87,25 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         stats.recovered = recovered.size();
         equations.insert(equations.end(), std::make_move_iterator(recovered.begin()),
                          std::make_move_iterator(recovered.end()));
+        if (options.degree_two && (!options.proof || options.hybrid_proof)) {
+            stats.graph_examined = equations.size();
+            const auto conflict = parity::degree_two_conflict(equations);
+            if (!conflict.empty()) {
+                stats.graph_conflict_rows = conflict.size();
+                stats.root_clauses = 1;
+                if (options.proof) {
+                    std::vector<parity::Equation> origins;
+                    origins.reserve(conflict.size());
+                    for (const auto row : conflict) {
+                        origins.push_back(std::move(equations[row]));
+                    }
+                    const auto base = std::ranges::count(original.literals, 0) + std::ranges::count(extension_clauses, 0);
+                    XorCertificate::graph_conflict(options.proof, options.digest, options.native, options.assumptions,
+                                                  base, options.binary_xor_proof, origins);
+                }
+                return {20, {}, seconds(start, Clock::now()), 0, 0, 0, stats};
+            }
+        }
         std::vector<parity::Matrix> bounded;
         const bool split = options.split_xor_root && options.mode >= Mode::root;
         matrices = parity::partition(equations, stats, split ? &bounded : nullptr);
