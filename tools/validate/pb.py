@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 from itertools import product
+from math import gcd
 from pathlib import Path
 import subprocess
 import tempfile
@@ -91,12 +92,38 @@ def absent_adder_model(row, known):
     return True
 
 
+def divided_inequality(row, direction):
+    relation, bound, terms = row
+    if direction not in {">=", "<="} or relation not in (direction, "="):
+        raise ValueError("cut uses an unavailable original inequality orientation")
+    coefficients = defaultdict(int)
+    offset = 0
+    for weight, literal in terms:
+        coefficients[abs(literal)] += weight if literal > 0 else -weight
+        if literal < 0:
+            offset += weight
+    sign = 1 if direction == ">=" else -1
+    divisor = gcd(*coefficients.values()) or 1
+    right = sign * (bound - offset)
+    return {var: sign * weight // divisor for var, weight in coefficients.items()}, -(-right // divisor)
+
+
+def cut_conflict(left, left_side, right, right_side, known):
+    a, requires_a = divided_inequality(left, left_side)
+    b, requires_b = divided_inequality(right, right_side)
+    maximum = 0
+    for var in a.keys() | b.keys():
+        weight = a.get(var, 0) + b.get(var, 0)
+        maximum += weight * known[var] if var in known else max(0, weight)
+    return maximum < requires_a + requires_b
+
+
 def replay(path, rows, assumptions):
     if path is None:
         return False, [], []
     with path.open(encoding="ascii") as stream:
         header = stream.readline().split()
-        if len(header) != 4 or header[:2] != ["p", "pb-slack"] or header[2] not in {"1", "2"}:
+        if len(header) != 4 or header[:2] != ["p", "pb-slack"] or header[2] not in {"1", "2", "3"}:
             raise ValueError("malformed pseudo-Boolean trace header")
         count = integer(header[3])
         if not 0 <= count <= 1_000_000:
@@ -104,10 +131,21 @@ def replay(path, rows, assumptions):
         known = {abs(lit): lit > 0 for lit in assumptions}
         if count and any(known[abs(lit)] != (lit > 0) for lit in assumptions):
             raise ValueError("trace starts in a contradictory scope")
-        extended = header[2] == "2"
+        extended = header[2] != "1"
         closed, facts, clauses = False, [], []
         for index in range(count):
             fields = stream.readline().split()
+            if header[2] == "3" and fields[:1] == ["cut"]:
+                if len(fields) != 5 or index + 1 != count:
+                    raise ValueError("malformed final pseudo-Boolean cut")
+                a, side_a, b, side_b = fields[1:]
+                left, right = map(integer, (a, b))
+                if not 1 <= left <= len(rows) or not 1 <= right <= len(rows) or left == right:
+                    raise ValueError("cut references unavailable original rows")
+                if not cut_conflict(rows[left - 1], side_a, rows[right - 1], side_b, known):
+                    raise ValueError("rounded inequality sum does not close the scope")
+                closed = True
+                continue
             if extended and fields[:1] == ["carry"]:
                 if len(fields) != 4:
                     raise ValueError("malformed native carry step")

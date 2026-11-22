@@ -108,6 +108,20 @@ def proofs(exe, directory, source, view):
     trace.write_text(original.replace("carry 1 -5 1\n", "carry 1 -5 -1\n", 1))
     run([*terminal, *scope], 1)
 
+    write(source, 4, [(">=", 8, [(3, -var) for var in range(1, 5)]),
+                      ("<=", 2, [(1, -var) for var in range(1, 5)])])
+    result = run([*solver, "--pb=cuts", source], 20)
+    assert "cut_pairs=1" in result.stderr
+    assert trace.read_text().splitlines() == ["p pb-slack 3 1", "cut 1 >= 2 <="]
+    run(terminal)
+    trace.write_text("p pb-slack 3 1\ncut 1 <= 2 <=\n")
+    run(terminal, 1)
+    write(source, 2, [(">=", -(2**63), [(1, -1)]), ("<=", 4, [(1, 2)])])
+    answer = run([*solver, "--pb=cuts", source], 10)
+    assert "overflow_skips=1" in answer.stderr
+    witness.write_text(answer.stdout)
+    run([*check, "--trace", trace, "--witness", witness])
+
     write(source, 1, [(">=", 1, [(maximum, 1), (1, -1)])])
     run([exe, "--pb-input", source], 2)
     write(source, 1, [(">=", 1, [(0, 1)])])

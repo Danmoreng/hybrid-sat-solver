@@ -161,3 +161,5 @@ The measured combined structured profile is `--policy=adaptive-pivot --proof-for
 `--pb=slack` derives bounded weighted interval consequences before building the complete query. Use `--emit-pb-trace FILE` together with the usual view, CNF and proof outputs. The independent checker is `tools/validate/pb.py`. It checks SAT by integer arithmetic and can verify the trace and a source-to-CNF proof bridge for UNSAT.
 
 `--pb=carry` adds independently replayable binary consequences from the exact signed five-term full-adder relation.
+
+`--pb=cuts` tries a bounded combination of two rounded original inequalities after slack. Its contradiction trace names both source rows and the checker recomputes the cut with exact integers.

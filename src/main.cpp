@@ -30,7 +30,7 @@ constexpr auto usage =
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
-    "Weighted constraints: --pb-input [--pb=off|slack|carry] [--emit-pb-trace FILE]\n"
+    "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
             } else if (token == "--pb-input") {
                 native_pb = true;
             } else if (token.starts_with("--pb=")) {
-                constexpr std::array names{"off", "slack", "carry"};
+                constexpr std::array names{"off", "slack", "carry", "cuts"};
                 const auto match = std::ranges::find(names, token.substr(5));
                 if (match == names.end()) {
                     throw std::runtime_error("unknown pseudo-Boolean mode");
@@ -233,12 +233,12 @@ int main(int argc, char** argv) {
                 const auto graph = pb::encode(system, options.assumptions, trace);
                 query_graph = circuit::optimize(graph, circuit_input.mode, circuit_stats);
                 const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_pb).count();
-                std::cerr << "c pb_stats seconds=" << elapsed << " steps=" << trace.steps.size()
+                std::cerr << "c pb_stats seconds=" << elapsed << " steps=" << trace.steps.size() + trace.cut.has_value()
                           << " contradiction=" << trace.contradiction() << " work=" << trace.work
                           << " exhausted=" << trace.exhausted
                           << " carry_clauses=" << std::ranges::count_if(trace.steps, [](const auto& step) {
                                  return step.carry && step.other != 0;
-                             }) << '\n';
+                             }) << " cut_pairs=" << trace.cut_pairs << " overflow_skips=" << trace.overflow_skips << '\n';
             } else {
                 query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
             }

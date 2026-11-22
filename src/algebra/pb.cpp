@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -134,6 +135,86 @@ void emit_carry_clauses(const Constraint& constraint, std::size_t row, std::span
             }
         }
     }
+}
+
+bool checked_add(std::int64_t a, std::int64_t b, std::int64_t& result) {
+    using Limits = std::numeric_limits<std::int64_t>;
+    if ((b > 0 && a > Limits::max() - b) || (b < 0 && a < Limits::min() - b)) {
+        return false;
+    }
+    result = a + b;
+    return true;
+}
+
+bool checked_subtract(std::int64_t a, std::int64_t b, std::int64_t& result) {
+    using Limits = std::numeric_limits<std::int64_t>;
+    if ((b > 0 && a < Limits::min() + b) || (b < 0 && a > Limits::max() + b)) {
+        return false;
+    }
+    result = a - b;
+    return true;
+}
+
+struct Inequality {
+    std::size_t source;
+    bool upper;
+    std::int64_t bound = 0;
+    std::vector<std::pair<int, std::int64_t>> coefficients;
+};
+
+std::optional<Inequality> orient(const Constraint& original, const Row& row, std::size_t source, bool upper) {
+    Inequality result{source, upper, 0, {}};
+    auto constant = row.constant;
+    std::int64_t divisor = 0;
+    for (const auto term : row.terms) {
+        if (term.literal < 0) {
+            constant += term.weight;
+        }
+        const auto value = static_cast<std::int64_t>(term.weight);
+        result.coefficients.emplace_back(std::abs(term.literal), (term.literal > 0) != upper ? value : -value);
+        divisor = std::gcd(divisor, value);
+    }
+    const auto offset = static_cast<std::int64_t>(constant);
+    if (!(upper ? checked_subtract(offset, original.bound, result.bound)
+                : checked_subtract(original.bound, offset, result.bound))) {
+        return std::nullopt;
+    }
+    if (divisor > 1) {
+        const bool round_up = result.bound > 0 && result.bound % divisor != 0;
+        result.bound = result.bound / divisor + round_up;
+        for (auto& [_, weight] : result.coefficients) {
+            weight /= divisor;
+        }
+    }
+    return result;
+}
+
+std::optional<bool> inconsistent_sum(const Inequality& left, const Inequality& right,
+                                     std::span<const std::int8_t> assigned) {
+    std::int64_t bound = 0;
+    if (!checked_add(left.bound, right.bound, bound)) {
+        return std::nullopt;
+    }
+    std::int64_t maximum = 0;
+    auto a = left.coefficients.begin();
+    auto b = right.coefficients.begin();
+    while (a != left.coefficients.end() || b != right.coefficients.end()) {
+        const auto next_a = a == left.coefficients.end() ? std::numeric_limits<int>::max() : a->first;
+        const auto next_b = b == right.coefficients.end() ? std::numeric_limits<int>::max() : b->first;
+        const auto var = std::min(next_a, next_b);
+        std::int64_t weight = 0;
+        if (var == next_a) {
+            weight = a++->second;
+        }
+        if (var == next_b && !checked_add(weight, b++->second, weight)) {
+            return std::nullopt;
+        }
+        const auto value = assigned[var];
+        if ((value > 0 || (!value && weight > 0)) && !checked_add(maximum, weight, maximum)) {
+            return std::nullopt;
+        }
+    }
+    return maximum < bound;
 }
 }  // namespace
 
@@ -293,13 +374,55 @@ Trace derive(const System& system, std::span<const int> assumptions, Method meth
                 return trace;
             }
         }
+    } else if (method == Method::cuts) {
+        constexpr std::size_t orientation_limit = 128;
+        std::vector<Inequality> inequalities;
+        for (std::size_t index = 0; index < rows.size() && inequalities.size() < orientation_limit; ++index) {
+            const auto& source = system.constraints[index];
+            for (const bool upper : {false, true}) {
+                if ((upper && source.relation == Relation::at_least) ||
+                    (!upper && source.relation == Relation::at_most) || inequalities.size() == orientation_limit) {
+                    continue;
+                }
+                if (!charge(rows[index].terms.size() + 1)) {
+                    return trace;
+                }
+                auto inequality = orient(source, rows[index], index + 1, upper);
+                if (inequality) {
+                    inequalities.push_back(std::move(*inequality));
+                } else {
+                    ++trace.overflow_skips;
+                }
+            }
+        }
+        for (std::size_t right = 1; right < inequalities.size(); ++right) {
+            const auto& b = inequalities[right];
+            for (std::size_t left = 0; left < right; ++left) {
+                const auto& a = inequalities[left];
+                if (a.source == b.source) {
+                    continue;
+                }
+                if (!charge(a.coefficients.size() + b.coefficients.size() + 1)) {
+                    return trace;
+                }
+                ++trace.cut_pairs;
+                const auto inconsistent = inconsistent_sum(a, b, assigned);
+                if (!inconsistent) {
+                    ++trace.overflow_skips;
+                } else if (*inconsistent) {
+                    trace.cut = Cut{a.source, b.source, a.upper, b.upper};
+                    return trace;
+                }
+            }
+        }
     }
     return trace;
 }
 
 void write_trace(const Trace& trace, std::ostream& output) {
-    const bool extended = std::ranges::any_of(trace.steps, &Step::carry);
-    output << "p pb-slack " << (extended ? 2 : 1) << ' ' << trace.steps.size() << '\n';
+    const bool extended = trace.cut || std::ranges::any_of(trace.steps, &Step::carry);
+    const int version = trace.cut ? 3 : extended ? 2 : 1;
+    output << "p pb-slack " << version << ' ' << trace.steps.size() + trace.cut.has_value() << '\n';
     for (const auto step : trace.steps) {
         if (extended) {
             output << (step.carry ? "carry " : "slack ");
@@ -309,6 +432,11 @@ void write_trace(const Trace& trace, std::ostream& output) {
             output << ' ' << step.other;
         }
         output << '\n';
+    }
+    if (trace.cut) {
+        const auto cut = *trace.cut;
+        output << "cut " << cut.left << ' ' << (cut.left_upper ? "<=" : ">=") << ' '
+               << cut.right << ' ' << (cut.right_upper ? "<=" : ">=") << '\n';
     }
 }
 

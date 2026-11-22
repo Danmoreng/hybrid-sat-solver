@@ -1,11 +1,12 @@
 #pragma once
 
 #include "circuit/cardinality.hpp"
+#include <optional>
 
 namespace pb {
 
 using cardinality::Relation;
-enum class Method { off, slack, carry };
+enum class Method { off, slack, carry, cuts };
 
 struct Term {
     int literal;
@@ -31,12 +32,22 @@ struct Step {
     bool carry = false;
 };
 
+struct Cut {
+    std::size_t left;
+    std::size_t right;
+    bool left_upper;
+    bool right_upper;
+};
+
 struct Trace {
     std::vector<Step> steps;
+    std::optional<Cut> cut;
     std::size_t work = 0;
+    std::size_t cut_pairs = 0;
+    std::size_t overflow_skips = 0;
     bool exhausted = false;
 
-    bool contradiction() const { return !steps.empty() && steps.back().literal == 0; }
+    bool contradiction() const { return cut.has_value() || (!steps.empty() && steps.back().literal == 0); }
 };
 
 System read(std::istream& input);

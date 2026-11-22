@@ -28,6 +28,7 @@ from pb import read_pb, satisfies as weighted_satisfies
 MODES = ("sequential", "totalizer", "network", "bdd", "binary", "bitwuzla")
 WEIGHTED_MODES = ("off", "slack", "bitwuzla")
 CARRY_MODES = ("slack", "carry", "bitwuzla")
+CUT_MODES = ("slack", "cuts", "bitwuzla")
 
 
 def bitwuzla():
@@ -83,16 +84,21 @@ def samples():
     yield "signed-repeat-quota", 12, [("=", 6, [*lits, 2, -2]), ("=", 2, [-1, 1, 3, 6])]
 
 
+def weighted_rows(first, n, rows, seed):
+    rng = random.Random(seed)
+    common = []
+    witness = {v: bool(rng.getrandbits(1)) for v in range(first, n + 1)}
+    for _ in range(rows):
+        terms = [(rng.randrange(1, 32768), v * rng.choice((-1, 1)))
+                 for v in rng.sample(range(first, n + 1), 18)]
+        bound = sum(weight for weight, lit in terms if witness[abs(lit)] == (lit > 0))
+        common.append((">=", bound, terms))
+    return common
+
+
 def weighted_samples():
     for n, rows, seed in ((35, 14, 604123), (91, 42, 604129)):
-        rng = random.Random(seed)
-        common = []
-        witness = {v: bool(rng.getrandbits(1)) for v in range(6, n + 1)}
-        for _ in range(rows):
-            terms = [(rng.randrange(1, 32768), v * rng.choice((-1, 1)))
-                     for v in rng.sample(range(6, n + 1), 18)]
-            bound = sum(weight for weight, lit in terms if witness[abs(lit)] == (lit > 0))
-            common.append((">=", bound, terms))
+        common = weighted_rows(6, n, rows, seed)
         lower = (">=", 1280, [(1331, 1), (657, 2), (552, 3)])
         upper = ("<=", 1320, [(1331, 1), (441, 4), (277, 5)])
         yield f"weighted-linked-{n}-unsat", n, [lower, upper, *common]
@@ -127,6 +133,17 @@ def carry_samples():
         rows.append(("=", (target >> i) & 1, [(1, 2 * width + i + 1)]))
     yield "carry-ripple-output", 4 * width + 1, rows
     yield "carry-ordinary-weighted-control", 5, [("=", 4, [(1, 1), (1, 2), (1, 3), (1, -4), (2, -5)])]
+
+
+def cut_samples():
+    base = list(zip((7, 11, 19, 23, 29, 31, 41, 43), (1, -2, 3, 4, -5, 6, 7, -8), strict=True))
+    for n, rows, seed, scale in ((8, 0, 642019, 3), (35, 13, 642029, 5), (64, 25, 642037, 7)):
+        tails = weighted_rows(9, n, rows, seed)
+        scaled = [(weight * scale, lit) for weight, lit in base]
+        yield f"cut-scaled-{n}-unsat", n, [(">=", 100 * scale + 1, scaled), ("<=", 100, base), *tails]
+        if n <= 35:
+            yield f"cut-scaled-{n}-sat", n, [(">=", 10 * scale, scaled), ("<=", 100, base), *tails]
+    yield "cut-overflow-sat", 2, [(">=", -(2**63), [(1, -1)]), ("<=", 4, [(1, 2)])]
 
 
 def smtlib(formula, path, weighted=False):
@@ -274,13 +291,14 @@ if __name__ == "__main__":
     cli.add_argument("--cpu", type=int, required=True)
     cli.add_argument("--repetitions", type=int, default=4)
     cli.add_argument("--core-seconds", type=int, default=384)
-    cli.add_argument("--experiment", choices=("cardinality", "weighted", "carry"), default="cardinality")
+    cli.add_argument("--experiment", choices=("cardinality", "weighted", "carry", "cuts"), default="cardinality")
     args = cli.parse_args()
     weighted = args.experiment != "cardinality"
     fixtures, modes, label = {
         "cardinality": (samples, MODES, "M8 signed cardinality source comparison"),
         "weighted": (weighted_samples, WEIGHTED_MODES, "Weighted pseudo-Boolean source comparison"),
         "carry": (carry_samples, CARRY_MODES, "Weighted full-adder carry comparison"),
+        "cuts": (cut_samples, CUT_MODES, "Weighted rounded cut comparison"),
     }[args.experiment]
     problems = list(fixtures())
     extension = "pb" if weighted else "card"

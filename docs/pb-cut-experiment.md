@@ -1,0 +1,7 @@
+# Bounded pseudo-Boolean cutting-plane experiment
+
+Try one original-row pair after slack. Translate each source orientation into a signed inequality, divide its coefficients by their positive common divisor with ceiling on the right, and add two valid inequalities. Return a contradiction only when the combined upper bound under the current exact scope is smaller than its required lower bound. Bound the work and the number of original orientations. If signed 64-bit intermediate arithmetic would overflow, skip that candidate and retain the complete query.
+
+The independent checker replays the two source orientations with unbounded integers. Compare the existing slack profile and the one-cut experiment on scaled quotas, attached original constraints, signed/complemented forms and SAT controls. Keep the complete weighted encoding for instances outside the bounded inference. This experiment evaluates a limited cutting-plane rule and does not implement general cut learning.
+
+Run six source fixtures and four repetitions on CPU 3 with a two-second solver limit. The scaled UNSAT pairs have asymmetric coefficient bases, so identical syntax cannot remove the contradiction during ordinary circuit construction. The clipped equality and signed-range controls remain in the suite. Seek a verified 10% time reduction on the attached contradiction family or additional solved cases. Record SAT overhead and keep the new method opt-in until a broader run observes net benefit.
