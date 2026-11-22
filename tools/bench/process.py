@@ -11,8 +11,8 @@ import time
 LOG_AND_PROOF_LIMIT_BYTES = 128 * 1024**2
 
 
-def execute(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None,
-            file_bytes=LOG_AND_PROOF_LIMIT_BYTES, env=None):
+def launch_process(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None,
+                   file_bytes=LOG_AND_PROOF_LIMIT_BYTES, env=None):
     def configure_child():
         if cpu is not None:
             os.sched_setaffinity(0, {cpu})
@@ -22,12 +22,6 @@ def execute(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None,
         cpu_seconds = math.ceil(timeout)
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-
-    def kill_group(pid):
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
 
     stdout = Path(directory) / f"{stem}.stdout"
     stderr = Path(directory) / f"{stem}.stderr"
@@ -46,23 +40,38 @@ def execute(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None,
                                     env={**os.environ, **env} if env is not None else None)
         except (OSError, subprocess.SubprocessError) as error:
             result.update(launch_error=str(error), wall_seconds=time.monotonic() - start)
-            return result
+            return None, result, start
+    return proc, result, start
 
+
+def reap_process(proc, result, start):
+    # Keep the leader unreaped until cleanup so its process-group ID cannot be reused.
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    _, status, usage = os.wait4(proc.pid, 0)
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    result.update(exit_code=proc.returncode, wall_seconds=time.monotonic() - start,
+                  cpu_seconds=usage.ru_utime + usage.ru_stime, peak_rss_kib=usage.ru_maxrss)
+
+
+def execute(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None,
+            file_bytes=LOG_AND_PROOF_LIMIT_BYTES, env=None):
+    proc, result, start = launch_process(argv, directory, stem, timeout, memory_bytes, cpu, cwd=cwd,
+                                         file_bytes=file_bytes, env=env)
+    if proc is None:
+        return result
+    try:
+        pidfd = os.pidfd_open(proc.pid)
         try:
-            pidfd = os.pidfd_open(proc.pid)
-            try:
-                poll = select.poll()
-                poll.register(pidfd, select.POLLIN)
-                remaining_ms = max(0, math.ceil((start + timeout - time.monotonic()) * 1000))
-                finished = bool(poll.poll(remaining_ms))
-                result["timed_out"] = not finished or time.monotonic() - start > timeout
-            finally:
-                os.close(pidfd)
+            poll = select.poll()
+            poll.register(pidfd, select.POLLIN)
+            remaining_ms = max(0, math.ceil((start + timeout - time.monotonic()) * 1000))
+            finished = bool(poll.poll(remaining_ms))
+            result["timed_out"] = not finished or time.monotonic() - start > timeout
         finally:
-            # Keep the leader unreaped until cleanup so its process-group ID cannot be reused.
-            kill_group(proc.pid)
-            _, status, usage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(status)
-            result.update(exit_code=proc.returncode, wall_seconds=time.monotonic() - start,
-                          cpu_seconds=usage.ru_utime + usage.ru_stime, peak_rss_kib=usage.ru_maxrss)
+            os.close(pidfd)
+    finally:
+        reap_process(proc, result, start)
     return result
