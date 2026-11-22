@@ -1,0 +1,56 @@
+{
+  "selected": "bounded",
+  "candidate_sha256": "e2cfbc1d4b2e2a81a950196f44bc9dc9c1e771e900285396ed4ec4e234dfc0d6",
+  "baseline_sha256": "040dd6ca66f4eaeea014376a88ca131628089afa7d0376cfd185ccfb3298a537",
+  "source_commit": "6b2355e3aa836f5877ac9d1d4adb99ae13b2fc9c",
+  "reservation_sha256": "cbbc70ce4f3adbee2707228f6b3689e82478a1f02b942d8185fdbed1e83daa98",
+  "pilot_manifest_sha256": "0095e167ea9222a62b6b9f992c1e637b8564679577ef08b664fb1b644eb443bf",
+  "pilot_trial_sha256": "c9ca38aedc67f2a1502b0c2f71f2bd29080ffbcc48a5f8bd17da8ecb0bd98d43",
+  "pilot_counts": {
+    "frozen": {
+      "verified": 3,
+      "par2_seconds": 2559.9582229230036
+    },
+    "always": {
+      "verified": 3,
+      "par2_seconds": 2555.7661103679966
+    },
+    "bounded": {
+      "verified": 3,
+      "par2_seconds": 2568.7333807240066
+    }
+  },
+  "profiles": {
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--progress=bounded"
+        ]
+      }
+    },
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "cadical-full": {
+      "backend": "cadical-full"
+    },
+    "cms-default": {
+      "backend": "cms-default"
+    },
+    "cms-parity": {
+      "backend": "cms-parity"
+    }
+  },
+  "external_artifacts": {
+    "kissat": "e658ce25335648bf48f86cea7bedea27652c1182f2409b882204e0de2f96111a",
+    "cadical": "a01fa73a3de7d496a72fd6401c8b9eef28e5c2a6890499ff64d7c0ff6e2f53d8",
+    "cryptominisat": "cc64c233425bcd9be0a03cb48fec884767e3462c03440ff7d774fd81d3dadd2f",
+    "drat-trim": "13a0f824e9b0a48951a9aff79bcd4eaf6c3d45c37a366d00d4bea8629e67626d",
+    "cake_xlrup": "6f99eb7a7469ea94e837b3781bc2131bd309c566bb69d231951abbff2e6b79b2"
+  }
+}
