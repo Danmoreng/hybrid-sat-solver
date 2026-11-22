@@ -77,12 +77,13 @@ void test_pivots() {
                 }
             }
         }
-        PivotProjection basis(original, columns);
+        std::array bases{PivotProjection(original, columns), PivotProjection(original, columns, PivotLookup::indexed),
+                         PivotProjection(original, columns, PivotLookup::adaptive)};
         std::vector<std::size_t> order(columns);
         std::iota(order.begin(), order.end(), 0);
         std::ranges::shuffle(order, random);
         std::vector<int> assigned(columns, -1);
-        const auto check = [&] {
+        const auto check = [&](const PivotProjection& basis) {
             auto projected = original;
             for (std::size_t col = 0; col < columns; ++col) {
                 if (assigned[col] >= 0) {
@@ -118,17 +119,45 @@ void test_pivots() {
                         "pivot unit has the wrong literal");
             }
         };
-        check();
+        for (const auto& basis : bases) {
+            check(basis);
+        }
         for (const auto column : order) {
             assigned[column] = random() % 2;
-            basis.assign(column, assigned[column] != 0);
-            check();
+            for (auto& basis : bases) {
+                basis.assign(column, assigned[column] != 0);
+                check(basis);
+            }
         }
         for (auto it = order.rbegin(); it != order.rend(); ++it) {
-            basis.undo(*it);
             assigned[*it] = -1;
-            check();
+            for (auto& basis : bases) {
+                basis.undo(*it);
+                check(basis);
+            }
         }
+    }
+
+    std::vector<Row> sparse(24);
+    for (std::size_t row = 0; row < sparse.size(); ++row) {
+        toggle(sparse[row].variables, row);
+        toggle(sparse[row].variables, row + 64);
+        toggle(sparse[row].origins, row);
+    }
+    PivotProjection adaptive(sparse, 128, PivotLookup::adaptive);
+    require(adaptive.indexed(), "sparse matrix should start indexed");
+    for (std::size_t col = 0; col < 128; ++col) {
+        adaptive.assign(col, false);
+    }
+    require(!adaptive.indexed() && !adaptive.conflict(), "closed matrix should drop its sparse index");
+    for (std::size_t col = 128; col > 0; --col) {
+        adaptive.undo(col - 1);
+    }
+    require(adaptive.indexed(), "undo must allow sparse index reconstruction");
+    for (std::size_t row = 0; row < sparse.size(); ++row) {
+        require(adaptive.rows()[row].variables == sparse[row].variables &&
+                adaptive.rows()[row].origins == sparse[row].origins && !adaptive.rows()[row].rhs,
+                "undo across an index transition failed to restore the basis");
     }
 }
 }

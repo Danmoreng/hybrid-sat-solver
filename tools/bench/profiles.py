@@ -19,8 +19,9 @@ PROFILES = {
     "cms-parity": ("cryptominisat", "xlrup"),
     "cms-native": ("cryptominisat", "xlrup"),
 }
-XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail", "pivot")}
-XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail", "pivot")})
+XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail", "pivot",
+                                           "pivot-sparse", "pivot-auto")}
+XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail", "pivot", "pivot-sparse", "pivot-auto")})
 PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
@@ -47,6 +48,8 @@ CONFIGS = {
     "proof-policy-native": (*PROOF_CONTROLS, "xor-native-off"),
     "pivot": ("xor-rebuild", "xor-trail", "xor-pivot", "kissat", "cms-parity"),
     "pivot-native": ("xor-native-root", "xor-native-trail", "xor-native-pivot", "cms-native"),
+    "pivot-index": ("xor-pivot", "xor-pivot-sparse", "xor-pivot-auto", "cms-parity"),
+    "pivot-index-native": ("xor-native-pivot", "xor-native-pivot-sparse", "xor-native-pivot-auto", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)

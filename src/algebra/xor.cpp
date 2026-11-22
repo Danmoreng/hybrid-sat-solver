@@ -235,6 +235,39 @@ void add_row(Row& target, const Row& base) {
     }
     target.rhs ^= base.rhs;
 }
+
+void visit_bits(const Bits& mask, const auto& visit) {
+    for (std::size_t i = 0; i < mask.size(); ++i) {
+        for (auto word = mask[i]; word; word &= word - 1) {
+            visit(i * 64 + std::countr_zero(word));
+        }
+    }
+}
+
+void visit_affected(const std::vector<Row>& rows, const std::vector<Bits>& incidence, std::size_t column,
+                    const auto& visit) {
+    if (incidence.empty()) {
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            if (bit(rows[row].variables, column)) {
+                visit(row);
+            }
+        }
+    } else {
+        visit_bits(incidence[column], visit);
+    }
+}
+
+void visit_undo_mask(std::size_t rows, bool indexed, const Bits& mask, const auto& visit) {
+    if (indexed) {
+        visit_bits(mask, visit);
+    } else {
+        for (std::size_t row = 0; row < rows; ++row) {
+            if (bit(mask, row)) {
+                visit(row);
+            }
+        }
+    }
+}
 }  // namespace
 
 Reduction reduce(std::span<const Row> input, std::size_t columns) {
@@ -262,7 +295,8 @@ Reduction reduce(std::span<const Row> input, std::size_t columns) {
     return result;
 }
 
-PivotProjection::PivotProjection(std::span<const Row> equations, std::size_t columns) {
+PivotProjection::PivotProjection(std::span<const Row> equations, std::size_t columns, PivotLookup lookup)
+    : lookup_(lookup) {
     if (equations.size() > matrix_limit || columns > matrix_limit) {
         throw std::invalid_argument("pivot projection exceeds the packed matrix size");
     }
@@ -276,20 +310,64 @@ PivotProjection::PivotProjection(std::span<const Row> equations, std::size_t col
         inconsistent_ += rows_[i].rhs;
     }
     history_.reserve(columns);
+    if (lookup_ == PivotLookup::indexed) {
+        rebuild_index();
+    } else if (lookup_ == PivotLookup::adaptive) {
+        select_index();
+    }
+}
+
+void PivotProjection::rebuild_index() {
+    incidence_.assign(pivots_.size(), Bits{});
+    for (std::size_t row = 0; row < rows_.size(); ++row) {
+        visit_bits(rows_[row].variables, [&](std::size_t column) { toggle(incidence_[column], row); });
+    }
+}
+
+void PivotProjection::select_index() {
+    const auto active = pivots_.size() - history_.size();
+    if (rows_.size() < 24 || active < 16) {
+        incidence_.clear();
+        return;
+    }
+    std::size_t nonzero = 0;
+    for (const auto& row : rows_) {
+        nonzero += weight(row.variables);
+    }
+    const auto area = active * rows_.size();
+    if (indexed() && nonzero * 6 > area) {
+        incidence_.clear();
+    } else if (!indexed() && active >= 24 && nonzero * 12 <= area) {
+        rebuild_index();
+    }
+}
+
+void PivotProjection::reconsider_index() {
+    if (lookup_ == PivotLookup::adaptive && ++updates_ % 64 == 0) {
+        select_index();
+    }
+}
+
+void PivotProjection::transpose_delta(const Bits& columns, const Bits& changed_rows) {
+    if (indexed()) {
+        visit_bits(columns, [&](std::size_t col) {
+            for (std::size_t word = 0; word < changed_rows.size(); ++word) {
+                incidence_[col][word] ^= changed_rows[word];
+            }
+        });
+    }
 }
 
 void PivotProjection::assign(std::size_t column, bool value) {
     Update record{column, pivots_[column], absent, value};
     if (record.pivot == absent) {
         // Removing a free column preserves the existing pivot columns.
-        for (std::size_t i = 0; i < rows_.size(); ++i) {
+        visit_affected(rows_, incidence_, column, [&](std::size_t i) {
             auto& row = rows_[i];
-            if (bit(row.variables, column)) {
-                toggle(row.variables, column);
-                row.rhs ^= value;
-                toggle(record.changed_rows, i);
-            }
-        }
+            toggle(row.variables, column);
+            row.rhs ^= value;
+            toggle(record.changed_rows, i);
+        });
     } else {
         // Only its pivot row has a set bit in this column.
         auto& base = rows_[record.pivot];
@@ -301,15 +379,20 @@ void PivotProjection::assign(std::size_t column, bool value) {
             inconsistent_ += base.rhs;
         } else {
             pivots_[record.replacement] = record.pivot;
-            for (std::size_t i = 0; i < rows_.size(); ++i) {
-                if (i != record.pivot && bit(rows_[i].variables, record.replacement)) {
+            visit_affected(rows_, incidence_, record.replacement, [&](std::size_t i) {
+                if (i != record.pivot) {
                     add_row(rows_[i], base);
                     toggle(record.changed_rows, i);
                 }
-            }
+            });
+            transpose_delta(base.variables, record.changed_rows);
         }
     }
+    if (indexed()) {
+        incidence_[column] = {};
+    }
     history_.push_back(record);
+    reconsider_index();
 }
 
 void PivotProjection::undo(std::size_t column) {
@@ -319,28 +402,33 @@ void PivotProjection::undo(std::size_t column) {
     const auto record = history_.back();
     history_.pop_back();
     if (record.pivot == absent) {
-        for (std::size_t i = 0; i < rows_.size(); ++i) {
-            if (bit(record.changed_rows, i)) {
-                toggle(rows_[i].variables, column);
-                rows_[i].rhs ^= record.value;
-            }
+        visit_undo_mask(rows_.size(), indexed(), record.changed_rows, [&](std::size_t i) {
+            toggle(rows_[i].variables, column);
+            rows_[i].rhs ^= record.value;
+        });
+        if (indexed()) {
+            incidence_[column] = record.changed_rows;
         }
+        reconsider_index();
         return;
     }
     auto& base = rows_[record.pivot];
     if (record.replacement == absent) {
         inconsistent_ -= base.rhs;
     } else {
-        for (std::size_t i = 0; i < rows_.size(); ++i) {
-            if (bit(record.changed_rows, i)) {
-                add_row(rows_[i], base);
-            }
-        }
+        visit_undo_mask(rows_.size(), indexed(), record.changed_rows, [&](std::size_t i) {
+            add_row(rows_[i], base);
+        });
+        transpose_delta(base.variables, record.changed_rows);
         pivots_[record.replacement] = absent;
     }
     toggle(base.variables, column);
     base.rhs ^= record.value;
     pivots_[column] = record.pivot;
+    if (indexed()) {
+        toggle(incidence_[column], record.pivot);
+    }
+    reconsider_index();
 }
 
 const Row* PivotProjection::conflict() const {

@@ -36,7 +36,7 @@ def checks(exe, directory):
     formula.write_text(cnf)
     xnf.write_text(native)
     proof = directory / "proof.xor"
-    for mode in ("off", "extract", "root", "rebuild", "trail", "pivot"):
+    for mode in ("off", "extract", "root", "rebuild", "trail", "pivot", "pivot-sparse", "pivot-auto"):
         run([exe, f"--xor={mode}", "--proof-format=xor", "--proof", proof, formula],
             directory, mode, 20)
         assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
@@ -59,7 +59,7 @@ def checks(exe, directory):
     wrong.write_text("c same constraints with different input bytes\n" + cnf)
     assert "mismatch" in check(directory, wrong, proof, 1)
 
-    for mode in ("off", "root", "trail", "pivot"):
+    for mode in ("off", "root", "trail", "pivot", "pivot-sparse", "pivot-auto"):
         run([exe, f"--xor={mode}", "--native-xor", "--proof", proof, xnf], directory, mode, 20)
         assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor")
 

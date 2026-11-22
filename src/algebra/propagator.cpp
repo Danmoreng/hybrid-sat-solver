@@ -23,9 +23,12 @@ Propagator::Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
         auto projection = mode_ == Mode::trail ? matrix.rows : std::vector<Row>{};
         auto& state = states_.emplace_back(std::move(matrix), std::move(projection),
                                            std::vector<std::int8_t>(columns), std::nullopt);
-        if (mode_ == Mode::pivot && charge(state, state.matrix.rows.size() * columns)) {
-            state.pivots.emplace(state.matrix.rows, columns);
+        if (mode_ >= Mode::pivot && charge(state, state.matrix.rows.size() * columns)) {
+            const auto lookup = mode_ == Mode::pivot_sparse ? PivotLookup::indexed
+                              : mode_ == Mode::pivot_auto ? PivotLookup::adaptive : PivotLookup::scan;
+            state.pivots.emplace(state.matrix.rows, columns, lookup);
             ++stats_.pivot_bases;
+            stats_.pivot_index_builds += state.pivots->indexed();
         }
         if (!state.disabled) {
             dirty_.insert(component);
@@ -51,6 +54,7 @@ void Propagator::update(int literal, bool undo) {
         if (!charge(state, state.matrix.rows.size() * Bits{}.size())) {
             return;
         }
+        const bool was_indexed = state.pivots->indexed();
         if (undo) {
             state.pivots->undo(column);
             ++stats_.pivot_undos;
@@ -58,6 +62,9 @@ void Propagator::update(int literal, bool undo) {
             state.pivots->assign(column, literal > 0);
             ++stats_.pivot_assigns;
         }
+        stats_.pivot_index_updates += was_indexed;
+        stats_.pivot_index_builds += !was_indexed && state.pivots->indexed();
+        stats_.pivot_index_drops += was_indexed && !state.pivots->indexed();
     } else if (mode_ == Mode::trail) {
         substitute(state.projected, state.matrix.rows, column, literal > 0);
     }

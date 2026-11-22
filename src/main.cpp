@@ -24,7 +24,7 @@
 
 namespace {
 constexpr auto usage =
-    "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot] [--native-xor] "
+    "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|auto] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
@@ -35,7 +35,7 @@ constexpr auto usage =
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
-    constexpr std::array names{"off", "extract", "root", "rebuild", "trail", "pivot"};
+    constexpr std::array names{"off", "extract", "root", "rebuild", "trail", "pivot", "pivot-sparse", "pivot-auto"};
     for (std::size_t index = 0; index < names.size(); ++index) {
         if (mode == names[index]) {
             return static_cast<parity::Mode>(index);
@@ -257,7 +257,8 @@ int main(int argc, char** argv) {
             }
             selector_seconds =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - selector_start).count();
-            constexpr std::array xor_names{"off", "extract", "root", "rebuild", "trail", "pivot"};
+            constexpr std::array xor_names{"off", "extract", "root", "rebuild", "trail", "pivot",
+                                           "pivot-sparse", "pivot-auto"};
             constexpr std::array component_names{"off", "exact", "symbolic"};
             std::cerr << "c policy_stats reason=" << decision.reason
                       << " xor=" << xor_names[static_cast<unsigned>(options.mode)]
@@ -326,7 +327,9 @@ int main(int argc, char** argv) {
                       << " backtracks=" << stats.backtracks << " rebuilds=" << stats.rebuilds
                       << " disabled=" << stats.disabled << " pivot_bases=" << stats.pivot_bases
                       << " pivot_assigns=" << stats.pivot_assigns << " pivot_undos=" << stats.pivot_undos
-                      << " pivot_scans=" << stats.pivot_scans << '\n';
+                      << " pivot_scans=" << stats.pivot_scans
+                      << " pivot_index_builds=" << stats.pivot_index_builds << " pivot_index_drops=" << stats.pivot_index_drops
+                      << " pivot_index_updates=" << stats.pivot_index_updates << '\n';
         }
         std::cout.flush();
         if (!std::cout) {

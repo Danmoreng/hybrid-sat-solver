@@ -1,0 +1,5 @@
+# Sparse and dense pivot lookup experiment
+
+The reversible basis can find affected rows by scanning or by maintaining a transposed bit index of column incidences. Test a forced index and an automatic strategy against the existing packed scan. Keep identical elimination, provenance, undo and certificate semantics. An index toggle updates whole bitsets for the rows changed by a pivot addition. An automatic representation change must preserve every pending undo.
+
+The initial automatic rule indexes matrices with at least 24 rows and 24 active columns at density at most 1/12. Reconsider every 64 assignments and undo operations. Drop the index below 16 active columns or above density 1/6. The two density thresholds avoid frequent toggles near the boundary. Profile sparse, intermediate and dense fresh-state kernels and replay the certified guarded parity development inputs. Select a representation only if it wins a measurable target case or improves a kernel by at least 10% with no end-to-end correctness loss.
