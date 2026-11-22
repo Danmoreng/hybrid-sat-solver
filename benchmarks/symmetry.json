@@ -1,0 +1,9 @@
+[
+  {"id":"symmetry-affine-44-sat","family":"symmetric-guards","kind":"symmetry-guard","vertices":44,"seed":419201,"sat":true,"expected_status":"SAT"},
+  {"id":"symmetry-affine-44-unsat","family":"symmetric-guards","kind":"symmetry-guard","vertices":44,"seed":419201,"sat":false,"expected_status":"UNSAT"},
+  {"id":"symmetry-affine-64-unsat","family":"symmetric-guards","kind":"symmetry-guard","vertices":64,"seed":419211,"sat":false,"expected_status":"UNSAT"},
+  {"id":"symmetry-signed-44-unsat","family":"signed-guards","kind":"symmetry-guard","vertices":44,"seed":419201,"sat":false,"signed":true,"expected_status":"UNSAT"},
+  {"id":"symmetry-broken-44-sat","family":"broken-control","kind":"symmetry-guard","vertices":44,"seed":419201,"sat":true,"broken":true,"expected_status":"SAT"},
+  {"id":"symmetry-pigeon-control","family":"ordinary-control","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"},
+  {"id":"symmetry-planted-control","family":"ordinary-control","kind":"planted","variables":140,"count":490,"seed":419221,"expected_status":"SAT"}
+]

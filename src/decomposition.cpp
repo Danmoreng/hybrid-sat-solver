@@ -662,6 +662,134 @@ void branch_bundle(const SolveOptions& options, int variable,
     out.close();
 }
 
+int swap_literal(int lit, int a, int b) {
+    if (std::abs(lit) == a) {
+        return lit > 0 ? b : -b;
+    }
+    if (std::abs(lit) == std::abs(b)) {
+        return (lit > 0) == (b > 0) ? a : -a;
+    }
+    return lit;
+}
+
+std::vector<std::pair<int, int>> signed_swaps(const Cnf& input, const std::vector<SourceRow>& source, Stats& stats) {
+    if (input.variables > 8192 || source.size() > 4000 || input.literals.size() > 24'000) {
+        return {};
+    }
+    std::vector<std::array<std::size_t, 2>> occurrences(input.variables + 1);
+    std::vector<std::vector<int>> canonical;
+    canonical.reserve(source.size());
+    for (const auto& row : source) {
+        auto& clause = canonical.emplace_back(row.literals.begin(), row.literals.end());
+        std::ranges::sort(clause);
+        for (const int lit : clause) {
+            ++occurrences[std::abs(lit)][lit < 0];
+        }
+    }
+    std::ranges::sort(canonical);
+    std::vector<std::pair<std::size_t, int>> variables;
+    for (int var = 1; var <= input.variables; ++var) {
+        const auto total = occurrences[var][0] + occurrences[var][1];
+        if (total >= 2) {
+            variables.emplace_back(total, var);
+        }
+    }
+    const auto count = std::min<std::size_t>(24, variables.size());
+    std::partial_sort(variables.begin(), variables.begin() + count, variables.end(), std::greater{});
+    auto check = [&](int a, int b) {
+        ++stats.symmetry_candidates;
+        auto image = canonical;
+        for (auto& clause : image) {
+            bool different = false;
+            for (int& lit : clause) {
+                const int moved = swap_literal(lit, a, b);
+                different |= moved != lit;
+                lit = moved;
+            }
+            if (different) {
+                std::ranges::sort(clause);
+            }
+        }
+        std::ranges::sort(image);
+        return image == canonical;
+    };
+    std::vector<std::pair<int, int>> pairs;
+    std::vector<bool> used(input.variables + 1);
+    for (std::size_t i = 0; i < count && pairs.size() < 8 && stats.symmetry_candidates < 16; ++i) {
+        const int a = variables[i].second;
+        if (used[a]) {
+            continue;
+        }
+        for (std::size_t j = i + 1; j < count && stats.symmetry_candidates < 16 && !used[a]; ++j) {
+            const int b = variables[j].second;
+            if (used[b] || variables[i].first != variables[j].first) {
+                continue;
+            }
+            for (const bool invert : {false, true}) {
+                if (stats.symmetry_candidates < 16 &&
+                    occurrences[a][0] == occurrences[b][invert] && occurrences[a][1] == occurrences[b][!invert] &&
+                    check(a, invert ? -b : b)) {
+                    pairs.emplace_back(a, invert ? -b : b);
+                    used[a] = used[b] = true;
+                    break;
+                }
+            }
+        }
+    }
+    return pairs;
+}
+
+SolveResult solve_symmetry(const Cnf& input, const std::vector<SourceRow>& source,
+                           const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    const auto pairs = options.native ? std::vector<std::pair<int, int>>{} : signed_swaps(input, source, stats);
+    stats.symmetry_pairs = pairs.size();
+    if (pairs.empty()) {
+        const auto detected = Clock::now();
+        auto result = solve_cnf(input, options);
+        result.algebra_seconds += std::chrono::duration<double>(detected - start).count();
+        return result;
+    }
+    auto strengthened = input;
+    for (const int lit : options.assumptions) {
+        strengthened.literals.insert(strengthened.literals.end(), {lit, 0});
+    }
+    for (const auto [a, b] : pairs) {
+        strengthened.literals.insert(strengthened.literals.end(), {-a, b, 0});
+    }
+    auto scoped = options;
+    scoped.assumptions.clear();
+    std::unique_ptr<Temporary> proof;
+    std::string digest;
+    if (options.proof) {
+        proof = std::make_unique<Temporary>();
+        scoped.proof = proof->path.c_str();
+        digest = input_digest(serialize(strengthened));
+        scoped.digest = digest;
+    }
+    const auto detected = Clock::now();
+    auto result = solve_cnf(strengthened, scoped);
+    result.algebra_seconds += std::chrono::duration<double>(detected - start).count();
+    if (options.proof && (result.status == 10 || result.status == 20)) {
+        const auto packaging = Clock::now();
+        std::ofstream out(options.proof, std::ios::binary);
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        if (result.status == 20) {
+            out << "hybrid-symmetry 1 " << options.digest << "\nassumptions " << options.assumptions.size();
+            for (const int lit : options.assumptions) {
+                out << ' ' << lit;
+            }
+            out << "\npairs " << pairs.size() << '\n';
+            for (const auto [a, b] : pairs) {
+                out << a << ' ' << b << '\n';
+            }
+            copy_body(out, proof->path);
+        }
+        out.close();
+        result.solve_seconds += std::chrono::duration<double>(Clock::now() - packaging).count();
+    }
+    return result;
+}
+
 std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<SourceRow>& source,
                                            const SolveOptions& options, Stats& stats, Clock::time_point start) {
     if (input.variables > 24'000) {
@@ -739,6 +867,9 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
 SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats) {
     const auto start = Clock::now();
     const auto source = rows(input, options.assumptions);
+    if (mode == Mode::symmetry) {
+        return solve_symmetry(input, source, options, stats, start);
+    }
     const auto groups = components(source);
     if (mode == Mode::separator) {
         if (groups.size() == 1) {
@@ -871,6 +1002,7 @@ void log(std::ostream& out, const Stats& s) {
         << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
         << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
         << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
+        << " symmetry_candidates=" << s.symmetry_candidates << " symmetry_pairs=" << s.symmetry_pairs
         << '\n';
 }
 

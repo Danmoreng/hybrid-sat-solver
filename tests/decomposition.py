@@ -173,6 +173,30 @@ def frontier_components(exe, directory):
     assert valid(rows, [], read_model(result.stdout.splitlines(), 3))
 
 
+def symmetry(exe, directory):
+    source, proof, bad = (directory / name for name in ("symmetry.cnf", "symmetry.proof", "bad-symmetry.proof"))
+    rows = [(False, row) for row in ([2, -3], [-2, 3], [-2, 1], [-2, -1], [3, 1], [3, -1])]
+    query(source, 3, rows)
+    args = [exe, "--decompose=symmetry", "--proof-format=auto-binary", "--proof", proof]
+    outcome = run([*args, source], {20})
+    assert "symmetry_pairs=1" in outcome.stderr
+    payload = proof.read_bytes().split(b"\n", 4)
+    assert payload[0].startswith(b"hybrid-symmetry ") and payload[3] == b"3 -2"
+    check = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof"]
+    run([*check, proof], {0})
+    payload[3] = b"3 2"
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, bad], {1})
+    scope = ["--assume", "3"]
+    outcome = run([*args, *scope, source], {20})
+    assert "symmetry_pairs=0" in outcome.stderr
+    run([*check, proof, *scope], {0})
+    query(source, 3, [row for i, row in enumerate(rows) if i not in (3, 5)])
+    outcome = run([*args, source], {10})
+    _, surviving = read_formula(source)
+    assert valid(surviving, [], read_model(outcome.stdout.splitlines(), 3))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -184,4 +208,5 @@ if __name__ == "__main__":
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
         frontier_components(args.candidate, directory)
-        print("64 exhaustive component systems, width elimination, scoped cache hits, conditioned XOR and certificate mutations passed.")
+        symmetry(args.candidate, directory)
+        print("64 exhaustive component systems, width, cache, conditioned XOR, symmetry and certificate mutations passed.")

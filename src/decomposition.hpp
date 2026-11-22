@@ -7,7 +7,7 @@
 
 namespace decomposition {
 
-enum class Mode { off, exact, symbolic, separator, cached, frontier };
+enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry };
 
 struct Stats {
     std::size_t parts = 0;
@@ -29,6 +29,8 @@ struct Stats {
     std::size_t frontier_width = 0;
     std::size_t frontier_states = 0;
     std::size_t frontier_budget_stops = 0;
+    std::size_t symmetry_candidates = 0;
+    std::size_t symmetry_pairs = 0;
 };
 
 SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats);

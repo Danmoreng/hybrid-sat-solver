@@ -127,6 +127,8 @@ python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 38
 
 `--decompose=frontier` tries a bounded Boolean dynamic program in local variable order. The independent component checker verifies a frontier contradiction by reverse elimination.
 
+`--decompose=symmetry` tests a bounded set of signed exchanges on plain CNF and adds lexicographic constraints for verified disjoint pairs. Its checker verifies the permutations and the strengthened query's proof.
+
 For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
 
 ```sh

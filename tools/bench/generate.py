@@ -187,6 +187,22 @@ def frontier_path(spec):
     return 3 * (stages + 1), clauses, equations
 
 
+def symmetry_guard(spec):
+    variables, _, equations = tseitin(spec)
+    a, b = variables + 1, variables + 2
+    core = [[-var if bit else var for var, bit in zip(ids, bits)]
+            for ids, rhs in equations for bits in product((0, 1), repeat=len(ids)) if sum(bits) % 2 != rhs]
+    second = [row.copy() for row in core]
+    if spec.get("broken", False):
+        first_literal = second[0][0]
+        substitute = next(var for var in range(1, variables + 1) if var not in map(abs, second[0]))
+        second[0][0] = substitute if first_literal > 0 else -substitute
+    clauses = [[a, b], [-a, -b]] + [[-a, *row] for row in core] + [[-b, *row] for row in second]
+    if spec.get("signed", False):
+        clauses = [[-lit if abs(lit) == b else lit for lit in row] for row in clauses]
+    return b, clauses
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -220,6 +236,8 @@ def generate_case(spec):
         variables, clauses, xors = cached_parts(spec)
     elif kind == "frontier-path":
         variables, clauses, xors = frontier_path(spec)
+    elif kind == "symmetry-guard":
+        variables, clauses = symmetry_guard(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -254,7 +272,7 @@ def materialize(output):
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
-                             "separator", "component-cache", "frontier")}
+                             "separator", "component-cache", "frontier", "symmetry")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):
