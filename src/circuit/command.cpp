@@ -56,6 +56,8 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
         aig = value();
     } else if (arg == "--emit-anf-trace") {
         anf_trace = value();
+    } else if (arg == "--emit-pb-trace") {
+        pb_trace = value();
     } else if (arg.starts_with("--copt=")) {
         constexpr std::array modes{"off", "hash", "rewrite", "sweep"};
         const auto match = std::ranges::find(modes, arg.substr(7));
@@ -70,9 +72,9 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
 }
 
 void Command::validate(const char* input, const char* proof) const {
-    const bool options = compile_only || mode != Mode::off || !miter.empty() || !expected.empty() ||
-                         !view.empty() || !cnf.empty() || !aig.empty() || !anf_trace.empty();
-    if ((options && !enabled) || (compile_only && (proof || (view.empty() && cnf.empty() && aig.empty() && anf_trace.empty())))) {
+    const bool emits = !view.empty() || !cnf.empty() || !aig.empty() || !anf_trace.empty() || !pb_trace.empty();
+    const bool options = compile_only || mode != Mode::off || !miter.empty() || !expected.empty() || emits;
+    if ((options && !enabled) || (compile_only && (proof || !emits))) {
         throw std::runtime_error("circuit options require --aiger and compile-only requires an emitted artifact");
     }
     if (!enabled) {
@@ -82,7 +84,7 @@ void Command::validate(const char* input, const char* proof) const {
     if (!miter.empty()) {
         paths.push_back(miter);
     }
-    for (const auto& path : {view, cnf, aig, anf_trace, std::filesystem::path(proof ? proof : "")}) {
+    for (const auto& path : {view, cnf, aig, anf_trace, pb_trace, std::filesystem::path(proof ? proof : "")}) {
         if (path.empty()) {
             continue;
         }

@@ -1,4 +1,5 @@
 #include "circuit/cardinality.hpp"
+#include "algebra/pb.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -99,6 +100,29 @@ public:
         }
         const auto upper = at_least(threshold + 1) ^ 1;
         return relates == Relation::equal ? land(at_least(threshold), upper) : upper;
+    }
+
+    Signal weighted(const pb::Constraint& constraint) {
+        const auto k = constraint.bound;
+        if (k < 0) {
+            return constraint.relation == Relation::at_least;
+        }
+        const auto threshold = std::uint64_t(k);
+        if (threshold > constraint.total) {
+            return constraint.relation == Relation::at_most;
+        }
+        const auto bits = weighted_bits(constraint);
+        const auto at_least = [&](std::uint64_t required) {
+            if (!required || required > constraint.total) {
+                return Signal(required == 0);
+            }
+            return binary_compare(bits, required);
+        };
+        if (constraint.relation == Relation::at_least) {
+            return at_least(threshold);
+        }
+        const auto upper = at_least(threshold + 1) ^ 1;
+        return constraint.relation == Relation::equal ? land(at_least(threshold), upper) : upper;
     }
 
 private:
@@ -226,7 +250,38 @@ private:
         return result;
     }
 
-    Signal binary_compare(std::span<const Signal> bits, std::size_t threshold) {
+    std::vector<Signal> weighted_bits(const pb::Constraint& constraint) {
+        std::vector<std::vector<Signal>> columns(std::bit_width(constraint.total));
+        for (const auto term : constraint.terms) {
+            for (auto digits = term.weight; digits; digits &= digits - 1) {
+                columns[std::countr_zero(digits)].push_back(literal(term.literal));
+            }
+        }
+        std::vector<Signal> result;
+        result.reserve(columns.size());
+        for (std::size_t index = 0; index < columns.size(); ++index) {
+            auto& cells = columns[index];
+            const auto pop = [&] {
+                const auto bit = cells.back();
+                cells.pop_back();
+                return bit;
+            };
+            while (cells.size() >= 2) {
+                const auto a = pop();
+                const auto b = pop();
+                const auto carry = cells.empty() ? Signal(0) : pop();
+                const auto pair = lxor(a, b);
+                cells.push_back(lxor(pair, carry));
+                if (index + 1 < columns.size()) {
+                    columns[index + 1].push_back(lor(land(a, b), land(pair, carry)));
+                }
+            }
+            result.push_back(cells.empty() ? 0 : cells.front());
+        }
+        return result;
+    }
+
+    Signal binary_compare(std::span<const Signal> bits, std::uint64_t threshold) {
         Signal at_least = 1;
         for (std::size_t i = 0; i < bits.size(); ++i) {
             at_least = ((threshold >> i) & 1) ? land(bits[i], at_least) : lor(bits[i], at_least);
@@ -306,3 +361,24 @@ circuit::Graph encode(const System& system, Encoding method, std::span<const int
 }
 
 }  // namespace cardinality
+
+namespace pb {
+circuit::Graph encode(const System& system, std::span<const int> assumptions, const Trace& trace) {
+    require_assumptions(system, assumptions);
+    cardinality::Builder builder(system.variables);
+    circuit::Signal query = trace.contradiction() ? 0 : 1;
+    if (query) {
+        for (const auto& constraint : system.constraints) {
+            query = builder.land(query, builder.weighted(constraint));
+        }
+        for (const auto assumption : assumptions) {
+            query = builder.land(query, cardinality::literal(assumption));
+        }
+        for (const auto step : trace.steps) {
+            query = builder.land(query, cardinality::literal(step.literal));
+        }
+    }
+    builder.graph.outputs.push_back(query);
+    return std::move(builder.graph);
+}
+}  // namespace pb

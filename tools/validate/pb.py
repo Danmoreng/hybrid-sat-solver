@@ -1,0 +1,223 @@
+"""Check weighted PB models, native root traces and compiled proof bridges."""
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import subprocess
+import tempfile
+
+from cardinality import integer, literal_value
+from circuit import check_compiled
+from model import read_model
+
+MAX_WEIGHT = 2**63 - 1
+
+
+def read_pb(path):
+    header = None
+    rows = []
+    for line in path.read_text(encoding="ascii").splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith("c"):
+            continue
+        if header is None:
+            if len(fields) != 4 or fields[:2] != ["p", "pb"]:
+                raise ValueError("expected weighted pseudo-Boolean header")
+            variables, count = header = tuple(map(integer, fields[2:]))
+            if not 0 <= variables < 2**31 - 1 or count < 0:
+                raise ValueError("invalid pseudo-Boolean dimensions")
+            continue
+        if len(fields) < 3 or fields[0] not in {"<=", ">=", "="} or fields[-1] != "0":
+            raise ValueError("malformed weighted pseudo-Boolean row")
+        relation, bound = fields[0], integer(fields[1])
+        terms = []
+        for field in fields[2:-1]:
+            pair = field.split(":")
+            if len(pair) != 2:
+                raise ValueError("expected coefficient:signed-literal")
+            weight, literal = map(integer, pair)
+            if weight <= 0 or not 0 < abs(literal) <= variables:
+                raise ValueError("invalid weighted coefficient or literal")
+            terms.append((weight, literal))
+        if sum(weight for weight, _ in terms) > MAX_WEIGHT:
+            raise ValueError("weighted coefficient total exceeds signed 64-bit range")
+        rows.append((relation, bound, tuple(terms)))
+    if header is None or len(rows) != header[1]:
+        raise ValueError("weighted constraint count mismatch")
+    return variables, rows
+
+
+def satisfies(rows, model):
+    for relation, bound, terms in rows:
+        total = sum(weight for weight, literal in terms if literal_value(literal, model))
+        if not {"<=": total <= bound, ">=": total >= bound, "=": total == bound}[relation]:
+            return False
+    return True
+
+
+def bounds(terms, known):
+    choices = defaultdict(lambda: [0, 0])
+    for weight, literal in terms:
+        choices[abs(literal)][literal > 0] += weight
+    low = high = 0
+    for var, values in choices.items():
+        if var in known:
+            low += values[known[var]]
+            high += values[known[var]]
+        else:
+            low += min(values)
+            high += max(values)
+    return low, high
+
+
+def impossible(row, known):
+    relation, bound, terms = row
+    low, high = bounds(terms, known)
+    return (relation != ">=" and bound < low) or (relation != "<=" and bound > high)
+
+
+def replay(path, rows, assumptions):
+    if path is None:
+        return False, []
+    with path.open(encoding="ascii") as stream:
+        header = stream.readline().split()
+        if len(header) != 4 or header[:3] != ["p", "pb-slack", "1"]:
+            raise ValueError("malformed pseudo-Boolean trace header")
+        count = integer(header[3])
+        if not 0 <= count <= 1_000_000:
+            raise ValueError("invalid pseudo-Boolean trace length")
+        known = {abs(lit): lit > 0 for lit in assumptions}
+        if count and any(known[abs(lit)] != (lit > 0) for lit in assumptions):
+            raise ValueError("trace starts in a contradictory scope")
+        closed, facts = False, []
+        for index in range(count):
+            fields = stream.readline().split()
+            if len(fields) != 2:
+                raise ValueError("malformed pseudo-Boolean trace step")
+            row_id, literal = map(integer, fields)
+            if not 1 <= row_id <= len(rows):
+                raise ValueError("pseudo-Boolean trace references an absent row")
+            row = rows[row_id - 1]
+            if literal:
+                var = abs(literal)
+                if var in known or all(abs(term) != var for _, term in row[2]):
+                    raise ValueError("pseudo-Boolean trace does not justify a new row literal")
+                known[var] = literal < 0
+                if not impossible(row, known):
+                    raise ValueError("native slack step fails on its opposite assignment")
+                known[var] = literal > 0
+                facts.append(literal)
+            else:
+                if index + 1 != count or not impossible(row, known):
+                    raise ValueError("invalid pseudo-Boolean trace contradiction")
+                closed = True
+        if stream.read().strip():
+            raise ValueError("trailing pseudo-Boolean trace data")
+    return closed, facts
+
+
+def source_query(encoder, rows, units):
+    def land(a, b):
+        if not a or not b or a == b ^ 1:
+            return 0
+        if a == 1:
+            return b
+        if b == 1 or a == b:
+            return a
+        return encoder.gate("and", [a, b])
+
+    def lor(a, b):
+        return land(a ^ 1, b ^ 1) ^ 1
+
+    def xor(a, b):
+        if a < 2 or b < 2 or a // 2 == b // 2:
+            return a ^ b
+        return encoder.gate("xor", [a, b])
+
+    def majority(a, b, c):
+        if a < 2:
+            return lor(b, c) if a else land(b, c)
+        return encoder.gate("ite", [a, lor(b, c), land(b, c)])
+
+    def signal(literal):
+        return 2 * abs(literal) + (literal < 0)
+
+    checks = [signal(literal) for literal in units]
+    for relation, bound, terms in rows:
+        upper = sum(weight for weight, _ in terms)
+        if bound < 0 or bound > upper:
+            checks.append(int(relation == (">=" if bound < 0 else "<=")))
+            continue
+        # Independent term-by-term ripple addition of exact unsigned vectors.
+        total = [0] * upper.bit_length()
+        for weight, literal in terms:
+            carry = 0
+            term = signal(literal)
+            for i, before in enumerate(total):
+                digit = term if (weight >> i) & 1 else 0
+                total[i] = xor(xor(before, digit), carry)
+                carry = majority(before, digit, carry)
+
+        def at_least(k):
+            if k <= 0 or k > upper:
+                return int(k <= 0)
+            greater, equal = 0, 1
+            for pos in range(len(total) - 1, -1, -1):
+                bit = total[pos]
+                if (k >> pos) & 1:
+                    equal = land(equal, bit)
+                else:
+                    greater = lor(greater, land(equal, bit))
+                    equal = land(equal, bit ^ 1)
+            return lor(greater, equal)
+
+        if relation != "<=":
+            checks.append(at_least(bound))
+        if relation != ">=":
+            checks.append(at_least(bound + 1) ^ 1)
+    return encoder.conjunction(checks)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("source", type=Path)
+    cli.add_argument("--assume", type=int, action="append", default=[])
+    for key in ("trace", "witness", "view", "cnf", "proof", "cadical", "drat", "cake", "work"):
+        cli.add_argument("--" + key, type=Path)
+    args = cli.parse_args()
+    try:
+        variables, rows = read_pb(args.source)
+        if any(not 0 < abs(lit) <= variables for lit in args.assume):
+            raise ValueError("assumption outside weighted input variables")
+        closed, facts = replay(args.trace, rows, args.assume)
+        if args.witness:
+            with args.witness.open() as witness:
+                model = read_model(witness, variables)
+            if (len(model) != variables or closed or not satisfies(rows, model)
+                    or not all(literal_value(lit, model) for lit in args.assume)):
+                raise ValueError("model violates the original weighted constraints or scope")
+            print("s VERIFIED SAT")
+            return 0
+        if not all((args.view, args.cnf, args.proof, args.cadical, args.drat)):
+            raise ValueError("UNSAT validation needs the emitted view, CNF and proof plus exact verifier commands")
+
+        def source(encoder):
+            return 0 if closed else source_query(encoder, rows, [*args.assume, *facts])
+
+        if args.work:
+            args.work.mkdir()
+            check_compiled(args, variables, source, args.work)
+        else:
+            with tempfile.TemporaryDirectory(prefix="sat-pb-check-") as work:
+                check_compiled(args, variables, source, Path(work))
+        print("s VERIFIED UNSAT")
+        return 0
+    except (ValueError, KeyError) as error:
+        print(f"s REJECTED\nc {error}")
+        return 1
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"c CHECKER_ERROR {error}")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

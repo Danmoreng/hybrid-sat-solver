@@ -1,4 +1,5 @@
 #include "algebra/anf.hpp"
+#include "algebra/pb.hpp"
 #include "backend.hpp"
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
@@ -29,6 +30,7 @@ constexpr auto usage =
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
+    "Weighted constraints: --pb-input [--pb=off|slack] [--emit-pb-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
@@ -71,6 +73,7 @@ int main(int argc, char** argv) {
         std::optional<policy::Mode> selection;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
+        bool native_pb = false, pb_slack = false, pb_selected = false;
         bool explicit_xor = false, explicit_decomposition = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
@@ -97,6 +100,15 @@ int main(int argc, char** argv) {
                 selection = static_cast<policy::Mode>(match - names.begin());
             } else if (token == "--card-input") {
                 native_card = true;
+            } else if (token == "--pb-input") {
+                native_pb = true;
+            } else if (token.starts_with("--pb=")) {
+                const auto value = token.substr(5);
+                if (value != "off" && value != "slack") {
+                    throw std::runtime_error("unknown pseudo-Boolean mode");
+                }
+                pb_slack = value == "slack";
+                pb_selected = true;
             } else if (token.starts_with("--card=")) {
                 constexpr std::array names{"sequential", "totalizer", "network", "bdd", "binary"};
                 const auto match = std::ranges::find(names, token.substr(7));
@@ -153,7 +165,12 @@ int main(int argc, char** argv) {
                              !circuit_input.expected.empty()))) {
             throw std::runtime_error("cardinality input already defines the source query");
         }
-        circuit_input.enabled |= native_anf || native_card;
+        if ((!native_pb && (pb_selected || !circuit_input.pb_trace.empty())) ||
+            (native_pb && (native_anf || native_card || circuit_input.enabled || !circuit_input.miter.empty() ||
+                           !circuit_input.expected.empty()))) {
+            throw std::runtime_error("weighted constraints already define the source query");
+        }
+        circuit_input.enabled |= native_anf || native_card || native_pb;
         const bool eliminate_anf = anf_method != anf::Method::off;
         if ((eliminate_anf && !circuit_input.enabled) || (!eliminate_anf && !circuit_input.anf_trace.empty())) {
             throw std::runtime_error("ANF elimination uses structured input and an optional trace");
@@ -201,6 +218,22 @@ int main(int argc, char** argv) {
             } else if (native_card) {
                 const auto graph = cardinality::encode(cardinality::read(input), card_method, options.assumptions);
                 query_graph = circuit::optimize(graph, circuit_input.mode, circuit_stats);
+            } else if (native_pb) {
+                const auto start_pb = std::chrono::steady_clock::now();
+                const auto system = pb::read(input);
+                const auto trace = pb_slack ? pb::derive(system, options.assumptions) : pb::Trace{};
+                if (!circuit_input.pb_trace.empty()) {
+                    std::ofstream out(circuit_input.pb_trace, std::ios::binary);
+                    out.exceptions(std::ios::badbit | std::ios::failbit);
+                    pb::write_trace(trace, out);
+                    out.close();
+                }
+                const auto graph = pb::encode(system, options.assumptions, trace);
+                query_graph = circuit::optimize(graph, circuit_input.mode, circuit_stats);
+                const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_pb).count();
+                std::cerr << "c pb_stats seconds=" << elapsed << " steps=" << trace.steps.size()
+                          << " contradiction=" << trace.contradiction() << " work=" << trace.work
+                          << " exhausted=" << trace.exhausted << '\n';
             } else {
                 query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
             }

@@ -1,4 +1,4 @@
-"""Compare exact cardinality encodings and a Bitwuzla bit-vector source reference."""
+"""Compare cardinality and weighted PB pipelines with a Bitwuzla source reference."""
 import argparse
 from collections import Counter
 import json
@@ -23,8 +23,10 @@ from run import artifacts, environment, source_identity
 from validate.model import read_status
 sys.path.insert(0, str(ROOT / "tools/validate"))
 from cardinality import read_cardinality, satisfies
+from pb import read_pb, satisfies as weighted_satisfies
 
 MODES = ("sequential", "totalizer", "network", "bdd", "binary", "bitwuzla")
+WEIGHTED_MODES = ("off", "slack", "bitwuzla")
 
 
 def bitwuzla():
@@ -80,20 +82,43 @@ def samples():
     yield "signed-repeat-quota", 12, [("=", 6, [*lits, 2, -2]), ("=", 2, [-1, 1, 3, 6])]
 
 
-def smtlib(formula, path):
-    variables, constraints = read_cardinality(formula)
+def weighted_samples():
+    for n, rows, seed in ((35, 14, 604123), (91, 42, 604129)):
+        rng = random.Random(seed)
+        common = []
+        witness = {v: bool(rng.getrandbits(1)) for v in range(6, n + 1)}
+        for _ in range(rows):
+            terms = [(rng.randrange(1, 32768), v * rng.choice((-1, 1)))
+                     for v in rng.sample(range(6, n + 1), 18)]
+            bound = sum(weight for weight, lit in terms if witness[abs(lit)] == (lit > 0))
+            common.append((">=", bound, terms))
+        lower = (">=", 1280, [(1331, 1), (657, 2), (552, 3)])
+        upper = ("<=", 1320, [(1331, 1), (441, 4), (277, 5)])
+        yield f"weighted-linked-{n}-unsat", n, [lower, upper, *common]
+        relaxed = ("<=", 1331, upper[2])
+        yield f"weighted-linked-{n}-sat", n, [lower, relaxed, *common]
+    yield "weighted-complement-unsat", 3, [(">=", 100, [(50, 1), (50, -1), (20, 2), (10, 3)])]
+    yield "weighted-gap-unsat", 3, [("=", 4, [(3, 1), (3, 2), (3, 3)])]
+    yield "weighted-signed-repeat", 5, [("=", 19, [(13, 1), (4, -1), (3, 2), (4, 2), (5, -3), (6, 4)])]
+    yield "weighted-signed-limit", 2, [("=", 2**63 - 1, [(2**63 - 2, -1), (1, 2)])]
+
+
+def smtlib(formula, path, weighted=False):
+    variables, constraints = (read_pb if weighted else read_cardinality)(formula)
     with path.open("w") as out:
         print("(set-logic QF_BV)", file=out)
         for var in range(1, variables + 1):
             print(f"(declare-fun x{var} () Bool)", file=out)
-        for relation, bound, lits in constraints:
-            if not 0 <= bound <= len(lits):
+        for relation, bound, source in constraints:
+            weights = source if weighted else [(1, lit) for lit in source]
+            maximum = sum(weight for weight, _ in weights)
+            if not 0 <= bound <= maximum:
                 answer = relation == (">=" if bound < 0 else "<=")
                 print("(assert true)" if answer else "(assert false)", file=out)
                 continue
-            width = max(1, len(lits).bit_length())
-            terms = [f"(ite {'x'+str(l) if l > 0 else '(not x'+str(-l)+')'} (_ bv1 {width}) (_ bv0 {width}))"
-                     for l in lits]
+            width = max(1, maximum.bit_length())
+            terms = [f"(ite {'x'+str(l) if l > 0 else '(not x'+str(-l)+')'} (_ bv{weight} {width}) (_ bv0 {width}))"
+                     for weight, l in weights]
             if not terms:
                 terms = ["(_ bv0 1)"]
             while len(terms) > 1:
@@ -104,20 +129,25 @@ def smtlib(formula, path):
         print("(check-sat)", file=out)
 
 
-def trial(mode, formula, folder, tools, external, cpu):
+def trial(mode, formula, folder, tools, external, cpu, weighted=False):
     folder.mkdir()
     start = time.monotonic()
     deadline = start + SOLVER_LIMIT
     record = {"status": "UNKNOWN", "event": None, "checker": None}
     cnf, view, proof = (folder / f"query.{ext}" for ext in ("cnf", "hc", "drat"))
+    trace = folder / "query.trace"
+    kind = "pb" if weighted else "card"
     if mode == "bitwuzla":
         translated = folder / "query.smt2"
-        smtlib(formula, translated)
+        smtlib(formula, translated, weighted)
         argv = [external["path"], "--produce-models", "--print-model", "--nthreads", "1", "--seed", "0", translated]
         record["translation_seconds"] = time.monotonic() - start
     else:
-        argv = [tools["candidate"]["path"], "--card-input", f"--card={mode}", "--emit-cnf", cnf,
-                "--emit-view", view, "--proof", proof, formula]
+        argv = [tools["candidate"]["path"], f"--{kind}-input", f"--{kind}={mode}", "--emit-cnf", cnf,
+                "--emit-view", view, "--proof", proof]
+        if weighted:
+            argv += ["--emit-pb-trace", trace]
+        argv.append(formula)
     solver, event = stage(argv, folder, "solver", deadline, cpu)
     record.update(solver=solver, wall_seconds=time.monotonic() - start)
     if event or record["wall_seconds"] > SOLVER_LIMIT:
@@ -134,9 +164,11 @@ def trial(mode, formula, folder, tools, external, cpu):
         if status == "SAT":
             assignments = re.findall(r"\(define-fun x([0-9]+) \(\) Bool (true|false)\)", output)
             model = {int(var): truth == "true" for var, truth in assignments}
-            count, rows = read_cardinality(formula)
+            read = read_pb if weighted else read_cardinality
+            valid = weighted_satisfies if weighted else satisfies
+            count, rows = read(formula)
             record["event"] = "SOLVED" if len(assignments) == count and set(model) == set(range(1, count + 1)) and (
-                satisfies(rows, model)) else "INVALID_MODEL"
+                valid(rows, model)) else "INVALID_MODEL"
         else:
             record["event"] = {"UNSAT": "UNCERTIFIED_UNSAT", "UNKNOWN": "INCONCLUSIVE"}.get(
                 status, "MALFORMED_OUTPUT")
@@ -153,9 +185,16 @@ def trial(mode, formula, folder, tools, external, cpu):
     if status == "UNKNOWN":
         record["event"] = "INCONCLUSIVE"
         return record
-    stats = re.search(r"^c circuit_stats (.*)$", read_log(folder, solver["stderr"]), re.M)
+    stderr = read_log(folder, solver["stderr"])
+    stats = re.search(r"^c circuit_stats (.*)$", stderr, re.M)
     record["circuit_stats"] = {k: int(v) for k, v in (f.split("=") for f in stats[1].split())} if stats else {}
-    check = [sys.executable, ROOT / "tools/validate/cardinality.py", formula]
+    checker = "pb.py" if weighted else "cardinality.py"
+    check = [sys.executable, ROOT / "tools/validate" / checker, formula]
+    if weighted:
+        check += ["--trace", trace]
+        stats = re.search(r"^c pb_stats (.*)$", stderr, re.M)
+        if stats:
+            record["pb_stats"] = {k: float(v) for k, v in (f.split("=") for f in stats[1].split())}
     if status == "SAT":
         check += ["--witness", folder / solver["stdout"]]
     else:
@@ -166,16 +205,16 @@ def trial(mode, formula, folder, tools, external, cpu):
     good = validated["exit_code"] == 0 and not validated["timed_out"] and (
         f"s VERIFIED {status}" in read_log(folder, validated["stdout"]).splitlines())
     record["event"] = "SOLVED" if good else "VALIDATION_FAILURE"
-    record["artifacts"] = {path.name: sha256(path) for path in (cnf, view, proof) if path.is_file()}
+    record["artifacts"] = {path.name: sha256(path) for path in (cnf, view, proof, trace) if path.is_file()}
     return record
 
 
-def report(path, log, experiments, repetitions):
-    print_lines = ["# M8 signed cardinality source comparison", "",
+def report(path, log, experiments, repetitions, modes, label):
+    print_lines = [f"# {label}", "",
                    "Times include source conversion. Bitwuzla is an uncertified UNSAT runtime reference.", "",
                    "| Profile | Verified | Reference UNSAT | Timeout | Median certified PAR-2 (s) |",
                    "| --- | ---: | ---: | ---: | ---: |"]
-    for mode in MODES:
+    for mode in modes:
         rows = [r for r in log if r["mode"] == mode]
         counts = Counter(r["event"] for r in rows)
         par = [sum(row["wall_seconds"] if row["event"] == "SOLVED" else 2 * SOLVER_LIMIT
@@ -183,10 +222,10 @@ def report(path, log, experiments, repetitions):
         shown = f"{median(par):.5f}" if mode != "bitwuzla" else "—"
         print_lines.append(f"| {mode} | {counts['SOLVED']}/{len(rows)} | {counts['UNCERTIFIED_UNSAT']} | "
                            f"{counts['TIMEOUT']} | {shown} |")
-    print_lines += ["", "| Case | " + " | ".join(MODES) + " |", "| --- |" + " ---: |" * len(MODES)]
+    print_lines += ["", "| Case | " + " | ".join(modes) + " |", "| --- |" + " ---: |" * len(modes)]
     for case in experiments:
         fields = []
-        for mode in MODES:
+        for mode in modes:
             rows = [r for r in log if r["mode"] == mode and r["case"] == case["id"] and
                     r["event"] in ("SOLVED", "UNCERTIFIED_UNSAT")]
             if not rows:
@@ -209,9 +248,14 @@ if __name__ == "__main__":
     cli.add_argument("--cpu", type=int, required=True)
     cli.add_argument("--repetitions", type=int, default=4)
     cli.add_argument("--core-seconds", type=int, default=384)
+    cli.add_argument("--experiment", choices=("cardinality", "weighted"), default="cardinality")
     args = cli.parse_args()
-    problems = list(samples())
-    maximum = len(problems) * len(MODES) * args.repetitions * SOLVER_LIMIT
+    weighted = args.experiment == "weighted"
+    problems = list(weighted_samples() if weighted else samples())
+    modes = WEIGHTED_MODES if weighted else MODES
+    extension = "pb" if weighted else "card"
+    checker = "pb.py" if weighted else "cardinality.py"
+    maximum = len(problems) * len(modes) * args.repetitions * SOLVER_LIMIT
     if not 1 <= args.repetitions <= 5 or args.cpu not in os.sched_getaffinity(0) or not maximum <= args.core_seconds <= 900:
         cli.error("invalid CPU, repetitions or solver budget")
     candidate = ROOT / "build/release/hybrid-sat"
@@ -224,36 +268,39 @@ if __name__ == "__main__":
     cases.mkdir()
     descriptors = []
     for name, variables, rows in problems:
-        work = inputs / f"{name}.card"
+        work = inputs / f"{name}.{extension}"
         with work.open("w") as out:
-            print(f"p card {variables} {len(rows)}", file=out)
-            for relation, bound, vars in rows:
-                print(relation, bound, *vars, 0, file=out)
+            print(f"p {extension} {variables} {len(rows)}", file=out)
+            for relation, bound, terms in rows:
+                print(relation, bound, *([f"{weight}:{lit}" for weight, lit in terms] if weighted else terms),
+                      0, file=out)
         digest = sha256(work)
-        formula = inputs / f"{digest}.card"
+        formula = inputs / f"{digest}.{extension}"
         work.rename(formula)
         descriptors.append({"id": name, "sha256": digest, "path": str(formula.relative_to(output))})
     (output / "run.json").write_text(json.dumps({
         "source": source_identity(tools, candidate), "dependencies": dependencies, "tools": tools,
         "bitwuzla": external, "environment": environment(args.cpu), "argv": sys.argv,
         "cases": descriptors, "worst_case_core_seconds": maximum,
-        "checker_sha256": sha256(ROOT / "tools/validate/cardinality.py"),
+        "checker_sha256": sha256(ROOT / "tools/validate" / checker),
+        "experiment": args.experiment, "profiles": modes,
         "limits": {"solver_seconds": SOLVER_LIMIT, "checker_seconds": CHECKER_LIMIT, "memory": MEMORY},
     }, indent=2) + "\n")
-    schedule = [(case, mode, rep) for case in descriptors for mode in MODES for rep in range(args.repetitions)]
+    schedule = [(case, mode, rep) for case in descriptors for mode in modes for rep in range(args.repetitions)]
     random.Random(978443).shuffle(schedule)
     print(f"{len(schedule)} trials, at most {maximum:g} core-seconds", flush=True)
     log = []
     with (output / "runs.jsonl").open("x", buffering=1) as raw:
         for index, (case, mode, rep) in enumerate(schedule):
             folder = cases / f"{index:04}"
-            row = trial(mode, output / case["path"], folder, tools, external, args.cpu)
+            row = trial(mode, output / case["path"], folder, tools, external, args.cpu, weighted)
             row.update(case=case["id"], mode=mode, repeat=rep, folder=str(folder.relative_to(output)))
             raw.write(json.dumps(row) + "\n")
             log.append(row)
             if row["event"] not in {"SOLVED", "UNCERTIFIED_UNSAT", "TIMEOUT", "INCONCLUSIVE"}:
                 print(mode, case["id"], row["event"], folder, flush=True)
-    report(output / "report.md", log, descriptors, args.repetitions)
+    label = "Weighted pseudo-Boolean source comparison" if weighted else "M8 signed cardinality source comparison"
+    report(output / "report.md", log, descriptors, args.repetitions, modes, label)
     for case in descriptors:
         if len({row["status"] for row in log if row["case"] == case["id"] and
                 row["event"] in {"SOLVED", "UNCERTIFIED_UNSAT"}}) > 1:

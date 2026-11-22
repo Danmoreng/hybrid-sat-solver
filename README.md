@@ -153,3 +153,9 @@ With root or trail XOR reasoning, `--xor-split=root` tries bounded overlapping r
 Use `--proof-format=xor-binary` for the compact hybrid XLRUP codec or `--proof-format=auto-binary` to combine that codec with automatic DRAT selection. The same checker accepts both hybrid versions.
 
 The measured combined structured profile is `--policy=adaptive-pivot --proof-format=auto-binary --xor-split=root --cdcl-chrono=backend`.
+
+## Weighted pseudo-Boolean input
+
+`--pb-input` accepts `p pb VARIABLES CONSTRAINTS`, followed by rows such as `>= 7 5:1 3:-2 0`. Each term is a positive coefficient and a one-based signed literal. The sum of coefficients per row must fit signed 64-bit range. Bounds are signed 64-bit integers. Repeated terms are counted exactly.
+
+`--pb=slack` derives bounded weighted interval consequences before building the complete query. Use `--emit-pb-trace FILE` together with the usual view, CNF and proof outputs. The independent checker is `tools/validate/pb.py`. It checks SAT by integer arithmetic and can verify the trace and a source-to-CNF proof bridge for UNSAT.
