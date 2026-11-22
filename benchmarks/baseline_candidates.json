@@ -1,0 +1,48 @@
+{
+  "document_kind": "release_candidates_not_a_lockfile",
+  "researched_on": "2026-11-22",
+  "build_required": true,
+  "instruction": "Resolve full commits and inspect actual help/APIs before running. Record binary and dependency hashes.",
+  "candidates": [
+    {
+      "name": "CaDiCaL",
+      "repository_url": "https://github.com/arminbiere/cadical",
+      "candidate_tag": "rel-3.1.0",
+      "observed_short_commit": "6b3d70b",
+      "resolved_full_commit": null,
+      "binary_sha256": null
+    },
+    {
+      "name": "Kissat",
+      "repository_url": "https://github.com/arminbiere/kissat",
+      "candidate_tag": "rel-4.0.4",
+      "observed_short_commit": "8af8e56",
+      "resolved_full_commit": null,
+      "binary_sha256": null
+    },
+    {
+      "name": "CryptoMiniSat",
+      "repository_url": "https://github.com/msoos/cryptominisat",
+      "candidate_tag": "release/v5.18.0",
+      "observed_short_commit": "97c6efe",
+      "resolved_full_commit": null,
+      "binary_sha256": null
+    },
+    {
+      "name": "ABC",
+      "repository_url": "https://github.com/berkeley-abc/abc",
+      "candidate_tag": null,
+      "observed_short_commit": null,
+      "resolved_full_commit": null,
+      "binary_sha256": null
+    }
+  ],
+  "initial_thread_count": 1,
+  "cryptominisat_profiles": [
+    "released_defaults_cnf",
+    "native_cnf_xor",
+    "documented_parity_focused"
+  ],
+  "cryptominisat_capability_check_required": true,
+  "proof_interface_note": "Current CryptoMiniSat uses XLRUP and cake_xlrup. Verify producer/checker compatibility for the pinned release; do not assume old FRAT examples apply."
+}

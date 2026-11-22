@@ -1,0 +1,31 @@
+Read SAT_SOLVER_DEVELOPMENT_PLAN.md and the benchmark templates in this folder.
+
+Build a correct and measurable hybrid SAT solver, starting with milestones M0 and M1. This is an implementation request: produce a runnable project and actual validation results, not another plan.
+
+Use C++20 and an existing CaDiCaL backend initially. Use Python for generators, independent validators, benchmarking, and reporting. Keep an unmodified backend control. Create release and sanitizer build configurations.
+
+Resolve and pin full commits for CaDiCaL, Kissat, and CryptoMiniSat from their official repositories. The candidate tags in benchmarks/baseline_candidates.json are starting points, not a completed lockfile. Inspect the pinned versions' help and APIs; do not copy stale options. Use one thread for the initial comparison. Verify that CryptoMiniSat's parity configuration actually performs Gaussian reasoning on a diagnostic case.
+
+Implement a DIMACS front end, solver adapter, independent original-CNF model checker, a working UNSAT certificate-checking route, bounded process execution, and JSONL results. Keep SAT/UNSAT/UNKNOWN separate from validation status. Record crashes and wrong answers explicitly. Check both a valid and an intentionally corrupted model/proof.
+
+Create a small smoke suite and bounded exhaustive/differential tests. Save exact command lines, input hashes, source and binary hashes, limits, timing regime, raw logs, and validation results. Do not invent measurements for missing tools.
+
+Keep exact tweet reproduction disabled unless the original benchmark files or complete generators are available. The supplied 30-case suite is an explicitly new analogue, not a reconstruction. Do not infer semantics from labels or invent screenshot numbers.
+
+Use a 15 core-minute initial performance screening budget, excluding dependency builds and bounded correctness checks. Estimate the worst-case suite cost before running it. Do not start the full 5,000-second competition evaluation in this session.
+
+After M0 and M1 pass, choose one small M2 or M3 experiment based on the available inputs. Prefer cheap circuit simplification or root-level XOR elimination. Preserve original constraints and check every result. Keep each feature behind a flag, compare against the same disabled-feature backend and a capable external baseline, and include preprocessing in end-to-end timing.
+
+Do not implement all research branches at once. Do not replace the CDCL engine or introduce a GPU backend in the first session. Do not infer global UNSAT from a timeout, an unsuccessful local search, a relaxed algebraic system that is merely consistent, or an UNSAT result under discarded assumptions.
+
+When an algebra module is disabled or reaches its budget, every constraint must still be enforced by a complete backend encoding or equivalent complete reasoning path.
+
+Proceed autonomously with reversible local implementation and verification. Keep the user informed of substantive findings. Stop this milestone only after producing a working result or identifying a concrete blocker that cannot be resolved with available access.
+
+At the end, provide:
+1. The files and behavior implemented.
+2. Exact build, test, and benchmark commands.
+3. Correctness evidence and any unresolved defects.
+4. A measured comparison table with the timing regime and verification status.
+5. The source commit or reproducible working-tree state.
+6. The next recommended milestone and the evidence for choosing it.

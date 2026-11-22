@@ -1,0 +1,13 @@
+Read the development plan and the last completed milestone report.
+
+Implement the next eligible milestone or one explicitly scoped experiment. Before editing, write the hypothesis, target family, disabled-feature control, capable external baseline, correctness oracle or certificate path, resource budget, and promotion criterion.
+
+Preserve the working baseline and add the experiment behind a feature flag. Use the smallest implementation that can test the hypothesis. Maintain original semantics, assumption scope, reconstruction, and complete fallback behavior.
+
+Run the necessary bounded correctness checks before performance measurements. Minimize any failure and preserve it as a regression. A validation failure blocks performance promotion.
+
+Freeze the code for the comparative run. Use the same instance manifest, hardware, thread count, input semantics, timing boundaries, proof mode, and resource limits for the relevant comparators. Keep raw results and report losses as well as wins.
+
+If the experiment fails its predeclared performance criterion, record the result and leave it disabled or revise the hypothesis. Do not quietly remove difficult benchmarks or tune on the final holdout.
+
+Deliver the implementation, commands, correctness evidence, measured ablation, decision, and next step.

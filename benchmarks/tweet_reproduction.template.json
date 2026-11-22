@@ -1,0 +1,32 @@
+{
+  "document_kind": "exact_reproduction_prerequisite_template",
+  "enabled": false,
+  "status": "original_executable_artifacts_not_established",
+  "original_post_url": null,
+  "provided_image_metadata": {
+    "file_name": "1000029854.jpg",
+    "file_id": "file_000000002bb88210902c8e22d683927c",
+    "directly_reinspected_for_this_plan": false
+  },
+  "numeric_table_transcription": null,
+  "solver_source_or_binary": null,
+  "instance_manifest_path": null,
+  "generator_source_commit": null,
+  "generator_parameters": null,
+  "seeds": null,
+  "query_semantics": null,
+  "input_encoding_and_conversion": null,
+  "baseline_versions_and_argument_vectors": null,
+  "cpu_and_memory": null,
+  "thread_count": null,
+  "timing_boundary": null,
+  "timeout_s": null,
+  "repetitions": null,
+  "proof_mode": null,
+  "raw_results": null,
+  "rules": [
+    "Do not infer CMS-C/CMS-X configuration from labels alone.",
+    "Do not reuse earlier assistant numeric claims as independently verified data.",
+    "Do not label generated analogous cases as exact reproduction."
+  ]
+}

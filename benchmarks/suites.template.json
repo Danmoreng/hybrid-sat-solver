@@ -1,0 +1,128 @@
+{
+  "document_kind": "suite_specification_template_not_runnable_manifest",
+  "results_present": false,
+  "initial_screening_budget_core_minutes": 15,
+  "timing_regimes": [
+    "identical_cnf_end_to_end",
+    "source_problem_end_to_end",
+    "fresh_state_library_kernel"
+  ],
+  "default_timeout_clock": "wall",
+  "default_threads": 1,
+  "initial_local_memory_limit_gib": 8,
+  "smoke_and_analogue_checker_wall_limit_s": 60,
+  "tiers": [
+    {
+      "name": "smoke",
+      "solver_timeout_s": 2,
+      "manifest_path": null
+    },
+    {
+      "name": "analogue30",
+      "solver_timeout_s": 30,
+      "manifest_path": null,
+      "exact_tweet_reproduction": false,
+      "planned_count": 30,
+      "families": [
+        {
+          "name": "pure_affine_xor",
+          "count": 4,
+          "parameters_to_define": [
+            "rank",
+            "density",
+            "sat_unsat"
+          ]
+        },
+        {
+          "name": "tseitin_graph_parity",
+          "count": 4,
+          "parameters_to_define": [
+            "graph_size",
+            "topology",
+            "charge_consistency"
+          ]
+        },
+        {
+          "name": "mixed_xor_nonlinear",
+          "count": 4,
+          "parameters_to_define": [
+            "coupling",
+            "nonlinear_fraction"
+          ]
+        },
+        {
+          "name": "circuit_equivalence",
+          "count": 4,
+          "parameters_to_define": [
+            "equivalent_inequivalent",
+            "structural_similarity"
+          ]
+        },
+        {
+          "name": "arithmetic_circuits",
+          "count": 4,
+          "parameters_to_define": [
+            "bit_width",
+            "query_type",
+            "full_or_truncated_product"
+          ]
+        },
+        {
+          "name": "reduced_hash_constraints",
+          "count": 4,
+          "parameters_to_define": [
+            "rounds",
+            "free_input_bits",
+            "constrained_output_bits"
+          ]
+        },
+        {
+          "name": "cardinality_graph",
+          "count": 3,
+          "parameters_to_define": [
+            "counting",
+            "coloring",
+            "pigeonhole"
+          ]
+        },
+        {
+          "name": "general_cnf_controls",
+          "count": 3,
+          "parameters_to_define": [
+            "source_family",
+            "size"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "development",
+      "solver_timeout_s": 300,
+      "manifest_path": null
+    },
+    {
+      "name": "confirmation",
+      "solver_timeout_s": 5000,
+      "manifest_path": null,
+      "enabled": false,
+      "configuration_must_be_frozen": true
+    }
+  ],
+  "instance_required_fields": [
+    "instance_id",
+    "sha256",
+    "source_family",
+    "format",
+    "path",
+    "semantic_parameters",
+    "split",
+    "encoding_commit",
+    "original_source_sha256"
+  ],
+  "generator_fields_when_applicable": [
+    "generator_commit",
+    "generator_seed"
+  ],
+  "expected_status_policy": "Only populate after a witness or certificate establishes it. Never expose status or planted witnesses to candidate solver.",
+  "blocking_rule": "Refuse unresolved paths, missing hashes, mixed timing regimes, incomplete configurations, and total-budget overruns."
+}
