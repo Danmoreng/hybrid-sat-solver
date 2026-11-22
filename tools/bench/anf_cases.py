@@ -45,6 +45,19 @@ def random_nonlinear(variables, seed, nonlinear):
     return rows
 
 
+def dense_quadratic(variables, equations, seed, planted):
+    rng = random.Random(seed)
+    model = [rng.randrange(2) for _ in range(variables)]
+    rows = []
+    for _ in range(equations):
+        terms = set()
+        while len(terms) < 7:
+            terms.add(tuple(sorted(rng.sample(range(variables), rng.randrange(1, 3)))))
+        rhs = sum(all(model[var] for var in term) for term in terms) % 2 if planted else rng.randrange(2)
+        rows.append(" + ".join(["*".join(f"x{var}" for var in term) for term in sorted(terms)] + (["1"] if rhs else [])))
+    return rows
+
+
 def samples(experiment):
     if experiment in {"m6", "m6-confirm"}:
         graph_cases = (((18, 941221), (30, 941227), (44, 941233)) if experiment == "m6"
@@ -57,3 +70,15 @@ def samples(experiment):
         for nonlinear in (True, False):
             spec = dict(variables=16, seed=941251 if nonlinear else 941261, nonlinear=nonlinear)
             yield "mq-control" if nonlinear else "affine-control", "control", spec, random_nonlinear(**spec)
+
+    elif experiment == "m7":
+        specifications = ((8, 10, 965731, True), (8, 12, 965741, False),
+                          (10, 13, 965747, True), (10, 16, 965753, False),
+                          (12, 15, 965759, True), (12, 18, 965761, False))
+        for variables, equations, seed, planted in specifications:
+            spec = dict(variables=variables, equations=equations, seed=seed, planted=planted)
+            marker = "planted" if planted else "random"
+            yield f"mq-{variables}-{marker}", "nonlinear", spec, dense_quadratic(**spec)
+        spec = dict(variables=14, seed=965779, nonlinear=False)
+        yield "affine-m7", "control", spec, random_nonlinear(**spec)
+        yield "field-pair", "structured", {}, ["x0*x1 + x2", "x1*x2 + x3", "x0*x3 + 1", "x1"]

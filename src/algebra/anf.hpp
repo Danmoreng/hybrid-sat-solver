@@ -24,7 +24,8 @@ struct System {
     std::vector<Polynomial> equations;
 };
 
-enum class Rule { source, add, substitute, product_unit };
+enum class Method { off, elimlin, xl2, xl3, gb_graded, gb_lex };
+enum class Rule { source, add, substitute, product_unit, multiply_var };
 struct Entry {
     Polynomial polynomial;
     Rule rule;
@@ -39,6 +40,7 @@ struct Limits {
     std::size_t terms_per_row = 128;
     std::size_t maximum_degree = 4;
     std::size_t work = 600'000;
+    std::size_t multiplications = 128;
     std::chrono::milliseconds time{40};
 };
 
@@ -49,6 +51,9 @@ struct Trace {
     std::size_t stored_terms = 0;
     std::size_t substitutions = 0;
     std::size_t passes = 0;
+    std::size_t multiplications = 0;
+    std::size_t cones = 0;
+    std::size_t forecast_bytes = 0;
     bool exhausted = false;
 };
 
@@ -60,7 +65,7 @@ System read(std::istream& in);
 void require_assumptions(System& original, std::span<const int> assumptions);
 System from_circuit(const circuit::Graph& graph);
 circuit::Graph encode(const System& original);
-Trace elimlin(const System& original, const Limits& limits = {});
+Trace derive(const System& original, Method method, const Limits& limits = {});
 void append_facts(circuit::Graph& graph, const Trace& trace);
 void write_trace(const Trace& trace, std::size_t base_nodes, circuit::Signal base_output, std::ostream& out);
 

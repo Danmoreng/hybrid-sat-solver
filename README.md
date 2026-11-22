@@ -96,3 +96,9 @@ python3 tools/validate/anf.py input.anf --view build/query.hc --trace build/quer
     --cake .deps/src/frat-xor/cake_xlrup/cake_xlrup
 python3 tools/bench/anf_run.py --experiment m6 --cpu 3 --repetitions 4 --core-seconds 320 --output results/m6-anf
 ```
+
+The optional `--anf=xl2` and `--anf=xl3` modes multiply selected equations inside bounded cones. The `--anf=gb-graded` and `--anf=gb-lex` modes use bounded local S-polynomial and Boolean field-pair reductions. They add only checked affine consequences and use the same trace checker as ElimLin.
+
+```sh
+python3 tools/bench/anf_run.py --experiment m7 --cpu 3 --repetitions 3 --core-seconds 336 --output results/m7-nonlinear
+```

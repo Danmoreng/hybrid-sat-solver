@@ -5,6 +5,7 @@
 
 #include <openssl/sha.h>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
@@ -23,7 +24,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
-    "ANF: --anf-input [--anf=off|elimlin] [--emit-anf-trace FILE]\n"
+    "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -72,7 +73,8 @@ int main(int argc, char** argv) {
     try {
         SolveOptions options;
         circuit::Command circuit_input;
-        bool native_anf = false, eliminate_anf = false;
+        bool native_anf = false;
+        anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
@@ -81,11 +83,12 @@ int main(int argc, char** argv) {
             } else if (token == "--anf-input") {
                 native_anf = true;
             } else if (token.starts_with("--anf=")) {
-                const auto mode = token.substr(6);
-                if (mode != "off" && mode != "elimlin") {
+                constexpr std::array modes{"off", "elimlin", "xl2", "xl3", "gb-graded", "gb-lex"};
+                const auto match = std::ranges::find(modes, token.substr(6));
+                if (match == modes.end()) {
                     throw std::runtime_error("unknown ANF mode");
                 }
-                eliminate_anf = mode == "elimlin";
+                anf_method = static_cast<anf::Method>(match - modes.begin());
             } else if (token == "--native-xor") {
                 options.native = true;
             } else if (token.starts_with("--proof-format=")) {
@@ -109,6 +112,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("native ANF equations define their own query");
         }
         circuit_input.enabled |= native_anf;
+        const bool eliminate_anf = anf_method != anf::Method::off;
         if ((eliminate_anf && !circuit_input.enabled) || (!eliminate_anf && !circuit_input.anf_trace.empty())) {
             throw std::runtime_error("ANF elimination uses structured input and an optional trace");
         }
@@ -161,7 +165,7 @@ int main(int argc, char** argv) {
                     if (!native_anf) {
                         equations = anf::from_circuit(query_graph);
                     }
-                    trace = anf::elimlin(equations, limits);
+                    trace = anf::derive(equations, anf_method, limits);
                 }
                 if (!circuit_input.anf_trace.empty()) {
                     std::ofstream out(circuit_input.anf_trace, std::ios::binary);
@@ -174,7 +178,8 @@ int main(int argc, char** argv) {
                 std::cerr << "c anf_stats seconds=" << elapsed << " rows=" << trace.rows.size()
                           << " terms=" << trace.stored_terms << " substitutions=" << trace.substitutions
                           << " facts=" << trace.facts.size() << " passes=" << trace.passes
-                          << " exhausted=" << trace.exhausted << '\n';
+                          << " exhausted=" << trace.exhausted << " multiplications=" << trace.multiplications
+                          << " cones=" << trace.cones << " forecast_bytes=" << trace.forecast_bytes << '\n';
             }
             original = circuit::encode(query_graph, true);
             circuit_input.emit(query_graph, original);

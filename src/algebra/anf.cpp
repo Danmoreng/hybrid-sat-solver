@@ -7,6 +7,7 @@
 #include <limits>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -170,7 +171,7 @@ public:
     explicit Reducer(const Limits& limits)
         : limits_(limits), work_(limits.work), deadline_(std::chrono::steady_clock::now() + limits.time) {}
 
-    Trace run(const System& system) {
+    Trace run(const System& system, Method method) {
         trace_.source_count = system.equations.size();
         try {
             std::vector<std::size_t> current;
@@ -180,6 +181,9 @@ public:
                     current.push_back(id);
                     seen_facts_.insert(row);
                 }
+            }
+            if (method >= Method::xl2) {
+                expand(current, method);
             }
             for (std::size_t pass = 0; pass < 3 && !current.empty(); ++pass) {
                 ++trace_.passes;
@@ -273,6 +277,230 @@ private:
     std::chrono::steady_clock::time_point deadline_;
     Trace trace_;
     std::set<Polynomial> seen_facts_;
+
+
+    static Monomial support(const Polynomial& row) {
+        Monomial vars;
+        for (const auto& term : row) {
+            vars.insert(vars.end(), term.begin(), term.end());
+        }
+        std::ranges::sort(vars);
+        const auto repeated = std::ranges::unique(vars);
+        vars.erase(repeated.begin(), repeated.end());
+        return vars;
+    }
+
+    static Monomial merge(const Monomial& a, const Monomial& b, bool difference = false) {
+        Monomial result;
+        if (difference) {
+            std::ranges::set_difference(a, b, std::back_inserter(result));
+        } else {
+            std::ranges::set_union(a, b, std::back_inserter(result));
+        }
+        return result;
+    }
+
+    static bool precedes(const Monomial& a, const Monomial& b, bool lex) {
+        if (!lex) {
+            return TermOrder{}(a, b);
+        }
+        auto x = a.begin(), y = b.begin();
+        while (x != a.end() && y != b.end() && *x == *y) {
+            ++x;
+            ++y;
+        }
+        return x != a.end() && (y == b.end() || *x < *y);
+    }
+
+    static const Monomial& leading(const Polynomial& row, bool lex) {
+        return *std::ranges::min_element(row, [lex](const auto& a, const auto& b) {
+            return precedes(a, b, lex);
+        });
+    }
+
+    std::optional<std::size_t> times(std::size_t id, Variable var, std::size_t degree) {
+        const auto& original = polynomial(id);
+        if (trace_.multiplications == limits_.multiplications || original.empty()) {
+            return std::nullopt;
+        }
+        charge(original.size());
+        if (std::ranges::any_of(original, [var, degree](const auto& term) {
+            return term.size() + !std::ranges::binary_search(term, var) > degree;
+        })) {
+            return std::nullopt;
+        }
+        Polynomial result = multiply(original, Polynomial{{var}});
+        ++trace_.multiplications;
+        if (result == original) {
+            return id;
+        }
+        return insert(std::move(result), Rule::multiply_var, id, 0, var);
+    }
+
+    std::optional<std::size_t> times(std::size_t id, const Monomial& vars, std::size_t degree) {
+        for (const auto var : vars) {
+            const auto step = times(id, var, degree);
+            if (!step) {
+                return std::nullopt;
+            }
+            id = *step;
+        }
+        return id;
+    }
+
+    void xl(std::span<const std::size_t> ids, const Monomial& variables,
+            std::size_t degree, std::vector<std::size_t>& result) {
+        for (const auto id : ids) {
+            for (std::size_t column = 0; column < variables.size(); ++column) {
+                const auto single = times(id, variables[column], degree);
+                if (!single) {
+                    continue;
+                }
+                if (*single != id && !polynomial(*single).empty()) {
+                    result.push_back(*single);
+                }
+                if (degree == 3 && polynomial(id).front().size() < 2) {
+                    for (std::size_t later = column + 1; later < variables.size(); ++later) {
+                        if (const auto pair = times(*single, variables[later], degree);
+                            pair && *pair != *single && !polynomial(*pair).empty()) {
+                            result.push_back(*pair);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void s_pair(std::size_t left, std::size_t right, bool lex, bool field,
+                std::vector<std::size_t>& basis, std::vector<std::size_t>& result) {
+        constexpr std::size_t degree = 3;
+        const Monomial a = leading(polynomial(left), lex);
+        std::optional<std::size_t> x, y;
+        if (field) {
+            x = times(left, static_cast<Variable>(right), degree);
+            y = left;
+        } else {
+            const Monomial b = leading(polynomial(right), lex);
+            const auto common = merge(a, b);
+            if (common.size() > degree) {
+                return;
+            }
+            x = times(left, merge(common, a, true), degree);
+            y = times(right, merge(common, b, true), degree);
+        }
+        if (!x || !y) {
+            return;
+        }
+        charge(polynomial(*x).size() + polynomial(*y).size());
+        auto row = add(polynomial(*x), polynomial(*y));
+        if (row.empty()) {
+            return;
+        }
+        auto id = insert(std::move(row), Rule::add, *x, *y);
+        for (unsigned step = 0; step < 8; ++step) {
+            const Monomial lead = leading(polynomial(id), lex);
+            bool progress = false;
+            for (const auto pivot : basis) {
+                const auto& key = leading(polynomial(pivot), lex);
+                if (key.empty() || !std::ranges::includes(lead, key)) {
+                    continue;
+                }
+                const auto aligned = times(pivot, merge(lead, key, true), degree);
+                if (!aligned) {
+                    continue;
+                }
+                charge(polynomial(id).size() + polynomial(*aligned).size());
+                auto reduced = add(polynomial(id), polynomial(*aligned));
+                if (reduced.empty()) {
+                    return;
+                }
+                if (!precedes(lead, leading(reduced, lex), lex)) {
+                    continue;
+                }
+                id = insert(std::move(reduced), Rule::add, id, *aligned);
+                progress = true;
+                break;
+            }
+            if (!progress) {
+                break;
+            }
+        }
+        if (std::ranges::none_of(basis, [&](const auto prior) { return polynomial(prior) == polynomial(id); })) {
+            basis.push_back(id);
+            result.push_back(id);
+        }
+    }
+
+    void groebner(std::span<const std::size_t> ids, bool lex, std::vector<std::size_t>& result) {
+        std::vector<std::size_t> basis(ids.begin(), ids.end());
+        unsigned pairs = 0;
+        for (std::size_t right = 0; right < basis.size() && pairs < 72 && basis.size() < 32; ++right) {
+            const auto id = basis[right];
+            const Monomial lead = leading(polynomial(id), lex);
+            // Boolean field pairs implement the leading variable's idempotence.
+            for (const auto var : lead) {
+                s_pair(id, var, lex, true, basis, result);
+            }
+            for (std::size_t left = 0; left < right && pairs < 72 && basis.size() < 32; ++left, ++pairs) {
+                s_pair(basis[left], id, lex, false, basis, result);
+            }
+        }
+    }
+
+    void expand(std::vector<std::size_t>& current, Method method) {
+        constexpr std::size_t max_vars = 12, max_cones = 8, max_equations = 16;
+        constexpr std::size_t bytes = 64 * 1024 * 1024;
+        if (current.size() < 2 || current.size() > 256) {
+            return;
+        }
+        const auto source_ids = current;
+        const std::size_t degree = method == Method::xl2 ? 2 : 3;
+        std::vector<Monomial> supports;
+        for (const auto id : source_ids) {
+            supports.push_back(support(polynomial(id)));
+        }
+        std::set<Monomial> seen;
+        for (std::size_t seed = 0; seed < source_ids.size() && trace_.cones < max_cones &&
+             trace_.multiplications < limits_.multiplications; ++seed) {
+            const auto seed_degree = polynomial(source_ids[seed]).front().size();
+            if (seed_degree < 2 || seed_degree > degree || supports[seed].size() > max_vars) {
+                continue;
+            }
+            Monomial vars = supports[seed];
+            std::vector<std::size_t> cone{source_ids[seed]};
+            for (std::size_t i = 0; i < source_ids.size() && cone.size() < max_equations; ++i) {
+                if (i == seed || polynomial(source_ids[i]).front().size() > degree ||
+                    std::ranges::none_of(supports[i], [&](auto var) {
+                    return std::ranges::binary_search(supports[seed], var);
+                })) {
+                    continue;
+                }
+                auto combined = merge(vars, supports[i]);
+                if (combined.size() <= max_vars) {
+                    vars = std::move(combined);
+                    cone.push_back(source_ids[i]);
+                }
+            }
+            if (cone.size() < 2 || !seen.insert(vars).second) {
+                continue;
+            }
+            const auto n = vars.size();
+            const std::size_t columns = 1 + n + (n * (n - 1)) / 2 +
+                (degree == 2 || n < 3 ? 0 : (n * (n - 1) * (n - 2)) / 6);
+            const auto forecast = (cone.size() + limits_.multiplications) * ((columns + 7) / 8) +
+                limits_.rows * sizeof(Entry) + limits_.terms * (sizeof(Monomial) + sizeof(Variable) * limits_.maximum_degree);
+            trace_.forecast_bytes = std::max(forecast, trace_.forecast_bytes);
+            if (forecast > bytes) {
+                return;
+            }
+            ++trace_.cones;
+            if (method == Method::xl2 || method == Method::xl3) {
+                xl(cone, vars, degree, current);
+            } else {
+                groebner(cone, method == Method::gb_lex, current);
+            }
+        }
+    }
 
     void charge(std::size_t amount) {
         if (amount > work_ || std::chrono::steady_clock::now() >= deadline_) {
@@ -386,13 +614,13 @@ circuit::Graph encode(const System& original) {
     return result;
 }
 
-Trace elimlin(const System& original, const Limits& limits) {
+Trace derive(const System& original, Method method, const Limits& limits) {
     if (original.equations.size() > limits.rows || original.variables > limits.work) {
         Trace trace;
         trace.exhausted = true;
         return trace;
     }
-    auto trace = Reducer(limits).run(original);
+    auto trace = Reducer(limits).run(original, method);
     // Partial source loading has no derivations. An empty trace still records the fallback.
     if (trace.rows.size() < original.equations.size()) {
         trace.rows.clear();

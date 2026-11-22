@@ -29,6 +29,14 @@ CONFIGS = {"m6": {"cdcl": ("off", "off"), "gf2": ("off", "root"),
                   "gf2-trail": ("off", "trail"), "elimlin": ("elimlin", "root"),
                   "bosphorus": None}}
 CONFIGS["m6-confirm"] = CONFIGS["m6"]
+GB_BASE = ["--gb", "1", "--gbwholevars", "0", "--gbmaxvars", "12", "--gbwindow", "16",
+           "--gbsplit", "0", "--gbsteps", "512", "--gbmaxcells", "536870912", "--el", "0", "--xl", "0"]
+CONFIGS["m7"] = {
+    "elimlin": ("elimlin", "root"), "xl2": ("xl2", "root"), "xl3": ("xl3", "root"),
+    "gb-graded": ("gb-graded", "root"), "gb-lex": ("gb-lex", "root"),
+    "bosphorus-local-lex": [*GB_BASE, "--gbfull", "0", "--gbdeg", "3"],
+    "bosphorus-local-f4": [*GB_BASE, "--gbfull", "1", "--gbengine", "1"],
+}
 SOLVER_LIMIT = 2
 CHECKER_LIMIT = 60
 MEMORY = 8 * 1024**3
@@ -96,14 +104,15 @@ def check_bosphorus(stdout, formula):
 def trial(profile, modes, formula, folder, cpu, tools, baseline):
     folder.mkdir()
     proof, view, cnf, trace = (folder / name for name in ("query.proof", "query.hc", "query.cnf", "query.trace"))
-    needs_trace = modes and modes[0] != "off"
-    if modes:
+    candidate = isinstance(modes, tuple)
+    needs_trace = candidate and modes[0] != "off"
+    if candidate:
         command = [tools["candidate"]["path"], "--anf-input", f"--anf={modes[0]}", f"--xor={modes[1]}",
                    "--proof-format=xor", "--emit-view", view, "--emit-cnf", cnf, "--proof", proof]
         if needs_trace:
             command += ["--emit-anf-trace", trace]
     else:
-        command = [baseline["path"], "--verb", "0", "--threads", "1"]
+        command = [baseline["path"], "--verb", "0", "--threads", "1", *(modes or [])]
     proc = execute([*command, formula], folder, "solver", SOLVER_LIMIT, MEMORY, cpu, cwd=folder)
     stdout, stderr = (read_log(folder, proc[key]) for key in ("stdout", "stderr"))
     event = failure_kind(proc, stdout, stderr)
@@ -111,7 +120,7 @@ def trial(profile, modes, formula, folder, cpu, tools, baseline):
               "artifacts": {}, "proof_bytes": proof.stat().st_size if proof.is_file() else None}
     if event:
         return result
-    if not modes:
+    if not candidate:
         result["status"], result["event"] = check_bosphorus(stdout, formula) if proc["exit_code"] == 0 else (
             "UNKNOWN", "SOLVER_ERROR")
         return result
@@ -157,7 +166,7 @@ def report(path, rows, profiles, instances, repeats):
         counts = Counter(row["event"] for row in trials)
         scores = [sum(row["solver"]["wall_seconds"] if row["event"] == "SOLVED" else 2 * SOLVER_LIMIT
                       for row in trials if row["repeat"] == repeat) for repeat in range(repeats)]
-        score = f"{median(scores):.5f} s" if profiles[profile] else "—"
+        score = f"{median(scores):.5f} s" if isinstance(profiles[profile], tuple) else "—"
         notes.append(f"| {profile} | {counts['SOLVED']}/{len(trials)} | {counts['UNCERTIFIED_UNSAT']} | "
                      f"{counts['TIMEOUT']} | {score} |")
     notes.extend(["", "| Instance | " + " | ".join(profiles) + " |", "| --- |" + " ---: |" * len(profiles)])

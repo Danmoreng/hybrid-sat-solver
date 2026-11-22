@@ -77,7 +77,7 @@ def oracles(exe, folder):
                 expected = 10
                 break
         scope = ["--assume", "-1"] if assumptions else []
-        for mode in ("off", "elimlin"):
+        for mode in ("off", "elimlin", "xl2", "xl3", "gb-graded", "gb-lex"):
             extra = ["--emit-anf-trace", trace] if mode != "off" else []
             result = run([exe, "--anf-input", f"--anf={mode}", "--emit-view", view,
                           *extra, *scope, source], {expected})
@@ -85,6 +85,27 @@ def oracles(exe, folder):
                 assert satisfies(rows, read_model(result.stdout.splitlines(), variables))
             if mode == "elimlin":
                 verify_trace(trace, view, (variables, rows))
+
+
+def expansions(exe, folder):
+    source = folder / "expansion.anf"
+    source.write_text("x0*x1+x2\nx1*x2+x3\nx0*x3+1\nx1\n")
+    view, trace, cnf, proof = (folder / f"xl.{suffix}" for suffix in ("hc", "trace", "cnf", "proof"))
+    for mode in ("xl2", "xl3", "gb-graded", "gb-lex"):
+        result = run([exe, "--anf-input", f"--anf={mode}", "--xor=root", "--emit-view", view,
+                      "--emit-anf-trace", trace, "--emit-cnf", cnf, "--proof", proof, source], {20})
+        assert "multiplications=0 " not in result.stderr
+        rows = trace.read_text().splitlines()
+        multiplication = next(i for i, row in enumerate(rows) if row.startswith("4 "))
+        verify_trace(trace, view, read_anf(source))
+        query = [sys.executable, CHECKER, source, "--view", view, "--cnf", cnf, "--proof", proof,
+                 "--trace", trace, "--drat", DRAT, "--cake", CAKE]
+        run(query, {0})
+        tokens = rows[multiplication].split()
+        tokens[3] = "999"
+        rows[multiplication] = " ".join(tokens)
+        trace.write_text("\n".join(rows) + "\n")
+        run(query, {1})
 
 
 if __name__ == "__main__":
@@ -95,4 +116,5 @@ if __name__ == "__main__":
         folder = Path(directory)
         regression(args.candidate, folder)
         oracles(args.candidate, folder)
-        print("48 ANF oracle systems, ElimLin regression, scoped certificates, trace mutation and limit fallback passed.")
+        expansions(args.candidate, folder)
+        print("48 ANF oracle systems, ElimLin regression, scoped certificates, XL and Gröbner trace mutations and limit fallback passed.")

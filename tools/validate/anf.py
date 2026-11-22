@@ -199,6 +199,8 @@ def verify_trace(trace, view, original=None):
                 if var not in monomial:
                     raise ValueError("unit outside product")
                 derived = frozenset({frozenset({var}), CONSTANT})
+            elif rule == 4 and a < index and b == 0 and 1 <= var <= variables:
+                derived = product(known[a], frozenset({frozenset({var})}))
             else:
                 raise ValueError("unknown or unjustified ANF trace step")
             if derived != polynomial:
