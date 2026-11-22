@@ -46,7 +46,7 @@ def stage(argv, target, label, deadline, cpu, *, cwd=None):
     return result, failure_kind(result, stdout, stderr)
 
 
-def run_case(profile, instance, tools, root, case, cpu):
+def run_case(profile, instance, tools, root, case, cpu, *, solver_limit=SOLVER_LIMIT):
     source = root / instance["source"]
     query_args = flags(instance["query"], root)
     exe = tools["candidate"]["path"]
@@ -55,7 +55,7 @@ def run_case(profile, instance, tools, root, case, cpu):
         ("view", "query.hc"), ("cnf", "query.cnf"), ("proof", "query.drat"))}
     case.mkdir()
     start = time.monotonic()
-    deadline = start + SOLVER_LIMIT
+    deadline = start + solver_limit
     record = {"stages": [], "status": "UNKNOWN", "event": None, "validation": None,
               "proof_bytes": None, "circuit_stats": None}
     solve_source, solve_args = source, query_args
@@ -88,7 +88,7 @@ def run_case(profile, instance, tools, root, case, cpu):
     record["wall_seconds"] = time.monotonic() - start
     if process:
         record["stages"].append(process)
-    if event or record["wall_seconds"] > SOLVER_LIMIT:
+    if event or record["wall_seconds"] > solver_limit:
         record["event"] = event or "TIMEOUT"
         return record
     stdout = read_log(case, process["stdout"])

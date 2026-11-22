@@ -191,3 +191,37 @@ The measured combined structured profile is `--policy=adaptive-pivot --proof-for
 `--xnf-input` reads an XNF header followed by one disjunction per line, ending in `0`. An atom such as `1+2+3` asserts odd parity. A leading minus sign asserts even parity. The default `--xnf=shared` uses one Boolean definition per parity support. `--xnf=separate` encodes each occurrence afresh. `--xnf=resolve` adds bounded complementary-atom resolvents.
 
 For a checked resolution run, save `--emit-xnf-trace FILE` together with the usual view, CNF and proof. The source checker is `tools/validate/xnf.py`. It evaluates original SAT assignments and replays the resolution and reification before checking an UNSAT proof.
+
+## Small circuit queries and CNF counting contradictions
+
+Ordinary AIGER solving enables `--packed=auto`. Once the requested circuit artifacts have been produced, it evaluates batches of 64 primary assignments through the optimized query graph. AIGER input assumptions fix the corresponding lanes. The pass considers at most 17 remaining input bits, 100,000 nodes and 12 million node visits. It returns a complete primary-input witness on a hit. Exhaustion continues to the normal solver and UNSAT proof path. Use `--packed=off` for an ablation. Explicit XOR, decomposition, selection and hybrid certificate profiles retain their original circuit search.
+
+Plain DIMACS solving enables `--counting=auto` for bounded rectangular allocation formulas. The recognizer checks disjoint positive demand clauses and every binary exclusion needed to establish the capacity of each group. A detected contradiction can emit a binary DRAT proof for the original CNF through the ordinary `--proof` option. The recognizer covers two through 24 groups, exactly one excess demand, at most 4,096 declared variables and 100,000 literal-stream entries. Other shapes continue into the selected backend. Use `--counting=off` for an ablation. Scoped or hybrid-certificate runs retain their existing proof routes.
+
+Reproduce the matched comparisons with a saved pre-change Release executable and a freshly built candidate. The output directory for each run must be new.
+
+```sh
+python3 tools/bench/structure_compare.py --old /path/to/old/hybrid-sat --cpu 1 --output results/structure-target-repeat
+python3 tools/bench/structure_compare.py --old /path/to/old/hybrid-sat --cpu 1 --output results/structure-abc-repeat --abc-only
+python3 tools/bench/structure_compare.py --old /path/to/old/hybrid-sat --cpu 4 --output results/structure-analogue-repeat --analogue-manifest results/m12/analogue/instances.json
+python3 tools/bench/structure_compare.py --old /path/to/old/hybrid-sat --cpu 2 --output results/structure-public-repeat --public
+```
+
+The public replay runs sequentially on the specified CPU. In the original public run each case had a fixed CPU and separate cases ran concurrently. [Per-trial measurements](docs/structure-trials.csv) · [Public input identities](benchmarks/structure-public.json) · [Reported Frobenius table](benchmarks/frobenius-reported-ms.csv)
+
+### Measured results
+
+The pre-change executable has SHA-256 `984b7bfdeed3d85402191b732e6b381eddf9e945be3cbe047203506350bd75b6`. The two changes are in commits `9bf121b` and `4e3dd14`. The measured executable has SHA-256 `5c4609634f7abf0c5bbc15309eca75196eaf33133df027074429de7507ac463d`. Release and ASan/UBSan passed all 12 test targets. Each table cell below is a median of three single-core runs on the i7-8750H. Solver time includes startup and requested witness, proof and intermediate file output. Validation ran separately. The ABC reference compiles the same query, optimizes its AIG with ABC and solves with the pre-change backend.
+
+| Fresh input | Prior release | Current release | Reference | Current solve plus independent check |
+| --- | ---: | ---: | ---: | ---: |
+| 4 rounds, 17 free input bits, seed 2411 | 15,739 ms | 27.92 ms | ABC pipeline 5,836 ms | 115.83 ms |
+| 4 rounds, 17 free input bits, seed 2423 | 11,183 ms | 26.01 ms | ABC pipeline 9,921 ms | 108.79 ms |
+| 9 demands, 8 groups, shuffled CNF | 600.60 ms | 4.54 ms | Kissat 319.35 ms | 141.92 ms |
+| Same dimensions, one missing exclusion, SAT | 11.66 ms | 12.19 ms | Kissat 7.26 ms | 69.95 ms |
+
+On the 30-case identical-CNF analogue every profile verified all 30 cases in each repetition. The sum of per-case medians fell from 14.341 to 13.794 seconds. Kissat took 8.398 seconds. The circuit SAT shortcut needs the original AIGER input. The four-round CNF alone took 13.009 seconds with the new binary.
+
+On the four additional SAT Competition inputs, each profile ran once per input with a 60-second solver cap and 180-second checker cap. All three profiles verified the same SAT answer and reached the solver cap on the other three. Verified PAR-2 sums were 361.413 seconds for the prior build, 361.281 for the new build and 360.440 for Kissat. This small sample measures coverage on four previously unused formulas. It has too few completed trials to rank general SAT performance.
+
+Across the four lanes there were 336 independently verified answers and nine timeouts in 345 trials. The public input lock records the archive and original DIMACS hashes. The Frobenius transcription records reported millisecond medians. The original solver, matching input files, exact query definitions and timing boundaries are still needed for direct reproduction. [Reproduction prerequisites](benchmarks/tweet_reproduction.template.json)

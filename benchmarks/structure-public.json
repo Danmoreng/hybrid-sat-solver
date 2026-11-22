@@ -1,0 +1,37 @@
+{
+  "selection": "First four .cnf.xz entries under 1 MiB in public2026-inventory after excluding all 60 previously scheduled IDs.",
+  "cases": [
+    {
+      "position": 95,
+      "url": "https://benchmark-database.de/file/372021735d9e46002b862aa2a038a818",
+      "name": "372021735d9e46002b862aa2a038a818-j3045_4_rggt_bm1.cnf.xz",
+      "bytes": 92300,
+      "archive_sha256": "f6a498b834deb507b409b2f9205deba00f5add7dde2a16dbfdd0110be6c3767e",
+      "cnf_sha256": "4c66715beba5fb0ff0badd9d060b7035434e32f019854c0c607d7c14d031a4b8"
+    },
+    {
+      "position": 73,
+      "url": "https://benchmark-database.de/file/2bb63853a9b8b9b9327a142210a9f437",
+      "name": "2bb63853a9b8b9b9327a142210a9f437-Medium-result_b30.af_61.sanitized.cnf.xz",
+      "bytes": 509688,
+      "archive_sha256": "fbc8b47d1fbc086ed5d264b5d450ff1e9c0b35bcb03f0e4d01a821fe41084582",
+      "cnf_sha256": "5a287405417d6a4f6c905cf72eaa4423587621e975ea7cfadbc1774d0a62a834"
+    },
+    {
+      "position": 128,
+      "url": "https://benchmark-database.de/file/4d6bd7b2c674fb67b271127586914b74",
+      "name": "4d6bd7b2c674fb67b271127586914b74-vdw_4_8_n145.sanitized.cnf.xz",
+      "bytes": 14840,
+      "archive_sha256": "2cdb6a1c1c3c991b9d6b853105dd8223659cb6cedd984a2ca6144f31a47c0c33",
+      "cnf_sha256": "ad3a8753d83049d06532624b83e82753735fd44a4080132303edf3ff93dd276e"
+    },
+    {
+      "position": 355,
+      "url": "https://benchmark-database.de/file/dd062c307e10ebbb0d5641709ff26a7e",
+      "name": "dd062c307e10ebbb0d5641709ff26a7e-SDP_108_15_6925.sanitized.cnf.xz",
+      "bytes": 271164,
+      "archive_sha256": "24b5f14abf22c41a682775f1f5f482abf52c0065eae6fc0a2e99bc79d9545bd6",
+      "cnf_sha256": "f53da61223285084744b03feee642ea1842e5c8ce35486a5bafae7fd7b5a7ef9"
+    }
+  ]
+}

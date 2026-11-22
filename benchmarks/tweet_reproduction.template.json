@@ -2,13 +2,13 @@
   "document_kind": "exact_reproduction_prerequisite_template",
   "enabled": false,
   "status": "original_executable_artifacts_not_established",
-  "original_post_url": null,
+  "original_post_url": "https://x.com/LH/status/2124247270824812710",
   "provided_image_metadata": {
     "file_name": "1000029854.jpg",
     "file_id": "file_000000002bb88210902c8e22d683927c",
     "directly_reinspected_for_this_plan": false
   },
-  "numeric_table_transcription": null,
+  "numeric_table_transcription": "benchmarks/frobenius-reported-ms.csv",
   "solver_source_or_binary": null,
   "instance_manifest_path": null,
   "generator_source_commit": null,
@@ -18,15 +18,21 @@
   "input_encoding_and_conversion": null,
   "baseline_versions_and_argument_vectors": null,
   "cpu_and_memory": null,
-  "thread_count": null,
+  "thread_count": 1,
   "timing_boundary": null,
-  "timeout_s": null,
-  "repetitions": null,
+  "timeout_s": 30,
+  "repetitions": 3,
   "proof_mode": null,
   "raw_results": null,
   "rules": [
     "Do not infer CMS-C/CMS-X configuration from labels alone.",
     "Do not reuse earlier assistant numeric claims as independently verified data.",
     "Do not label generated analogous cases as exact reproduction."
-  ]
+  ],
+  "table_image": {
+    "file": "1-Foto-1.jpg",
+    "sha256": "001dc74d1ec8f9fe0962eb4c9ec42bd7a5d16b7714b88cd27077af9d09a9a08b",
+    "source": "image supplied with the follow-up comparison"
+  },
+  "cell_statistic": "median; printed timings rounded to 0.01 ms; 0.00 denotes less than 0.005 ms"
 }
