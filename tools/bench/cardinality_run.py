@@ -1,0 +1,261 @@
+"""Compare exact cardinality encodings and a Bitwuzla bit-vector source reference."""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shutil
+from statistics import median
+import sys
+import tempfile
+import time
+import urllib.request
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build_deps import DEPS, ROOT, capture, sha256
+from circuit_run import SOLVER_LIMIT, CHECKER_LIMIT, MEMORY, stage
+from process import execute
+from profiles import read_log
+from run import artifacts, environment, source_identity
+from validate.model import read_status
+sys.path.insert(0, str(ROOT / "tools/validate"))
+from cardinality import read_cardinality, satisfies
+
+MODES = ("sequential", "totalizer", "network", "bdd", "binary", "bitwuzla")
+
+
+def bitwuzla():
+    pin = json.loads((ROOT / "benchmarks/cardinality_baselines.json").read_text())["bitwuzla"]
+    folder = DEPS / "bitwuzla"
+    folder.mkdir(exist_ok=True)
+    archive, binary = folder / "release.zip", folder / "bitwuzla"
+    if not archive.is_file():
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as target:
+            temp = Path(target.name)
+            try:
+                with urllib.request.urlopen(pin["url"], timeout=30) as source:
+                    shutil.copyfileobj(source, target)
+                target.flush()
+                if sha256(temp) != pin["archive_sha256"]:
+                    raise ValueError("Bitwuzla release archive digest mismatch")
+                temp.replace(archive)
+            finally:
+                temp.unlink(missing_ok=True)
+    if sha256(archive) != pin["archive_sha256"]:
+        raise ValueError("Bitwuzla release archive digest mismatch")
+    if not binary.is_file():
+        with ZipFile(archive) as bundle:
+            with bundle.open("Bitwuzla-Linux-x86_64-static/bin/bitwuzla") as source, binary.open("xb") as target:
+                shutil.copyfileobj(source, target)
+        binary.chmod(0o755)
+    if sha256(binary) != pin["binary_sha256"] or capture([str(binary), "--version"]) != pin["version"]:
+        raise ValueError("Bitwuzla binary identity mismatch")
+    return {**pin, "path": str(binary)}
+
+
+def pigeonhole(pigeons, holes):
+    slots = [[1 + p * holes + h for h in range(holes)] for p in range(pigeons)]
+    rows = [(">=", 1, group) for group in slots] + [("<=", 1, group) for group in zip(*slots)]
+    return pigeons * holes, rows
+
+
+def color(vertices, colors, edges):
+    rows = [("=", 1, [v * colors + c + 1 for c in range(colors)]) for v in range(vertices)]
+    rows += [("<=", 1, [a * colors + c + 1, b * colors + c + 1])
+             for a, b in edges for c in range(colors)]
+    return vertices * colors, rows
+
+
+def samples():
+    for p, h in ((5, 4), (7, 6), (6, 6)):
+        yield f"pigeon-{p}-{h}", *pigeonhole(p, h)
+    yield "clique4-color3", *color(4, 3, [(a, b) for a in range(4) for b in range(a + 1, 4)])
+    yield "cycle11-color3", *color(11, 3, [(a, (a + 1) % 11) for a in range(11)])
+    yield "cycle15-exact", 15, [("=", 1, [a + 1, (a + 1) % 15 + 1]) for a in range(15)]
+    lits = [1, -2, 3, -4, 5, 6, -7, 8, -9, 10, 11, -12]
+    yield "quota-contradiction", 12, [("<=", 5, lits), (">=", 6, lits)]
+    yield "signed-repeat-quota", 12, [("=", 6, [*lits, 2, -2]), ("=", 2, [-1, 1, 3, 6])]
+
+
+def smtlib(formula, path):
+    variables, constraints = read_cardinality(formula)
+    with path.open("w") as out:
+        print("(set-logic QF_BV)", file=out)
+        for var in range(1, variables + 1):
+            print(f"(declare-fun x{var} () Bool)", file=out)
+        for relation, bound, lits in constraints:
+            if not 0 <= bound <= len(lits):
+                answer = relation == (">=" if bound < 0 else "<=")
+                print("(assert true)" if answer else "(assert false)", file=out)
+                continue
+            width = max(1, len(lits).bit_length())
+            terms = [f"(ite {'x'+str(l) if l > 0 else '(not x'+str(-l)+')'} (_ bv1 {width}) (_ bv0 {width}))"
+                     for l in lits]
+            if not terms:
+                terms = ["(_ bv0 1)"]
+            while len(terms) > 1:
+                terms = [f"(bvadd {a} {b})" for a, b in zip(terms[::2], terms[1::2])] + (
+                    [terms[-1]] if len(terms) % 2 else [])
+            comparison = {"<=": "bvule", ">=": "bvuge", "=": "="}[relation]
+            print(f"(assert ({comparison} {terms[0]} (_ bv{bound} {width})))", file=out)
+        print("(check-sat)", file=out)
+
+
+def trial(mode, formula, folder, tools, external, cpu):
+    folder.mkdir()
+    start = time.monotonic()
+    deadline = start + SOLVER_LIMIT
+    record = {"status": "UNKNOWN", "event": None, "checker": None}
+    cnf, view, proof = (folder / f"query.{ext}" for ext in ("cnf", "hc", "drat"))
+    if mode == "bitwuzla":
+        translated = folder / "query.smt2"
+        smtlib(formula, translated)
+        argv = [external["path"], "--produce-models", "--print-model", "--nthreads", "1", "--seed", "0", translated]
+        record["translation_seconds"] = time.monotonic() - start
+    else:
+        argv = [tools["candidate"]["path"], "--card-input", f"--card={mode}", "--emit-cnf", cnf,
+                "--emit-view", view, "--proof", proof, formula]
+    solver, event = stage(argv, folder, "solver", deadline, cpu)
+    record.update(solver=solver, wall_seconds=time.monotonic() - start)
+    if event or record["wall_seconds"] > SOLVER_LIMIT:
+        record["event"] = event or "TIMEOUT"
+        return record
+    output = read_log(folder, solver["stdout"])
+    if mode == "bitwuzla":
+        if solver["exit_code"] != 0:
+            record["event"] = "SOLVER_ERROR"
+            return record
+        status = {"sat": "SAT", "unsat": "UNSAT", "unknown": "UNKNOWN"}.get(
+            output.splitlines()[0] if output.splitlines() else "")
+        record["status"] = status or "UNKNOWN"
+        if status == "SAT":
+            assignments = re.findall(r"\(define-fun x([0-9]+) \(\) Bool (true|false)\)", output)
+            model = {int(var): truth == "true" for var, truth in assignments}
+            count, rows = read_cardinality(formula)
+            record["event"] = "SOLVED" if len(assignments) == count and set(model) == set(range(1, count + 1)) and (
+                satisfies(rows, model)) else "INVALID_MODEL"
+        else:
+            record["event"] = {"UNSAT": "UNCERTIFIED_UNSAT", "UNKNOWN": "INCONCLUSIVE"}.get(
+                status, "MALFORMED_OUTPUT")
+        return record
+    try:
+        status = read_status(output.splitlines())
+    except ValueError:
+        record["event"] = "MALFORMED_OUTPUT"
+        return record
+    record["status"] = status
+    if solver["exit_code"] != {"SAT": 10, "UNSAT": 20, "UNKNOWN": 0}[status]:
+        record["event"] = "STATUS_EXIT_MISMATCH"
+        return record
+    if status == "UNKNOWN":
+        record["event"] = "INCONCLUSIVE"
+        return record
+    stats = re.search(r"^c circuit_stats (.*)$", read_log(folder, solver["stderr"]), re.M)
+    record["circuit_stats"] = {k: int(v) for k, v in (f.split("=") for f in stats[1].split())} if stats else {}
+    check = [sys.executable, ROOT / "tools/validate/cardinality.py", formula]
+    if status == "SAT":
+        check += ["--witness", folder / solver["stdout"]]
+    else:
+        check += ["--cnf", cnf, "--view", view, "--proof", proof, "--cadical", tools["cadical"]["path"],
+                  "--drat", tools["drat-trim"]["path"], "--work", folder / "bridge"]
+    validated = execute(check, folder, "checker", CHECKER_LIMIT, MEMORY, cpu)
+    record["checker"] = validated
+    good = validated["exit_code"] == 0 and not validated["timed_out"] and (
+        f"s VERIFIED {status}" in read_log(folder, validated["stdout"]).splitlines())
+    record["event"] = "SOLVED" if good else "VALIDATION_FAILURE"
+    record["artifacts"] = {path.name: sha256(path) for path in (cnf, view, proof) if path.is_file()}
+    return record
+
+
+def report(path, log, experiments, repetitions):
+    print_lines = ["# M8 signed cardinality source comparison", "",
+                   "Times include source conversion. Bitwuzla is an uncertified UNSAT runtime reference.", "",
+                   "| Profile | Verified | Reference UNSAT | Timeout | Median certified PAR-2 (s) |",
+                   "| --- | ---: | ---: | ---: | ---: |"]
+    for mode in MODES:
+        rows = [r for r in log if r["mode"] == mode]
+        counts = Counter(r["event"] for r in rows)
+        par = [sum(row["wall_seconds"] if row["event"] == "SOLVED" else 2 * SOLVER_LIMIT
+                   for row in rows if row["repeat"] == r) for r in range(repetitions)]
+        shown = f"{median(par):.5f}" if mode != "bitwuzla" else "—"
+        print_lines.append(f"| {mode} | {counts['SOLVED']}/{len(rows)} | {counts['UNCERTIFIED_UNSAT']} | "
+                           f"{counts['TIMEOUT']} | {shown} |")
+    print_lines += ["", "| Case | " + " | ".join(MODES) + " |", "| --- |" + " ---: |" * len(MODES)]
+    for case in experiments:
+        fields = []
+        for mode in MODES:
+            rows = [r for r in log if r["mode"] == mode and r["case"] == case["id"] and
+                    r["event"] in ("SOLVED", "UNCERTIFIED_UNSAT")]
+            if not rows:
+                fields.append("—")
+                continue
+            stats = rows[0].get("circuit_stats", {})
+            metric = f"{1000 * median(row['wall_seconds'] for row in rows):.3f} ms"
+            if stats:
+                metric += f", {stats['cnf_clauses']} clauses"
+            if any(row["event"] == "UNCERTIFIED_UNSAT" for row in rows):
+                metric += "*"
+            fields.append(metric)
+        print_lines.append("| " + " | ".join([case["id"], *fields]) + " |")
+    path.write_text("\n".join(print_lines) + "\n")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--output", required=True, type=Path)
+    cli.add_argument("--cpu", type=int, required=True)
+    cli.add_argument("--repetitions", type=int, default=4)
+    cli.add_argument("--core-seconds", type=int, default=384)
+    args = cli.parse_args()
+    problems = list(samples())
+    maximum = len(problems) * len(MODES) * args.repetitions * SOLVER_LIMIT
+    if not 1 <= args.repetitions <= 5 or args.cpu not in os.sched_getaffinity(0) or not maximum <= args.core_seconds <= 900:
+        cli.error("invalid CPU, repetitions or solver budget")
+    candidate = ROOT / "build/release/hybrid-sat"
+    tools, dependencies = artifacts(candidate)
+    external = bitwuzla()
+    output = args.output.resolve()
+    inputs, cases = output / "inputs", output / "cases"
+    output.mkdir(parents=True)
+    inputs.mkdir()
+    cases.mkdir()
+    descriptors = []
+    for name, variables, rows in problems:
+        work = inputs / f"{name}.card"
+        with work.open("w") as out:
+            print(f"p card {variables} {len(rows)}", file=out)
+            for relation, bound, vars in rows:
+                print(relation, bound, *vars, 0, file=out)
+        digest = sha256(work)
+        formula = inputs / f"{digest}.card"
+        work.rename(formula)
+        descriptors.append({"id": name, "sha256": digest, "path": str(formula.relative_to(output))})
+    (output / "run.json").write_text(json.dumps({
+        "source": source_identity(tools, candidate), "dependencies": dependencies, "tools": tools,
+        "bitwuzla": external, "environment": environment(args.cpu), "argv": sys.argv,
+        "cases": descriptors, "worst_case_core_seconds": maximum,
+        "checker_sha256": sha256(ROOT / "tools/validate/cardinality.py"),
+        "limits": {"solver_seconds": SOLVER_LIMIT, "checker_seconds": CHECKER_LIMIT, "memory": MEMORY},
+    }, indent=2) + "\n")
+    schedule = [(case, mode, rep) for case in descriptors for mode in MODES for rep in range(args.repetitions)]
+    random.Random(978443).shuffle(schedule)
+    print(f"{len(schedule)} trials, at most {maximum:g} core-seconds", flush=True)
+    log = []
+    with (output / "runs.jsonl").open("x", buffering=1) as raw:
+        for index, (case, mode, rep) in enumerate(schedule):
+            folder = cases / f"{index:04}"
+            row = trial(mode, output / case["path"], folder, tools, external, args.cpu)
+            row.update(case=case["id"], mode=mode, repeat=rep, folder=str(folder.relative_to(output)))
+            raw.write(json.dumps(row) + "\n")
+            log.append(row)
+            if row["event"] not in {"SOLVED", "UNCERTIFIED_UNSAT", "TIMEOUT", "INCONCLUSIVE"}:
+                print(mode, case["id"], row["event"], folder, flush=True)
+    report(output / "report.md", log, descriptors, args.repetitions)
+    for case in descriptors:
+        if len({row["status"] for row in log if row["case"] == case["id"] and
+                row["event"] in {"SOLVED", "UNCERTIFIED_UNSAT"}}) > 1:
+            cli.exit(2, f"inconsistent results on {case['id']}\n")
+    sys.exit(int(any(row["event"] not in {"SOLVED", "UNCERTIFIED_UNSAT", "TIMEOUT", "INCONCLUSIVE"} for row in log)))

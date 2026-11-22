@@ -1,5 +1,6 @@
 #include "algebra/anf.hpp"
 #include "backend.hpp"
+#include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
 #include "dimacs.hpp"
 
@@ -25,6 +26,7 @@ constexpr auto usage =
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
+    "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -73,13 +75,24 @@ int main(int argc, char** argv) {
     try {
         SolveOptions options;
         circuit::Command circuit_input;
-        bool native_anf = false;
+        bool native_anf = false, native_card = false, card_selected = false;
+        auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
             if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
+            } else if (token == "--card-input") {
+                native_card = true;
+            } else if (token.starts_with("--card=")) {
+                constexpr std::array names{"sequential", "totalizer", "network", "bdd", "binary"};
+                const auto match = std::ranges::find(names, token.substr(7));
+                if (match == names.end()) {
+                    throw std::runtime_error("unknown cardinality encoding");
+                }
+                card_method = static_cast<cardinality::Encoding>(match - names.begin());
+                card_selected = true;
             } else if (token == "--anf-input") {
                 native_anf = true;
             } else if (token.starts_with("--anf=")) {
@@ -111,7 +124,12 @@ int main(int argc, char** argv) {
                            !circuit_input.expected.empty() || circuit_input.mode != circuit::Mode::off)) {
             throw std::runtime_error("native ANF equations define their own query");
         }
-        circuit_input.enabled |= native_anf;
+        if ((card_selected && !native_card) ||
+            (native_card && (native_anf || circuit_input.enabled || !circuit_input.miter.empty() ||
+                             !circuit_input.expected.empty()))) {
+            throw std::runtime_error("cardinality input already defines the source query");
+        }
+        circuit_input.enabled |= native_anf || native_card;
         const bool eliminate_anf = anf_method != anf::Method::off;
         if ((eliminate_anf && !circuit_input.enabled) || (!eliminate_anf && !circuit_input.anf_trace.empty())) {
             throw std::runtime_error("ANF elimination uses structured input and an optional trace");
@@ -150,6 +168,9 @@ int main(int argc, char** argv) {
                 query_graph = anf::encode(equations);
                 circuit_stats.source_nodes = circuit_stats.live_nodes =
                     query_graph.nodes.size() - query_graph.inputs - 1;
+            } else if (native_card) {
+                const auto graph = cardinality::encode(cardinality::read(input), card_method, options.assumptions);
+                query_graph = circuit::optimize(graph, circuit_input.mode, circuit_stats);
             } else {
                 query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
             }

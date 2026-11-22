@@ -20,6 +20,7 @@ target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src"
 target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
 add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp
     src/circuit/aiger.cpp src/circuit/query.cpp src/circuit/optimize.cpp src/circuit/command.cpp
+    src/circuit/cardinality.cpp
     src/algebra/anf.cpp)
 target_compile_features(hybrid-sat PRIVATE cxx_std_20)
 target_link_libraries(hybrid-sat PRIVATE xor_adapter OpenSSL::Crypto)
@@ -63,3 +64,7 @@ add_test(NAME anf
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/anf.py"
             --candidate "$<TARGET_FILE:hybrid-sat>")
 set_tests_properties(anf PROPERTIES TIMEOUT 120)
+add_test(NAME cardinality
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cardinality.py"
+            --candidate "$<TARGET_FILE:hybrid-sat>")
+set_tests_properties(cardinality PROPERTIES TIMEOUT 120)

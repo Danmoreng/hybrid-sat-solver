@@ -102,3 +102,15 @@ The optional `--anf=xl2` and `--anf=xl3` modes multiply selected equations insid
 ```sh
 python3 tools/bench/anf_run.py --experiment m7 --cpu 3 --repetitions 3 --core-seconds 336 --output results/m7-nonlinear
 ```
+
+## Signed cardinality constraints
+
+Use `--card-input` with a `p card VARIABLES CONSTRAINTS` header. Each following line has a relation (`<=`, `>=` or `=`), a signed 64-bit bound and a list of one-based signed literals terminated by 0. Repeated literals are counted with multiplicity. `--card=sequential|totalizer|network|bdd|binary` chooses the complete encoding. Sequential is the default for this source format.
+
+```sh
+build/release/hybrid-sat --card-input --card=totalizer --emit-view build/card.hc \
+    --emit-cnf build/card.cnf --proof build/card.drat query.card
+python3 tools/validate/cardinality.py query.card --view build/card.hc --cnf build/card.cnf \
+    --proof build/card.drat --cadical .deps/src/cadical/build/cadical --drat .deps/src/drat-trim/drat-trim
+python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 384 --output results/m8-cardinality
+```

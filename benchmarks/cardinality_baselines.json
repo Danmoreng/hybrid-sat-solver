@@ -1,0 +1,9 @@
+{
+  "bitwuzla": {
+    "version": "0.10.0",
+    "commit": "d25226df00650ae2006769c03ba9533b1a658698",
+    "url": "https://github.com/bitwuzla/bitwuzla/releases/download/0.10.0/Bitwuzla-Linux-x86_64-static.zip",
+    "archive_sha256": "08e8bb8ae22b00d30e190a4568fa2b15815cd0fab7663c8840cc59be3b9fdab9",
+    "binary_sha256": "66db2cfb0ba87caaab31448a5e39e4988da4e2f71733d694d6852745342c8ce9"
+  }
+}
