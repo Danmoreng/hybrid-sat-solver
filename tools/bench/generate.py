@@ -115,6 +115,26 @@ def component_case(spec):
     return count * width, clauses, xors
 
 
+def separator_case(spec):
+    clauses, equations = [], []
+    variables = 1
+    for index, sign in enumerate((1, -1)):
+        split = spec["kind"] == "gated-components"
+        branch = "negative" if sign > 0 else "positive"
+        sat = (spec["sat_branch"] == branch) if split else (spec["sat"] or index == 0)
+        size, _, xors = tseitin(dict(vertices=spec["vertices"], seed=spec["seed"] + index, sat=sat))
+        rows = [([variables + var for var in ids], rhs) for ids, rhs in xors]
+        variables += size
+        if split:
+            for ids, rhs in rows:
+                clauses.extend([sign, *[-var if bit else var for var, bit in zip(ids, bits)]]
+                               for bits in product((0, 1), repeat=len(ids)) if sum(bits) % 2 != rhs)
+        else:
+            rows[0][0].append(1)
+            equations.extend(rows)
+    return variables, clauses, equations
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -142,6 +162,8 @@ def generate_case(spec):
         xors.append(([1, variables], not spec["sat"]))
     elif kind in {"parts", "affine-parts", "entangled"}:
         variables, clauses, xors = component_case(spec)
+    elif kind in {"gated-components", "affine-interface"}:
+        variables, clauses, xors = separator_case(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -175,7 +197,8 @@ def materialize(output):
     output.mkdir(parents=True, exist_ok=True)
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
-               for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split")}
+               for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
+                             "separator")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):
@@ -188,14 +211,17 @@ def materialize(output):
                 continue
             path = output / f"{instance}.{kind}"
             path.write_text(contents, encoding="ascii")
-            rows[suite].append({
+            instance_row = {
                 "instance_id": instance, "sha256": sha256(path), "source_family": spec["family"],
                 "format": kind, "path": path.name, "semantic_parameters": spec,
                 "source_url": None, "split": "development_holdout" if suite_name == "xor" else suite_name,
                 "encoding_commit": commit, "original_source_path": source.name,
                 "original_source_sha256": sha256(source), "generator_commit": commit,
                 "generator_sha256": sha256(Path(__file__)), "generator_seed": spec.get("seed"),
-            })
+            }
+            if "expected_status" in spec:
+                instance_row["expected_status"] = spec["expected_status"]
+            rows[suite].append(instance_row)
     for suite, instances in rows.items():
         manifest = {
             "suite": suite, "exact_tweet_reproduction": False,

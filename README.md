@@ -121,6 +121,8 @@ python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 38
 
 `--decompose=exact` forms connected components from every clause, native XOR row and assumption. Pure 2-SAT, Horn and affine components use specialized algorithms. `--decompose=symbolic` also tries a bounded ordered BDD for eligible small mixed components. Other components use the complete backend. SAT models are reconstructed on the original variable IDs.
 
+`--decompose=separator` first tries conditioning on one verified structural separator in a connected query. The component checker validates both values of that variable for an UNSAT branch certificate.
+
 For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
 
 ```sh

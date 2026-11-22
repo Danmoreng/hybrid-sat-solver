@@ -33,6 +33,8 @@ PROFILES["adaptive-xor-binary"] = ("candidate", "component")
 PROFILES["adaptive-structured"] = ("candidate", "component")
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
+SEPARATOR = {"separator-flat": "off", "separator-symbolic": "symbolic", "separator-conditioned": "separator"}
+PROFILES.update({profile: ("candidate", "component") for profile in SEPARATOR})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
 PROOF_POLICY = {"adaptive-xor-chrono": ("xor", "backend"),
@@ -47,6 +49,7 @@ CONFIGS = {
     "xor-native": ("xor-native-off", "xor-native-root", "xor-native-trail", "cms-native"),
     "components": ("xor-off", "xor-root", "decomp-exact", "decomp-symbolic", "kissat", "cms-parity"),
     "components-native": ("xor-native-off", "xor-native-root", "decomp-exact", "decomp-symbolic", "cms-native"),
+    "separator": tuple(SEPARATOR),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
@@ -90,6 +93,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
                           "--cdcl-chrono=backend"])
         if profile in DECOMPOSE:
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
+        if profile in SEPARATOR:
+            flags.extend([f"--decompose={SEPARATOR[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
         if profile in POLICY:
             flags.extend([f"--policy={POLICY[profile]}", "--proof-format=xor"])
         if profile in PROOF_POLICY:

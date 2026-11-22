@@ -62,8 +62,8 @@ def verify(original, certificate, drat, cake, native, assumptions):
             shutil.copyfileobj(proof, out)
         with terminal.open("rb") as body:
             prefix = body.read(20)
-        if prefix.startswith(b"hybrid-component "):
-            raise ValueError("nested component bundles are invalid")
+        if prefix.startswith((b"hybrid-component ", b"hybrid-branches ")):
+            raise ValueError("nested bundles inside a component are invalid")
         # A purely clausal component can use DRAT even when the full input includes native XOR.
         if not any(row[0] for row in chosen) and not prefix.startswith(b"hybrid-xlrup "):
             native = False

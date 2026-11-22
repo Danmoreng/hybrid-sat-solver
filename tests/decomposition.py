@@ -109,6 +109,32 @@ def certificates(exe, directory):
     run([*check, proof], {0})
 
 
+def separator(exe, directory):
+    source, proof, bad = (directory / name for name in ("separator.xnf", "branch.proof", "bad-branch.proof"))
+    rows = [(False, [1, 2, -3, 3])] * 11 + [(False, [-1, 4, 5, -5])] * 11
+    rows.extend([(True, [1, -2, 3]), (True, [2, 3]), (True, [1, 4, 5]), (True, [4, 5])])
+    query(source, 5, rows)
+    scope = ["--assume", "-2"]
+    args = [exe, "--native-xor", "--decompose=separator", "--proof-format=auto-binary",
+            *scope, "--proof", proof, source]
+    result = run(args, {20})
+    assert "separator=1 " in result.stderr and "conditioned_branches=2" in result.stderr
+    payload = proof.read_bytes()
+    assert payload.startswith(b"hybrid-branches ")
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE]
+    run([*check, *scope, "--proof", proof], {0})
+    run([*check, "--proof", proof], {1})
+    for altered in (payload[:-1], payload.replace(b"split 1\n", b"split 2\n", 1),
+                    payload + b"trailing data"):
+        bad.write_bytes(altered)
+        run([*check, *scope, "--proof", bad], {1})
+    rows[-2] = True, [1, -4, 5]
+    query(source, 5, rows)
+    solve = run(args, {10})
+    assert "conditioned_branches=2" in solve.stderr and proof.stat().st_size == 0
+    assert valid(rows, [-2], read_model(solve.stdout.splitlines(), 5))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -117,4 +143,5 @@ if __name__ == "__main__":
         directory = Path(tmp)
         random_queries(args.candidate, directory)
         certificates(args.candidate, directory)
-        print("64 exhaustive component systems, entangled XOR and certificate mutations passed.")
+        separator(args.candidate, directory)
+        print("64 exhaustive component systems, conditioned native XOR and certificate mutations passed.")

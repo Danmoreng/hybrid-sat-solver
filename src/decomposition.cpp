@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,7 +44,8 @@ std::vector<SourceRow> rows(const Cnf& input, std::span<const int> assumptions =
     return result;
 }
 
-std::vector<std::vector<std::size_t>> components(const std::vector<SourceRow>& source) {
+template<bool omit_variable = false>
+std::vector<std::vector<std::size_t>> components(const std::vector<SourceRow>& source, int ignored = 0) {
     std::unordered_map<int, std::pair<int, std::size_t>> parent;
     const auto root = [&](int variable) {
         parent.try_emplace(variable, variable, 1);
@@ -55,12 +57,19 @@ std::vector<std::vector<std::size_t>> components(const std::vector<SourceRow>& s
         return variable;
     };
     for (const auto& row : source) {
-        if (row.literals.empty()) {
-            continue;
-        }
-        auto anchor = root(std::abs(row.literals.front()));
-        for (const auto lit : row.literals.subspan(1)) {
-            auto other = root(std::abs(lit));
+        int anchor = 0;
+        for (const auto lit : row.literals) {
+            const int variable = std::abs(lit);
+            if constexpr (omit_variable) {
+                if (variable == ignored) {
+                    continue;
+                }
+            }
+            auto other = root(variable);
+            if (!anchor) {
+                anchor = other;
+                continue;
+            }
             if (other == anchor) {
                 continue;
             }
@@ -74,7 +83,14 @@ std::vector<std::vector<std::size_t>> components(const std::vector<SourceRow>& s
     std::map<int, std::vector<std::size_t>> grouped;
     for (std::size_t i = 0; i < source.size(); ++i) {
         const auto lits = source[i].literals;
-        grouped[lits.empty() ? 0 : root(std::abs(lits.front()))].push_back(i);
+        if constexpr (omit_variable) {
+            const auto first = std::ranges::find_if(lits, [ignored](int lit) { return std::abs(lit) != ignored; });
+            if (first != lits.end()) {
+                grouped[root(std::abs(*first))].push_back(i);
+            }
+        } else {
+            grouped[lits.empty() ? 0 : root(std::abs(lits.front()))].push_back(i);
+        }
     }
     std::vector<std::vector<std::size_t>> result;
     for (auto& [_, indices] : grouped) {
@@ -82,6 +98,70 @@ std::vector<std::vector<std::size_t>> components(const std::vector<SourceRow>& s
     }
     std::ranges::stable_sort(result, {}, &std::vector<std::size_t>::size);
     return result;
+}
+
+int find_separator(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed, Stats& stats) {
+    if (source.size() < 24 || source.size() > 20'000 || fixed.size() > 24'001) {
+        return 0;
+    }
+    std::vector<std::pair<std::size_t, int>> occurrences(fixed.size());
+    std::size_t total = 0;
+    for (const auto& row : source) {
+        total += row.literals.size();
+        if (total > 120'000) {
+            return 0;
+        }
+        for (const int lit : row.literals) {
+            const auto variable = std::abs(lit);
+            if (!fixed[variable]) {
+                auto& entry = occurrences[variable];
+                ++entry.first;
+                entry.second = variable;
+            }
+        }
+    }
+    const auto end = occurrences.begin() + std::min<std::size_t>(8, occurrences.size());
+    std::partial_sort(occurrences.begin(), end, occurrences.end(), std::greater{});
+    std::size_t best = source.size() * 4 / 5 + 1;
+    int separator = 0;
+    for (auto it = occurrences.begin(); it != end && it->first >= 2; ++it) {
+        ++stats.separator_candidates;
+        const auto candidate = components<true>(source, it->second);
+        if (candidate.size() >= 2 && candidate[candidate.size() - 2].size() >= 8 &&
+            candidate.back().size() < best) {
+            best = candidate.back().size();
+            separator = it->second;
+        }
+    }
+    return separator;
+}
+
+Cnf condition(int variables, const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed) {
+    Cnf residual{variables, {}, {}};
+    std::vector<int> open;
+    for (const auto& row : source) {
+        open.clear();
+        bool truth = false;
+        for (const int lit : row.literals) {
+            const auto value = fixed[std::abs(lit)];
+            if (!value) {
+                open.push_back(lit);
+            } else {
+                const bool satisfied = (lit > 0) == (value > 0);
+                truth = row.parity ? truth != satisfied : truth || satisfied;
+            }
+        }
+        if (row.parity && !open.empty()) {
+            if (truth) {
+                open.front() = -open.front();
+            }
+            residual.xors.push_back(open);
+        } else if (!truth) {
+            residual.literals.insert(residual.literals.end(), open.begin(), open.end());
+            residual.literals.push_back(0);
+        }
+    }
+    return residual;
 }
 
 struct Part {
@@ -366,16 +446,27 @@ public:
     std::string path;
 };
 
+void copy_body(std::ostream& out, const std::string& path) {
+    std::ifstream body(path, std::ios::binary);
+    if (!body) {
+        throw std::runtime_error("missing component certificate body");
+    }
+    std::array<char, 8192> bytes;
+    while (body) {
+        body.read(bytes.data(), bytes.size());
+        out.write(bytes.data(), body.gcount());
+    }
+    if (body.bad()) {
+        throw std::runtime_error("failed reading component certificate");
+    }
+}
+
 void bundle(const SolveOptions& options, const Part& part, std::span<const std::size_t> indices,
             const std::string& proof) {
     if (options.digest.empty()) {
         throw std::logic_error("component certificate requires an original input digest");
     }
-    std::ifstream body(proof, std::ios::binary);
     std::ofstream out(options.proof, std::ios::binary);
-    if (!body) {
-        throw std::runtime_error("missing component certificate body");
-    }
     out.exceptions(std::ios::badbit | std::ios::failbit);
     const auto list = [&](std::string_view name, const auto& values) {
         out << name << ' ' << values.size();
@@ -388,15 +479,100 @@ void bundle(const SolveOptions& options, const Part& part, std::span<const std::
     list("assumptions", options.assumptions);
     list("rows", indices);
     list("variables", part.variables);
-    std::array<char, 8192> bytes;
-    while (body) {
-        body.read(bytes.data(), bytes.size());
-        out.write(bytes.data(), body.gcount());
+    copy_body(out, proof);
+    out.close();
+}
+
+void branch_bundle(const SolveOptions& options, int variable,
+                   const std::array<std::unique_ptr<Temporary>, 2>& proofs) {
+    if (options.digest.empty()) {
+        throw std::logic_error("branch certificate requires an original input digest");
     }
-    if (body.bad()) {
-        throw std::runtime_error("failed reading component certificate");
+    std::ofstream out(options.proof, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out << "hybrid-branches 1 " << options.digest << ' ' << unsigned(options.native) << '\n';
+    out << "assumptions " << options.assumptions.size();
+    for (const int lit : options.assumptions) {
+        out << ' ' << lit;
+    }
+    out << "\nsplit " << variable << '\n';
+    for (const auto& proof : proofs) {
+        out << "leaf " << std::filesystem::file_size(proof->path) << '\n';
+        copy_body(out, proof->path);
     }
     out.close();
+}
+
+std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<SourceRow>& source,
+                                           const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    if (input.variables > 24'000) {
+        return std::nullopt;
+    }
+    std::vector<std::int8_t> fixed(input.variables + 1, 0);
+    for (const int lit : options.assumptions) {
+        const int var = std::abs(lit);
+        const std::int8_t value = lit > 0 ? 1 : -1;
+        if (fixed[var] == -value) {
+            return std::nullopt;
+        }
+        fixed[var] = value;
+    }
+    const int split = find_separator(source, fixed, stats);
+    if (!split) {
+        return std::nullopt;
+    }
+    stats.separator = split;
+    const auto partitioned = Clock::now();
+    SolveResult result{};
+    result.algebra_seconds = std::chrono::duration<double>(partitioned - start).count();
+    auto scoped = options;
+    scoped.assumptions.clear();
+    std::array<std::unique_ptr<Temporary>, 2> proofs;
+    bool all_unsat = true;
+    for (std::size_t i = 0; i < proofs.size(); ++i) {
+        fixed[split] = i == 0 ? -1 : 1;
+        const auto residual = condition(input.variables, source, fixed);
+        std::string digest;
+        if (options.proof) {
+            proofs[i] = std::make_unique<Temporary>();
+            scoped.proof = proofs[i]->path.c_str();
+            digest = input_digest(serialize(residual));
+            scoped.digest = digest;
+        }
+        ++stats.conditioned_branches;
+        auto branch = solve(residual, scoped, Mode::symbolic, stats);
+        if (branch.status == 10) {
+            for (const auto lit : branch.model) {
+                const int var = std::abs(lit);
+                if (!fixed[var]) {
+                    fixed[var] = lit > 0 ? 1 : -1;
+                }
+            }
+            if (evaluate(source, fixed) != State::satisfied) {
+                throw std::logic_error("conditioned SAT model violates the scoped original");
+            }
+            result.status = 10;
+            result.model.reserve(input.variables);
+            for (int var = 1; var <= input.variables; ++var) {
+                result.model.push_back(fixed[var] > 0 ? var : -var);
+            }
+            if (options.proof) {
+                std::ofstream out(options.proof, std::ios::binary);
+                out.exceptions(std::ios::badbit | std::ios::failbit);
+                out.close();
+            }
+            break;
+        }
+        all_unsat &= branch.status == 20;
+    }
+    if (result.status != 10 && all_unsat) {
+        result.status = 20;
+        if (options.proof) {
+            branch_bundle(options, split, proofs);
+        }
+    }
+    result.solve_seconds = std::chrono::duration<double>(Clock::now() - partitioned).count();
+    return result;
 }
 
 }  // namespace
@@ -405,7 +581,15 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     const auto start = Clock::now();
     const auto source = rows(input, options.assumptions);
     const auto groups = components(source);
-    stats.parts = groups.size();
+    if (mode == Mode::separator) {
+        if (groups.size() == 1) {
+            if (auto result = solve_separator(input, source, options, stats, start)) {
+                return std::move(*result);
+            }
+        }
+        mode = Mode::symbolic;
+    }
+    stats.parts += groups.size();
     const auto partitioned = Clock::now();
     SolveResult result{};
     result.algebra_seconds = std::chrono::duration<double>(partitioned - start).count();
@@ -502,7 +686,9 @@ void log(std::ostream& out, const Stats& s) {
     out << "c component_stats parts=" << s.parts << " two_sat=" << s.two_sat << " horn=" << s.horn
         << " affine=" << s.affine << " bdd=" << s.bdd << " bdd_nodes=" << s.bdd_nodes
         << " bdd_budget_stops=" << s.bdd_budget_stops << " backend=" << s.backend
-        << " certified_by_backend=" << s.certified_by_backend << '\n';
+        << " certified_by_backend=" << s.certified_by_backend << " separator=" << s.separator
+        << " separator_candidates=" << s.separator_candidates << " conditioned_branches=" << s.conditioned_branches
+        << '\n';
 }
 
 }  // namespace decomposition

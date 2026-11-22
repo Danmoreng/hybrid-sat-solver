@@ -21,6 +21,9 @@ def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=())
     if prefix.startswith(b"hybrid-component "):
         from component import verify
         verify(original, proof, drat, cake, native, assumptions)
+    elif prefix.startswith(b"hybrid-branches "):
+        from branches import verify
+        verify(original, proof, drat, cake, native, assumptions)
     elif prefix.startswith(b"hybrid-xlrup "):
         if not cake:
             raise ValueError("hybrid XLRUP certificate requires --cake")

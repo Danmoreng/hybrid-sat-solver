@@ -1,0 +1,10 @@
+[
+  {"id":"separator-guarded-48-early-sat","family":"guarded-affine","kind":"gated-components","vertices":48,"seed":22703,"sat_branch":"negative","expected_status":"SAT"},
+  {"id":"separator-guarded-48-late-sat","family":"guarded-affine","kind":"gated-components","vertices":48,"seed":22703,"sat_branch":"positive","expected_status":"SAT"},
+  {"id":"separator-guarded-48-unsat","family":"guarded-affine","kind":"gated-components","vertices":48,"seed":22703,"sat_branch":"none","expected_status":"UNSAT"},
+  {"id":"separator-guarded-84-unsat","family":"guarded-affine","kind":"gated-components","vertices":84,"seed":22709,"sat_branch":"none","expected_status":"UNSAT"},
+  {"id":"separator-native-56-sat","family":"native-interface","kind":"affine-interface","vertices":56,"seed":22717,"sat":true,"expected_status":"SAT"},
+  {"id":"separator-native-56-unsat","family":"native-interface","kind":"affine-interface","vertices":56,"seed":22717,"sat":false,"expected_status":"UNSAT"},
+  {"id":"separator-control-pigeon","family":"connected-control","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"},
+  {"id":"separator-control-disjoint","family":"disjoint-control","kind":"parts","style":"horn","count":120,"expected_status":"SAT"}
+]
