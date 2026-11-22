@@ -75,6 +75,39 @@ def rectangular_product(width, left_one, right_one, unsat, missing=False):
             " + ".join(right + (["1"] if right_one != unsat else []))]
 
 
+def relation(inputs, outputs, values):
+    rows = []
+    for bit, var in enumerate(outputs):
+        coefficients = [(value >> bit) & 1 for value in values]
+        for i in range(len(inputs)):
+            select = 1 << i
+            for mask in range(len(values)):
+                if mask & select:
+                    coefficients[mask] ^= coefficients[mask ^ select]
+        terms = [f"x{var}"]
+        terms.extend("*".join(f"x{v}" for i, v in enumerate(inputs) if mask & (1 << i)) or "1"
+                     for mask, member in enumerate(coefficients) if member)
+        rows.append(" + ".join(terms))
+    return rows
+
+
+def collision_cone(width, seed, output_first, unsat):
+    permutation = list(range(1 << width))
+    random.Random(seed).shuffle(permutation)
+    variables = range(3 * width)
+    output, a, b = (variables[:width], variables[width:2 * width], variables[2 * width:]) if output_first else (
+        variables[2 * width:], variables[:width], variables[width:2 * width])
+    need = f"x{a[0]} + x{b[0]}" + (" + 1" if unsat else "")
+    return relation(a, output, permutation) + relation(b, output, permutation) + [need]
+
+
+def multiplication_cone(target):
+    product = [(assignment & 7) * (assignment >> 3) for assignment in range(64)]
+    output = range(6, 12)
+    return relation(range(6), output, product) + [
+        f"x{var}" + (" + 1" if target & (1 << bit) else "") for bit, var in enumerate(output)]
+
+
 def samples(experiment):
     if experiment in {"m6", "m6-confirm"}:
         graph_cases = (((18, 941221), (30, 941227), (44, 941233)) if experiment == "m6"
@@ -110,3 +143,15 @@ def samples(experiment):
         for nonlinear in (True, False):
             spec = dict(variables=16, seed=977903 if nonlinear else 977921, nonlinear=nonlinear)
             yield "mixed-control" if nonlinear else "affine-control", "control", spec, random_nonlinear(**spec)
+
+    elif experiment == "cones":
+        for width, seed, first in ((4, 588197, False), (4, 588197, True), (5, 588203, False)):
+            for unsat in (False, True):
+                spec = dict(width=width, seed=seed, output_first=first, unsat=unsat)
+                status = "UNSAT" if unsat else "SAT"
+                name = f"bijective-{width}-{'output' if first else 'input'}-{status.lower()}"
+                yield name, "bijection", dict(spec, expected=status), collision_cone(**spec)
+        for target, status in ((15, "SAT"), (11, "UNSAT")):
+            yield f"product-3x3-{target}", "product", dict(target=target, expected=status), multiplication_cone(target)
+        spec = dict(variables=16, seed=588239, nonlinear=False)
+        yield "affine-control", "control", dict(spec, expected="SAT"), random_nonlinear(**spec)

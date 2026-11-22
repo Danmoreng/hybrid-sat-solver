@@ -38,6 +38,9 @@ CONFIGS["m7"] = {
     "bosphorus-local-f4": [*GB_BASE, "--gbfull", "1", "--gbengine", "1"],
 }
 CONFIGS["factor"] = {mode: (mode, "pivot") for mode in ("off", "elimlin", "xl3", "factor")}
+CONFIGS["cones"] = {"off": ("off", "root"), **CONFIGS["m7"],
+                    "bosphorus-local-brial": [*GB_BASE, "--gbfull", "1", "--gbengine", "0"],
+                    "bosphorus-local-f5": [*GB_BASE, "--gbfull", "1", "--gbengine", "2"]}
 SOLVER_LIMIT = 2
 CHECKER_LIMIT = 60
 MEMORY = 8 * 1024**3
@@ -241,6 +244,9 @@ def run(args):
                    r["event"] in {"SOLVED", "UNCERTIFIED_UNSAT"}}
         if len(answers) > 1:
             raise ValueError(f"inconsistent solver statuses for {instance['id']}")
+        expected = instance["parameters"].get("expected")
+        if expected and answers - {expected}:
+            raise ValueError(f"unexpected solver status for {instance['id']}")
     return int(any(r["event"] not in {"SOLVED", "TIMEOUT", "INCONCLUSIVE", "UNCERTIFIED_UNSAT"} for r in logged))
 
 
