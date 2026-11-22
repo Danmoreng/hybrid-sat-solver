@@ -78,6 +78,7 @@ def main():
     group.add_argument("--witness", type=Path)
     cli.add_argument("--drat", type=Path)
     cli.add_argument("--cake", type=Path)
+    cli.add_argument("--share-checker", type=Path)
     cli.add_argument("--native-xor", action="store_true")
     cli.add_argument("--assume", type=int, action="append", default=[])
     args = cli.parse_args()
@@ -86,7 +87,8 @@ def main():
             verify_model(args.original, args.witness, args.native_xor, args.assume)
             print("s VERIFIED SAT")
         else:
-            check_unsat_proof(args.original, args.proof, args.drat, args.cake, args.native_xor, args.assume)
+            check_unsat_proof(args.original, args.proof, args.drat, args.cake, args.native_xor, args.assume,
+                              share_checker=args.share_checker)
             print("s VERIFIED UNSAT")
         return 0
     except (ValueError, KeyError) as error:

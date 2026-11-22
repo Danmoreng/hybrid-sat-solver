@@ -1,4 +1,5 @@
 #include "counting.hpp"
+#include "drat.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -77,16 +78,7 @@ public:
         out.open(path, std::ios::binary);
     }
     void add(std::span<const int> clause) {
-        out.put('a');
-        for (const int literal : clause) {
-            auto code = static_cast<std::uint32_t>(2 * std::abs(literal) + (literal < 0));
-            while (code >= 128) {
-                out.put(static_cast<char>((code & 127) | 128));
-                code >>= 7;
-            }
-            out.put(static_cast<char>(code));
-        }
-        out.put(0);
+        drat_step(clause, false, [&](char byte) { out.put(byte); });
     }
     void add(std::initializer_list<int> clause) { add(std::span(clause)); }
     void finish() { add({}); out.close(); }

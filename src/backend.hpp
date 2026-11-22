@@ -22,6 +22,7 @@ struct SolveOptions {
     std::optional<LocalSearch> local_search;
     const char* proof = nullptr;
     std::string_view digest;
+    std::string_view drat_prefix;
     std::vector<int> assumptions;
 
     bool disable_chronological_backtracking() const {

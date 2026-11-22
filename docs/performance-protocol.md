@@ -16,6 +16,7 @@ The [reserved public inventory](../benchmarks/performance/public-reserved.json) 
 - [M13 · Arithmetic proofs](performance/m13-arithmetic.md)
 - [M14 · Startup](performance/m14-startup.md), [input](performance/m14-input.md) and [batch CLI](performance/m14-batch.md)
 - [M15 · Bounded 4-CNF search and phases](performance/m15-four.md)
+- [M16 · Checked sharing of complete AND definitions](performance/m16-sharing.md)
 
 ## Reproduction
 

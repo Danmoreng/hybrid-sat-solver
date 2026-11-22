@@ -1,0 +1,135 @@
+{
+  "format": "cnf",
+  "order_seed": 220261140,
+  "cases": [
+    {
+      "id": "duplicate-384",
+      "family": "target",
+      "status": "UNSAT",
+      "seed": 160031,
+      "size": 384,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "duplicate-384.cnf",
+          "sha256": "705b549e4cb11ebdd8f72ee6c60cce72a5b0f2be4df59bbec22f476e2ac587dd"
+        }
+      }
+    },
+    {
+      "id": "duplicate-1040",
+      "family": "target",
+      "status": "UNSAT",
+      "seed": 160037,
+      "size": 1040,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "duplicate-1040.cnf",
+          "sha256": "b198bee29943d8e5ef4e90e522682493d549bbd82e8be25c89048fde3f0fbff6"
+        }
+      }
+    },
+    {
+      "id": "duplicate-1728",
+      "family": "target",
+      "status": "UNSAT",
+      "seed": 160039,
+      "size": 1728,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "duplicate-1728.cnf",
+          "sha256": "67b6adf5e6a755ae57df671ef39e825519cf88cf3b39f0b09e74a7c016effdf5"
+        }
+      }
+    },
+    {
+      "id": "duplicate-sat",
+      "family": "target",
+      "status": "SAT",
+      "seed": 160043,
+      "size": 1237,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "duplicate-sat.cnf",
+          "sha256": "663efacacc704e69ab13552c13ac8b459971108feb0adee9cbb5514ec513a109"
+        }
+      }
+    },
+    {
+      "id": "inverted-signal",
+      "family": "control",
+      "status": "SAT",
+      "seed": 160051,
+      "size": 981,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inverted-signal.cnf",
+          "sha256": "5c13a52b5247403b4c4eefb29824c8b05eb20a46e3196718a6078a19c14bf517"
+        }
+      }
+    },
+    {
+      "id": "distinct-gates",
+      "family": "control",
+      "status": "SAT",
+      "seed": 160057,
+      "size": 7800,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "distinct-gates.cnf",
+          "sha256": "98ee118f19b32301be93f1100473957fab2ccca2655415cc0f68585fbabba054"
+        }
+      }
+    },
+    {
+      "id": "13-duplicate-equivalence",
+      "family": "diagnosis",
+      "status": "UNSAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "13-duplicate-equivalence.cnf",
+          "sha256": "f8234565c01ccacc2fc1e6009f87ef5e649aaad7b0a4d5e05715f0ee9ed107db"
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "ordinary": {
+      "backend": "adaptive-structured-gated"
+    },
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--cnf-share=short"
+        ]
+      }
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "exact": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--cnf-share=exact"
+        ]
+      }
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 11550
+}

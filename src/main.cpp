@@ -29,6 +29,7 @@
 
 namespace {
 using Clock = std::chrono::steady_clock;
+enum class GateSharing { off, exact, short_proof };
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
@@ -41,6 +42,7 @@ constexpr auto usage =
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide\n"
+    "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
@@ -88,6 +90,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_xnf = false;
         std::optional<bool> packed;
         bool counting = true;
+        auto share = GateSharing::off;
         auto recovery = circuit::Recovery::wide;
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
@@ -104,6 +107,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
             } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
+            } else if (token.starts_with("--cnf-share=")) {
+                constexpr std::array modes{"off", "exact", "short"};
+                const auto found = std::ranges::find(modes, token.substr(12));
+                if (found == modes.end()) {
+                    throw std::runtime_error("unknown CNF sharing mode");
+                }
+                share = static_cast<GateSharing>(found - modes.begin());
             } else if (token == "--timing") {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
@@ -255,6 +265,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
+        if (options.proof && share == GateSharing::short_proof && proof_format == "drat") {
+            throw std::runtime_error("short gate sharing requires a certificate format that allows source proofs");
+        }
 
         const auto start = Clock::now();
         std::ifstream input(argv[argc - 1], std::ios::binary);
@@ -267,7 +280,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
-            options.mode != parity::Mode::off || decompose != decomposition::Mode::off);
+            options.mode != parity::Mode::off || decompose != decomposition::Mode::off ||
+            share == GateSharing::short_proof);
         std::string snapshot;
         std::string digest;
         Cnf original;
@@ -430,7 +444,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         const auto bind_start = std::chrono::steady_clock::now();
         options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
-        if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off)) {
+        if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off ||
+                              (!circuit_input.enabled && share == GateSharing::short_proof))) {
             if (!snapshot.empty()) {
                 digest = input_digest(snapshot);
             } else {
@@ -479,8 +494,40 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             result.solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - counting_start).count();
             std::cerr << "c counting_stats refuted=1\n";
         } else {
-            result = decompose == decomposition::Mode::off
-                ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
+            std::optional<circuit::SharedCnf> shared;
+            double share_seconds = 0;
+            if (share != GateSharing::off && !circuit_input.enabled && !scoped_dimacs && !options.hybrid_proof &&
+                decompose == decomposition::Mode::off) {
+                const auto begin = Clock::now();
+                shared = circuit::share_gates(original, options.proof, share == GateSharing::short_proof, options.digest);
+                share_seconds = std::chrono::duration<double>(Clock::now() - begin).count();
+                if (shared) {
+                    options.drat_prefix = shared->proof_prefix;
+                    std::cerr << "c sharing_stats merged=" << shared->merged
+                              << " original_clauses=" << shared->original_clauses
+                              << " loaded_clauses=" << shared->loaded_clauses
+                              << " prefix_bytes=" << shared->proof_prefix.size()
+                              << " closed=" << shared->closed << '\n';
+                }
+            }
+            if (shared && shared->closed) {
+                if (options.proof) {
+                    std::ofstream proof(options.proof, std::ios::binary);
+                    proof.exceptions(std::ios::badbit | std::ios::failbit);
+                    proof << shared->proof_prefix;
+                    proof.close();
+                }
+                result.status = 20;
+                result.algebra_seconds = share_seconds;
+            } else if (decompose != decomposition::Mode::off) {
+                result = decomposition::solve(original, options, decompose, partition);
+            } else {
+                result = solve_cnf(shared ? shared->formula : original, options);
+                result.algebra_seconds += share_seconds;
+            }
+            if (shared && result.status == 10) {
+                circuit::lift_shared_model(original, *shared, result.model);
+            }
         }
         result.solve_seconds += packed_seconds;
         if (decompose != decomposition::Mode::off) {

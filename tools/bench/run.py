@@ -85,6 +85,9 @@ def artifacts(candidate):
     tools["xor_checker"]["cake_xlrup"] = tools["cake_xlrup"]
     tools["component_checker"]["cake_xlrup"] = tools["cake_xlrup"]
     tools["component_checker"]["drat-trim"] = tools["drat-trim"]
+    share_checker = candidate.with_name("share-proof-check")
+    if share_checker.is_file():
+        tools["share_checker"] = {"path": str(share_checker), "sha256": sha256(share_checker)}
     return tools, recorded
 
 

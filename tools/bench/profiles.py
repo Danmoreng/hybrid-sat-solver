@@ -187,6 +187,8 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
         checker = artifacts["component_checker"]
         argv = [sys.executable, checker["path"], formula, "--proof", proof,
                 "--drat", artifacts["drat-trim"]["path"], "--cake", artifacts["cake_xlrup"]["path"]]
+        if "share_checker" in artifacts:
+            argv.extend(["--share-checker", artifacts["share_checker"]["path"]])
         if native:
             argv.append("--native-xor")
         accept = "s VERIFIED UNSAT"
@@ -246,6 +248,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
     xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    sharing = re.search(r"^c sharing_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
@@ -259,6 +262,8 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
         "proof_stats": dict(item.split("=") for item in proof_stats[1].split()) if proof_stats else None,
         "component_stats": {k: int(v) for k, v in (item.split("=") for item in part[1].split())}
         if part else None,
+        "sharing_stats": {k: int(v) for k, v in (item.split("=") for item in sharing[1].split())}
+        if sharing else None,
         "cdcl_stats": {key: int(value) for key, value in values.items()} or None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,

@@ -263,6 +263,40 @@ def four_search(directory, paths):
                 assert 0 < counters["seed_conflicts"] and counters["walk_best"] < counters["walk_initial"], counters
 
 
+def gate_sharing(directory, paths):
+    exe = paths["candidate"]["path"]
+    native_checker = exe.with_name("share-proof-check")
+    defs = [[-3, 1], [-3, 2], [3, -1, -2], [-4, 1], [-4, 2], [4, -1, -2]]
+    source, proof = directory / "sharing.cnf", directory / "sharing.proof"
+    common = [exe, "--cnf-circuit=off", "--counting=off", "--proof", proof]
+
+    source.write_text(encode(4, defs + [[3, 4], [-3, -4]]))
+    short = execute([*common, "--cnf-share=short", source], directory, "sharing-short", 3, None)
+    assert short["exit_code"] == 20
+    assert "merged=1" in (directory / short["stderr"]).read_text()
+    python_checker = [sys.executable, ROOT / "tools/validate/component.py", source, "--proof", proof]
+    native = [native_checker, source, proof]
+    for label, argv in (("sharing-python", python_checker), ("sharing-native", native)):
+        assert execute(argv, directory, label, 5, None)["exit_code"] == 0
+    stored = proof.read_bytes()
+    header, dims, step = stored.decode("ascii").splitlines()
+    output, a, b, other, c, d = map(int, step.split())
+    proof.write_text(f"{header}\n{dims}\n{output} {a} {b} {other} {c} {-d}\n")
+    for label, argv in (("sharing-python-invalid", python_checker), ("sharing-native-invalid", native)):
+        assert execute(argv, directory, label, 5, None)["exit_code"] == 1
+    proof.write_bytes(stored)
+
+    suffix = [[5, 6], [-5, 6], [5, -6], [-5, -6]]
+    source.write_text(encode(6, defs + [[3]] + suffix))
+    for mode in ("exact", "short"):
+        normal = execute([*common, f"--cnf-share={mode}", source], directory, f"sharing-{mode}-drat", 3, None)
+        assert normal["exit_code"] == 20
+        assert checker_result("UNSAT", "drat", paths, source, proof, directory, LIMITS, False)["status"] == "VERIFIED"
+    source.write_text(encode(4, defs + [[-4]]))
+    sat = execute([*common, "--cnf-share=short", source], directory, "sharing-sat", 3, None)
+    assert sat["exit_code"] == 10 and verify(source, directory / sat["stdout"]) == 4
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -348,6 +382,7 @@ def main():
         buffered_input(directory, paths)
         batch_jobs(directory, paths)
         four_search(directory, paths)
+        gate_sharing(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

@@ -161,8 +161,18 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         // The XOR propagator follows a stack trail without retained assignments above a backjump.
         solver.set("chrono", 0);
     }
-    if (drat && (!proof || !solver.trace_proof(proof.get(), options.proof))) {
-        throw std::runtime_error("could not open DRAT proof output");
+    if (drat) {
+        if (!proof) {
+            throw std::runtime_error("could not open DRAT proof output");
+        }
+        if (!options.drat_prefix.empty() &&
+            std::fwrite(options.drat_prefix.data(), 1, options.drat_prefix.size(), proof.get()) !=
+            options.drat_prefix.size()) {
+            throw std::runtime_error("could not write preprocessing proof");
+        }
+        if (!solver.trace_proof(proof.get(), options.proof)) {
+            throw std::runtime_error("could not open DRAT proof trace");
+        }
     }
     XorCertificate* certificate = nullptr;
     if (options.proof && options.hybrid_proof) {

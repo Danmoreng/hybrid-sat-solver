@@ -15,7 +15,7 @@ def check_drat(checker, cnf, proof):
 
 
 
-def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=()):
+def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=(), *, share_checker=None):
     with proof.open("rb") as body:
         prefix = body.read(20)
     if prefix.startswith(b"hybrid-component "):
@@ -30,6 +30,16 @@ def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=())
     elif prefix.startswith(b"hybrid-symmetry "):
         from symmetry import verify
         verify(original, proof, drat, cake, native, assumptions)
+    elif prefix.startswith(b"hybrid-share "):
+        if share_checker and not native and not assumptions:
+            timeout = float(os.environ.get("SAT_CHECKER_CHILD_SECONDS", "30"))
+            result = subprocess.run([str(share_checker), str(original), str(proof)], capture_output=True,
+                                    text=True, timeout=timeout)
+            if result.returncode or result.stdout.splitlines() != ["s VERIFIED UNSAT"]:
+                raise ValueError("sharing checker rejected certificate. " + result.stderr.strip())
+        else:
+            from sharing import verify
+            verify(original, proof, native, assumptions)
     elif prefix.startswith(b"hybrid-xlrup "):
         if not cake:
             raise ValueError("hybrid XLRUP certificate requires --cake")
