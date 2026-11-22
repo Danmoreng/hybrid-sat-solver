@@ -10,10 +10,11 @@ enum class Recovery { off, word, wide, xor_gates, mux_gates, cone };
 struct RecoveryStats {
     std::size_t gates = 0, inputs = 0, batches = 0;
     std::size_t xor_gates = 0, mux_gates = 0, covered = 0, total = 0;
+    std::array<int, 2> cube_inputs{};
 };
 
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
-                                                std::vector<int>* phases = nullptr);
+                                                std::vector<int>* phases = nullptr, bool choose_cubes = false);
 
 struct SharedCnf {
     Cnf formula;

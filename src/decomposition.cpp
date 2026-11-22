@@ -1034,13 +1034,14 @@ void lift_conditioned(const std::vector<SourceRow>& source, std::span<const std:
 }
 
 SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
-                       const SolveOptions& options, Stats& stats, Clock::time_point start) {
+                       const SolveOptions& options, Stats& stats, Clock::time_point start,
+                       std::array<int, 2> selected = {}) {
     std::optional<Clock::time_point> branch_start;
     if (input.variables <= 24'000 && source.size() >= 24 && source.size() <= 20'000) {
         auto scoped_assignment = scoped_values(input.variables, options.assumptions);
         if (scoped_assignment) {
             auto& fixed = *scoped_assignment;
-            const auto cuts = cube_variables(source, fixed, stats);
+            const auto cuts = selected.front() ? selected : cube_variables(source, fixed, stats);
             if (cuts.front()) {
                 stats.cube_first = cuts[0];
                 stats.cube_second = cuts[1];
@@ -1048,7 +1049,7 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                 branch_start = partitioned;
                 auto scoped = options;
                 scoped.assumptions.clear();
-                constexpr std::int64_t budget = 12'000;
+                const std::int64_t budget = selected.front() ? 65'000 : 12'000;
                 scoped.conflict_limit = scoped.conflict_limit > 0 ? std::min(scoped.conflict_limit, budget) : budget;
                 std::array<std::unique_ptr<Temporary>, 4> proofs;
                 for (unsigned leaf = 0; leaf < proofs.size(); ++leaf) {
@@ -1158,6 +1159,12 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
 }
 
 }  // namespace
+
+SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
+                              std::array<int, 2> cuts, Stats& stats) {
+    const auto start = Clock::now();
+    return solve_cubes(input, rows(input, options.assumptions), options, stats, start, cuts);
+}
 
 SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats) {
     const auto start = Clock::now();

@@ -43,6 +43,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
+    "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
@@ -90,6 +91,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_xnf = false;
         std::optional<bool> packed;
         bool counting = true;
+        bool input_cubes = false;
         auto share = GateSharing::off;
         auto recovery = circuit::Recovery::wide;
         std::optional<xnf::Mode> xnf_method;
@@ -107,6 +109,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
             } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
+            } else if (token == "--cnf-cubes=off" || token == "--cnf-cubes=covered") {
+                input_cubes = token == "--cnf-cubes=covered";
             } else if (token.starts_with("--cnf-share=")) {
                 constexpr std::array modes{"off", "exact", "short"};
                 const auto found = std::ranges::find(modes, token.substr(12));
@@ -265,8 +269,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
-        if (options.proof && share == GateSharing::short_proof && proof_format == "drat") {
-            throw std::runtime_error("short gate sharing requires a certificate format that allows source proofs");
+        if (options.proof && (share == GateSharing::short_proof || input_cubes) && proof_format == "drat") {
+            throw std::runtime_error("the selected CNF method requires a format that allows source proofs");
         }
 
         const auto start = Clock::now();
@@ -281,7 +285,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
             options.mode != parity::Mode::off || decompose != decomposition::Mode::off ||
-            share == GateSharing::short_proof);
+            share == GateSharing::short_proof || input_cubes);
         std::string snapshot;
         std::string digest;
         Cnf original;
@@ -445,7 +449,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const auto bind_start = std::chrono::steady_clock::now();
         options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
         if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off ||
-                              (!circuit_input.enabled && share == GateSharing::short_proof))) {
+                              (!circuit_input.enabled && (share == GateSharing::short_proof || input_cubes)))) {
             if (!snapshot.empty()) {
                 digest = input_digest(snapshot);
             } else {
@@ -467,12 +471,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         decomposition::Stats partition;
         SolveResult result{};
         std::vector<int> recovery_phases;
+        std::array<int, 2> cube_inputs{};
         const bool mixed_recovery = recovery >= circuit::Recovery::xor_gates;
         if (recovery != circuit::Recovery::off && !circuit_input.enabled && !scoped_dimacs &&
             (!options.hybrid_proof || mixed_recovery) && decompose == decomposition::Mode::off) {
             const auto begin = std::chrono::steady_clock::now();
             circuit::RecoveryStats stats;
-            witness = circuit::recover_witness(original, recovery, stats, &recovery_phases);
+            witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes);
+            cube_inputs = stats.cube_inputs;
             options.recovery_phases = recovery_phases;
             packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
             if (stats.gates) {
@@ -480,7 +486,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " batches=" << stats.batches << " witness=" << bool(witness)
                           << " xor=" << stats.xor_gates << " mux=" << stats.mux_gates
                           << " covered=" << stats.covered << " total=" << stats.total
-                          << " phases=" << recovery_phases.size() << '\n';
+                          << " phases=" << recovery_phases.size()
+                          << " cube_first=" << cube_inputs[0] << " cube_second=" << cube_inputs[1] << '\n';
             }
         }
         const auto counting_start = std::chrono::steady_clock::now();
@@ -499,6 +506,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             result.status = 20;
             result.solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - counting_start).count();
             std::cerr << "c counting_stats refuted=1\n";
+        } else if (cube_inputs.front()) {
+            result = decomposition::solve_input_cubes(original, options, cube_inputs, partition);
         } else {
             std::optional<circuit::SharedCnf> shared;
             double share_seconds = 0;
@@ -537,7 +546,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             }
         }
         result.solve_seconds += packed_seconds;
-        if (decompose != decomposition::Mode::off) {
+        if (decompose != decomposition::Mode::off || cube_inputs.front()) {
             decomposition::log(std::cerr, partition);
         }
         if (circuit_input.enabled && result.status == 10) {

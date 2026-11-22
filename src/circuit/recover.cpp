@@ -442,8 +442,31 @@ void cone_phases(const Recovered& net, std::span<const int> units, RecoveryStats
     }
 }
 
+void choose_input_cubes(const Recovered& net, RecoveryStats& stats) {
+    if (stats.inputs < 8 || stats.inputs > 17 ||
+        stats.batches != ((std::size_t{1} << stats.inputs) + 63) / 64) {
+        return;
+    }
+    std::vector<std::array<std::size_t, 2>> use(stats.inputs);
+    for (const auto& gate : net.graph.nodes) {
+        for (std::size_t i = 0; i < num_args(gate.op); ++i) {
+            const auto input = gate.args[i] / 2;
+            if (input && input <= stats.inputs) {
+                ++use[input - 1][gate.args[i] & 1];
+            }
+        }
+    }
+    std::vector<std::size_t> order(stats.inputs);
+    std::iota(order.begin(), order.end(), 0);
+    std::ranges::stable_sort(order, std::greater{}, [&](std::size_t i) {
+        const auto [positive, negative] = use[i];
+        return std::pair{std::min(positive, negative), positive + negative};
+    });
+    stats.cube_inputs = {net.inputs[order[0]], net.inputs[order[1]]};
+}
+
 std::optional<std::vector<int>> recover_mixed(const Cnf& formula, Recovery mode, RecoveryStats& stats,
-                                               std::vector<int>* phases) {
+                                               std::vector<int>* phases, bool choose_cubes) {
     if (formula.variables > 8192 || formula.literals.size() > 120'000) {
         return std::nullopt;
     }
@@ -480,6 +503,7 @@ std::optional<std::vector<int>> recover_mixed(const Cnf& formula, Recovery mode,
         if (const auto model = packed_witness(net->graph, {}, stats.batches, true)) {
             return lift(formula, *net, *model);
         }
+        if (choose_cubes) choose_input_cubes(*net, stats);
         return std::nullopt;
     }
     if (mode == Recovery::cone && phases) {
@@ -564,9 +588,9 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
 }  // namespace
 
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
-                                                std::vector<int>* phases) {
+                                                std::vector<int>* phases, bool choose_cubes) {
     if (mode >= Recovery::xor_gates) {
-        return recover_mixed(formula, mode, stats, phases);
+        return recover_mixed(formula, mode, stats, phases, choose_cubes);
     }
     const auto vars = static_cast<std::size_t>(formula.variables);
     const auto tokens = formula.literals.size();
@@ -582,6 +606,7 @@ std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mod
     stats.gates = gates;
     stats.inputs = net->graph.inputs;
     const auto model = packed_witness(net->graph, {}, stats.batches, mode == Recovery::wide);
+    if (!model && choose_cubes) choose_input_cubes(*net, stats);
     return model ? lift(formula, *net, *model) : std::nullopt;
 }
 

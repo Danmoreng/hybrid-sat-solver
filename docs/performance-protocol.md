@@ -18,6 +18,7 @@ The [reserved public inventory](../benchmarks/performance/public-reserved.json) 
 - [M15 · Bounded 4-CNF search and phases](performance/m15-four.md)
 - [M16 · Checked sharing of complete AND definitions](performance/m16-sharing.md)
 - [M17 · Mixed CNF circuit recovery](performance/m17-mixed.md)
+- [M18 · Certified covered-input cubes](performance/m18-cubes.md)
 
 ## Reproduction
 

@@ -17,7 +17,7 @@ from process import execute
 from profiles import checker_result, failure_kind, run_case
 from performance_four import generated as four_fixture
 from performance_mixed import circuit as mixed_fixture, cycle as cyclic_fixture
-from performance_gates import shuffled as shuffled_gates
+from performance_gates import CircuitCnf, shuffled as shuffled_gates
 from validate.model import read_formula, read_status, verify
 
 LIMITS = {"solver_wall_seconds": 3, "checker_wall_seconds": 5, "memory_bytes": None, "cpu": None}
@@ -325,6 +325,29 @@ def mixed_recovery(directory, paths):
                 assert counters.get("witness", 0) == 0, counters
 
 
+def recovered_cubes(directory, paths):
+    circuit = CircuitCnf(8)
+    left, right = 1, 8
+    for a, b in zip(range(2, 9), range(7, 0, -1), strict=True):
+        left, right = circuit.conjunction(left, a), circuit.conjunction(right, b)
+    conflict = circuit.disjunction(circuit.conjunction(left, -right), circuit.conjunction(-left, right))
+    cnf, proof = directory / "circuit-branches.cnf", directory / "circuit-branches.proof"
+    cnf.write_text(encode(circuit.variables, circuit.clauses + [[conflict]]))
+    cmd = [paths["candidate"]["path"], "--cnf-cubes=covered", "--proof", proof, cnf]
+    refuted = execute(cmd, directory, "circuit-cubes", 3, None)
+    assert refuted["exit_code"] == 20
+    assert "cube_leaves=4" in (directory / refuted["stderr"]).read_text()
+    check = [sys.executable, ROOT / "tools/validate/component.py", cnf, "--proof", proof,
+             "--drat", paths["drat-trim"]["path"]]
+    assert execute(check, directory, "circuit-cubes-check", 5, None)["exit_code"] == 0
+    proof.write_bytes(proof.read_bytes()[:-1])
+    assert execute(check, directory, "circuit-cubes-incomplete", 5, None)["exit_code"] == 1
+    cnf.write_text(encode(circuit.variables, circuit.clauses + [[left]]))
+    satisfied = execute(cmd, directory, "circuit-cubes-sat", 3, None)
+    assert satisfied["exit_code"] == 10 and not proof.read_bytes()
+    assert verify(cnf, directory / satisfied["stdout"]) == circuit.variables
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -412,6 +435,7 @@ def main():
         four_search(directory, paths)
         gate_sharing(directory, paths)
         mixed_recovery(directory, paths)
+        recovered_cubes(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

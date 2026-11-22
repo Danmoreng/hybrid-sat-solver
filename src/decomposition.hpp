@@ -42,6 +42,8 @@ struct Stats {
 };
 
 SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats);
+SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
+                              std::array<int, 2> cuts, Stats& stats);
 void log(std::ostream& output, const Stats& stats);
 
 }  // namespace decomposition
