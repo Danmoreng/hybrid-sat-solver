@@ -4,6 +4,8 @@ An implementation and research roadmap for Codex
 
 Prepared 22 November 2026
 
+The next performance milestones, M13–M20, build on the measured release and define experiments, reference solvers and adoption criteria. [Performance improvement plan](SAT_SOLVER_PERFORMANCE_PLAN.md)
+
 ## 1 Project objective
 
 Build a correct, measurable SAT solver that combines an established conflict driven clause learning engine with selected circuit and algebraic reasoning techniques. Optimize for substantial improvements on explicitly defined structured problem families, while measuring performance on broader SAT workloads.
