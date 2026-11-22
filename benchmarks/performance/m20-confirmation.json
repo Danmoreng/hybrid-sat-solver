@@ -1,0 +1,471 @@
+{
+  "format": "cnf",
+  "order_seed": 220261323,
+  "cases": [
+    {
+      "id": "public-009",
+      "family": "vdw",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-009.cnf",
+          "sha256": "1624ac7ad27d683197199e6ef481589b0a33715181c58ed4113534777e8862d5"
+        },
+        "archive": {
+          "path": "archives/9.xz",
+          "sha256": "5044513c22dbae8b08559963934b69c24dd45816e921c651ab4ef4b7e6d0554b"
+        }
+      },
+      "source": "https://benchmark-database.de/file/0757e47d262b75171c0040987e6d20ce",
+      "archive_bytes": 98944,
+      "cnf_bytes": 879646
+    },
+    {
+      "id": "public-012",
+      "family": "toughsat",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-012.cnf",
+          "sha256": "c9250facd553e47a9a198cd32f4d3a05e387bb3518efe650127b166b74e335de"
+        },
+        "archive": {
+          "path": "archives/12.xz",
+          "sha256": "cf69d305ae3c610df95afc5b86a11031ff0cfd277b03d37f5ab132dfaef6721e"
+        }
+      },
+      "source": "https://benchmark-database.de/file/0922feab75c35d04d9b8df69013a6df0",
+      "archive_bytes": 90284,
+      "cnf_bytes": 538566
+    },
+    {
+      "id": "public-029",
+      "family": "hantzsche",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-029.cnf",
+          "sha256": "e3bd4301dbdc0441dd1eb14fd3caba3da69f6d0c756d3f57fc36454ad030c360"
+        },
+        "archive": {
+          "path": "archives/29.xz",
+          "sha256": "5d114f404e629a4fd8f34a6a57b9790b8b9164438ab68156c3eb4149a2193a48"
+        }
+      },
+      "source": "https://benchmark-database.de/file/129162378e8ad29b5485a9c53feee4b7",
+      "archive_bytes": 100784,
+      "cnf_bytes": 1072298
+    },
+    {
+      "id": "public-030",
+      "family": "exam",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-030.cnf",
+          "sha256": "47ccdc6cf39d585f19b2b6c9e5cf23b71652af0b8cbc4b090f0137e71797aaed"
+        },
+        "archive": {
+          "path": "archives/30.xz",
+          "sha256": "ecd5f61022b98515b752a20b37819f843267c04e692ec4757b084514919a41b3"
+        }
+      },
+      "source": "https://benchmark-database.de/file/12ac1c71ff0405cc150c2a2db6c4a255",
+      "archive_bytes": 138940,
+      "cnf_bytes": 4579920
+    },
+    {
+      "id": "public-039",
+      "family": "zeroin",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-039.cnf",
+          "sha256": "215c17e19c4e3ea0af8d68ee805df104a6867afc187518182a49933a575fd706"
+        },
+        "archive": {
+          "path": "archives/39.xz",
+          "sha256": "87a66ac4cc90efbf4d8d5f8fec7aaae7f2d7311b6340623f353fb62a24048516"
+        }
+      },
+      "source": "https://benchmark-database.de/file/16f8b291c8cdedb5ca7210fa0eeb34d9",
+      "archive_bytes": 43576,
+      "cnf_bytes": 1364343
+    },
+    {
+      "id": "public-046",
+      "family": "sdp",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-046.cnf",
+          "sha256": "c489e7a3b6f0fa83dcd861133794fd053c42c4cd59463288305669bb57066689"
+        },
+        "archive": {
+          "path": "archives/46.xz",
+          "sha256": "078afdfe55d53433d4e08f252ff3184314a11fc8b5e78e39321f66e2095669e8"
+        }
+      },
+      "source": "https://benchmark-database.de/file/1c0fe2ac410f3942e374ea72ec005d76",
+      "archive_bytes": 372436,
+      "cnf_bytes": 1866797
+    },
+    {
+      "id": "public-057",
+      "family": "xorshift",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-057.cnf",
+          "sha256": "5e6cfa57979de4f73977cdfba64808e8bc6d664baae903b7aff9ef0f60d24e3a"
+        },
+        "archive": {
+          "path": "archives/57.xz",
+          "sha256": "0d17efd32b7226e442ea8678a6daa00c190c702a1ec3997f44d5ca4afe310c29"
+        }
+      },
+      "source": "https://benchmark-database.de/file/231f3a169120d3cda9f8feea88a20d85",
+      "archive_bytes": 12780,
+      "cnf_bytes": 105712
+    },
+    {
+      "id": "public-060",
+      "family": "rectpack",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-060.cnf",
+          "sha256": "53661648fe7b4d58c3b0383ab7f835682c797df2bf2a9e007843e2ef04c791de"
+        },
+        "archive": {
+          "path": "archives/60.xz",
+          "sha256": "964edd9fe2f11086171d3aeb3685682a2ee8e37dafef97ab4a11c19dd28d49ab"
+        }
+      },
+      "source": "https://benchmark-database.de/file/2563ea83d8508d635cc034d80014cd72",
+      "archive_bytes": 307216,
+      "cnf_bytes": 4505426
+    },
+    {
+      "id": "public-061",
+      "family": "ais",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-061.cnf",
+          "sha256": "1883d4efd956602fed6397626c9b2f7359609cd54784bf3d7701a1c1a837c7d2"
+        },
+        "archive": {
+          "path": "archives/61.xz",
+          "sha256": "48dadc9f0571aa9f649b0be8b61d365a0587bb19894ed477a6ecfa6c4f6dad33"
+        }
+      },
+      "source": "https://benchmark-database.de/file/262a226a47330987f038128579967405",
+      "archive_bytes": 26352,
+      "cnf_bytes": 328253
+    },
+    {
+      "id": "public-066",
+      "family": "lightsout",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-066.cnf",
+          "sha256": "b2c2008e5d24a7aa82499d1486af2550a53a7167e46836c4b9977846204ad483"
+        },
+        "archive": {
+          "path": "archives/66.xz",
+          "sha256": "fd1a85d649339edcf30f8e1db79247fc3eb2bb88cc9c68ca59c35d9bb917b9b6"
+        }
+      },
+      "source": "https://benchmark-database.de/file/28dcc4119e1bbb5fbd3fdd8f4140f28d",
+      "archive_bytes": 20660,
+      "cnf_bytes": 147683
+    },
+    {
+      "id": "public-067",
+      "family": "inverse",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-067.cnf",
+          "sha256": "96d3d92c3040b0238e3bea8a16a8249a05da8f14dc2a11ff20c8fd9881028817"
+        },
+        "archive": {
+          "path": "archives/67.xz",
+          "sha256": "ecd69586e1e5c8504a05b52c9d3077600527c597bab5504d432fcb1b9e6881a1"
+        }
+      },
+      "source": "https://benchmark-database.de/file/29a27e97790bda6c34808f631dd0418e",
+      "archive_bytes": 7072,
+      "cnf_bytes": 19062
+    },
+    {
+      "id": "public-072",
+      "family": "ntil",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-072.cnf",
+          "sha256": "cd7c9590db7af85397f0b33e2fc604f52becb4aa91264d0d28554459c9e52c7b"
+        },
+        "archive": {
+          "path": "archives/72.xz",
+          "sha256": "b57156e7b5831160836f2105ec2b3d10088512b8e41edeba86e09efa54f2ee72"
+        }
+      },
+      "source": "https://benchmark-database.de/file/2b8cac8e1f5cad04696004e7fbf5cf2e",
+      "archive_bytes": 273564,
+      "cnf_bytes": 3932955
+    },
+    {
+      "id": "public-082",
+      "family": "lattice",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-082.cnf",
+          "sha256": "9da83fbc08d46ffc20cc9f5b7149d7f8059708930c1f52581f5c32fec0208773"
+        },
+        "archive": {
+          "path": "archives/82.xz",
+          "sha256": "5549c5ef5212a5da48aeb2568df40e6cc10e930a66c6a3bb891d2a80d762db0c"
+        }
+      },
+      "source": "https://benchmark-database.de/file/306a29e966fa6293d407bc7ebbc3ecb1",
+      "archive_bytes": 194872,
+      "cnf_bytes": 5307075
+    },
+    {
+      "id": "public-112",
+      "family": "mdp",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-112.cnf",
+          "sha256": "dcd25a9b86c28bbc788f2f2aff7393cd4f0c91b7104dfeb30ce604bef9c3d906"
+        },
+        "archive": {
+          "path": "archives/112.xz",
+          "sha256": "8e7f685bb4bea5ecf7b9d41da4e6c9abb0d46f21851fd92af957ef21de79daba"
+        }
+      },
+      "source": "https://benchmark-database.de/file/425c81fc3af7f5124b6282583d80df11",
+      "archive_bytes": 11736,
+      "cnf_bytes": 89878
+    },
+    {
+      "id": "public-139",
+      "family": "puzzle",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-139.cnf",
+          "sha256": "3a0bde709baf8ed32a666ea83187821c1393e9eb85b5e037b8c61009bb464982"
+        },
+        "archive": {
+          "path": "archives/139.xz",
+          "sha256": "f213a747035b188289a0928f551dc65c0520a4b0f9ce4cba56a35c1543268999"
+        }
+      },
+      "source": "https://benchmark-database.de/file/53d23b2b464a5c041114eb1f00cc4b81",
+      "archive_bytes": 203520,
+      "cnf_bytes": 1788242
+    },
+    {
+      "id": "public-140",
+      "family": "shuffling",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-140.cnf",
+          "sha256": "bde1c848ca1c6a0ea572c5adac0188dd81cf8c0fa3698231b3c1bcfcb2726cb4"
+        },
+        "archive": {
+          "path": "archives/140.xz",
+          "sha256": "fbc8f923e4031dc22614d5d08dcc2ce42e15a79244ab35010c2e9ebb536bd301"
+        }
+      },
+      "source": "https://benchmark-database.de/file/53e8a231196dfdf1baebfa2f29646f14",
+      "archive_bytes": 1354808,
+      "cnf_bytes": 3755865
+    },
+    {
+      "id": "public-148",
+      "family": "sbdp",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-148.cnf",
+          "sha256": "acc1892e61f99b1738da35dec51ee13026badfdb353b57be40fc9dfd9275c2db"
+        },
+        "archive": {
+          "path": "archives/148.xz",
+          "sha256": "39a6f26838bde467f6b473c24d40fd9c5049aaa1311148aeed7ef0e417653c4d"
+        }
+      },
+      "source": "https://benchmark-database.de/file/5ab5ac8d66c7e375037f12a536baf721",
+      "archive_bytes": 21384,
+      "cnf_bytes": 122680
+    },
+    {
+      "id": "public-174",
+      "family": "numeric",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-174.cnf",
+          "sha256": "b805215ee75152e42b8511bf5d44613d920464b2313406631401d8411cfc9408"
+        },
+        "archive": {
+          "path": "archives/174.xz",
+          "sha256": "b8065e8d92b046aadbfe8522e3346146c723375c5926e09efe6d2acb8dacb3f0"
+        }
+      },
+      "source": "https://benchmark-database.de/file/6793abe982f9d5f9646f6657e13ecc39",
+      "archive_bytes": 1017672,
+      "cnf_bytes": 13902870
+    },
+    {
+      "id": "public-218",
+      "family": "mp1",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-218.cnf",
+          "sha256": "1c079d0dcd67c71e61672bba3e8decd6fc67ea1ece769cf7e794f0dfa8e531ef"
+        },
+        "archive": {
+          "path": "archives/218.xz",
+          "sha256": "d92ddf1764c875b07f599c92ed41bdd8fe88a484934152530caa66e5415f32e7"
+        }
+      },
+      "source": "https://benchmark-database.de/file/8390dca257561c53bf4eb6e158a2285f",
+      "archive_bytes": 251312,
+      "cnf_bytes": 1382953
+    },
+    {
+      "id": "public-240",
+      "family": "scpc",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-240.cnf",
+          "sha256": "968f5fd13823af170d758c72f578874192e1ba2c06556f49cb227fea756e81e4"
+        },
+        "archive": {
+          "path": "archives/240.xz",
+          "sha256": "1b92864f84d97229356b4b4d2767e8180fd0cbd70a7ae25b52cdd58e528c4f82"
+        }
+      },
+      "source": "https://benchmark-database.de/file/920bbe559da4ea37fd636605316a791c",
+      "archive_bytes": 96236,
+      "cnf_bytes": 380979
+    },
+    {
+      "id": "public-279",
+      "family": "channel",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-279.cnf",
+          "sha256": "8b3f800ece173fafd386c6bd81b33a1d73e5a084095e497036843e0d6fcebd77"
+        },
+        "archive": {
+          "path": "archives/279.xz",
+          "sha256": "3e2d5b2991e2a12a4152c6287ba4347f6c80e1c39b26d0e5051506fce8002205"
+        }
+      },
+      "source": "https://benchmark-database.de/file/a95f0373ebf724f474fcc9ccd7197bd9",
+      "archive_bytes": 68344,
+      "cnf_bytes": 1488235
+    },
+    {
+      "id": "public-311",
+      "family": "schooltt",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-311.cnf",
+          "sha256": "53f79200b23038a5528068209ad69bf561110806a986dc72b0aa396942e3dcff"
+        },
+        "archive": {
+          "path": "archives/311.xz",
+          "sha256": "1cd72bc6d63b901c09e8d154ef54e56ebb058d8b5b8613f7be9dde3a2bb8349e"
+        }
+      },
+      "source": "https://benchmark-database.de/file/ba14be209c2fc064726025f017cef17a",
+      "archive_bytes": 987572,
+      "cnf_bytes": 37668351
+    },
+    {
+      "id": "public-312",
+      "family": "factorize",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-312.cnf",
+          "sha256": "5938907fdbabbb91c5a5e0e39ce9c827f2776e6f38706f05112d2134e0afef66"
+        },
+        "archive": {
+          "path": "archives/312.xz",
+          "sha256": "51de74a734e033ee9d7435321ddcc51bddc974c9360bfcddaa76e2f293a81291"
+        }
+      },
+      "source": "https://benchmark-database.de/file/ba7732774961fdf7508a998a41bd5366",
+      "archive_bytes": 18132,
+      "cnf_bytes": 122933
+    },
+    {
+      "id": "public-381",
+      "family": "graph-coloring",
+      "repeats": 1,
+      "files": {
+        "source": {
+          "path": "public-381.cnf",
+          "sha256": "7f9e30589bfdaa1ed3c35aa748ba391ee3ff31a3741c60fceca9d98a5bdcd8c5"
+        },
+        "archive": {
+          "path": "archives/381.xz",
+          "sha256": "ed0b175011e6412223dc99991527a61faff4f3b965c1cc1ceeab25421f47f81a"
+        }
+      },
+      "source": "https://benchmark-database.de/file/f497bda3018958d7ba2d1cd99da3982e",
+      "archive_bytes": 22100,
+      "cnf_bytes": 270603
+    }
+  ],
+  "profiles": {
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--progress=bounded"
+        ]
+      }
+    },
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "cadical-full": {
+      "backend": "cadical-full"
+    },
+    "cms-default": {
+      "backend": "cms-default"
+    },
+    "cms-parity": {
+      "backend": "cms-parity"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 300,
+    "checker_wall_seconds": 300
+  },
+  "core_seconds": 43200,
+  "release_freeze_sha256": "3834fc0ba34a83e931524171accdfcaaf1e49bb61d70f51de170d4e0587c76c4",
+  "frozen_binary": "e2cfbc1d4b2e2a81a950196f44bc9dc9c1e771e900285396ed4ec4e234dfc0d6"
+}

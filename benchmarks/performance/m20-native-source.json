@@ -1,0 +1,150 @@
+{
+  "format": "cnf",
+  "order_seed": 220261345,
+  "cases": [
+    {
+      "id": "odd-48",
+      "family": "target",
+      "seed": 190027,
+      "status": "UNSAT",
+      "repeats": 11,
+      "rows": 48,
+      "variables": 72,
+      "files": {
+        "source": {
+          "path": "odd-48.xnf",
+          "sha256": "cc4820275aa8e35014b9157b4bfb1bcfbf3b033bc8ce3106aaee385262bd429f"
+        }
+      }
+    },
+    {
+      "id": "odd-104",
+      "family": "target",
+      "seed": 190031,
+      "status": "UNSAT",
+      "repeats": 11,
+      "rows": 104,
+      "variables": 156,
+      "files": {
+        "source": {
+          "path": "odd-104.xnf",
+          "sha256": "87e403e5eabdbcd7c8a35b02d1041a9955b88673991254c1cc775905d8790aa6"
+        }
+      }
+    },
+    {
+      "id": "odd-168",
+      "family": "target",
+      "seed": 190043,
+      "status": "UNSAT",
+      "repeats": 11,
+      "rows": 168,
+      "variables": 252,
+      "files": {
+        "source": {
+          "path": "odd-168.xnf",
+          "sha256": "dbb37dbf8f0214ce27738f578bc8e6e90950a71be27628b8a4764a18515aee1b"
+        }
+      }
+    },
+    {
+      "id": "odd-260",
+      "family": "target",
+      "seed": 190051,
+      "status": "UNSAT",
+      "repeats": 3,
+      "rows": 260,
+      "variables": 390,
+      "files": {
+        "source": {
+          "path": "odd-260.xnf",
+          "sha256": "eff970d49be99189b3bf3f7e5a173fad7e23cf5b61d66dc39068f57dc102a37f"
+        }
+      }
+    },
+    {
+      "id": "even-64",
+      "family": "control",
+      "seed": 190057,
+      "status": "SAT",
+      "repeats": 11,
+      "rows": 64,
+      "variables": 96,
+      "files": {
+        "source": {
+          "path": "even-64.xnf",
+          "sha256": "c97b110128bbc55025b67fef11f2520081fe44c9d580a7873b47474db95920e7"
+        }
+      }
+    },
+    {
+      "id": "two-components",
+      "family": "control",
+      "seed": 190063,
+      "status": "UNSAT",
+      "repeats": 11,
+      "rows": 96,
+      "variables": 144,
+      "files": {
+        "source": {
+          "path": "two-components.xnf",
+          "sha256": "0084673ea6a139833dc1eb97a612deda1bb0b4155a362f8f86dc390ac66ef217"
+        }
+      }
+    },
+    {
+      "id": "third-occurrence",
+      "family": "control",
+      "seed": 190073,
+      "status": "SAT",
+      "repeats": 11,
+      "rows": 48,
+      "variables": 72,
+      "files": {
+        "source": {
+          "path": "third-occurrence.xnf",
+          "sha256": "32323d0322b232cdb64f3e1b91cac09643d31fddc1b7990f9bfac30a679eea2e"
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "xor-native-root-split",
+      "baseline": true,
+      "options": {
+        "extra_flags": [
+          "--proof-format=xor-binary"
+        ],
+        "native": true
+      }
+    },
+    "candidate": {
+      "backend": "xor-native-root-split",
+      "options": {
+        "extra_flags": [
+          "--proof-format=xor-binary",
+          "--xor-graph=degree-two"
+        ],
+        "native": true
+      }
+    },
+    "cms-parity": {
+      "backend": "cms-native",
+      "options": {
+        "native": true
+      }
+    },
+    "cms-default": {
+      "backend": "cms-default",
+      "options": {
+        "native": true
+      }
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 8280
+}
