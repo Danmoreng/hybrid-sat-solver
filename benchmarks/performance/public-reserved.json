@@ -1,0 +1,177 @@
+{
+  "selection": "One unseen public SAT Competition 2026 Main ID per named family from the recorded inventory, at most 2 MiB archived, excluding all earlier pilot, development and confirmation IDs. Selection used file names and sizes only. No solver outputs or formulas were opened.",
+  "solver_wall_seconds": 300,
+  "checker_wall_seconds": 300,
+  "base_solver_core_seconds": 36000,
+  "extra_cms_gauss_core_seconds": 7200,
+  "cases": [
+    {
+      "position": 9,
+      "url": "https://benchmark-database.de/file/0757e47d262b75171c0040987e6d20ce",
+      "name": "0757e47d262b75171c0040987e6d20ce-vdwb_k6_n400.sanitized.cnf.xz",
+      "bytes": 98944,
+      "family": "vdw"
+    },
+    {
+      "position": 12,
+      "url": "https://benchmark-database.de/file/0922feab75c35d04d9b8df69013a6df0",
+      "name": "0922feab75c35d04d9b8df69013a6df0-toughsat_22bits_0.cnf.xz",
+      "bytes": 90284,
+      "family": "toughsat"
+    },
+    {
+      "position": 29,
+      "url": "https://benchmark-database.de/file/129162378e8ad29b5485a9c53feee4b7",
+      "name": "129162378e8ad29b5485a9c53feee4b7-hantzsche_wendt_unit_93.cnf.xz",
+      "bytes": 100784,
+      "family": "hantzsche"
+    },
+    {
+      "position": 30,
+      "url": "https://benchmark-database.de/file/12ac1c71ff0405cc150c2a2db6c4a255",
+      "name": "12ac1c71ff0405cc150c2a2db6c4a255-exam_75_65.sanitized.cnf.xz",
+      "bytes": 138940,
+      "family": "exam"
+    },
+    {
+      "position": 39,
+      "url": "https://benchmark-database.de/file/16f8b291c8cdedb5ca7210fa0eeb34d9",
+      "name": "16f8b291c8cdedb5ca7210fa0eeb34d9-zeroin.i.3.29.sanitized.cnf.xz",
+      "bytes": 43576,
+      "family": "zeroin"
+    },
+    {
+      "position": 46,
+      "url": "https://benchmark-database.de/file/1c0fe2ac410f3942e374ea72ec005d76",
+      "name": "1c0fe2ac410f3942e374ea72ec005d76-SDP_120_17_1675.sanitized.cnf.xz",
+      "bytes": 372436,
+      "family": "sdp"
+    },
+    {
+      "position": 57,
+      "url": "https://benchmark-database.de/file/231f3a169120d3cda9f8feea88a20d85",
+      "name": "231f3a169120d3cda9f8feea88a20d85-xorshift_r14_42.sanitized.cnf.xz",
+      "bytes": 12780,
+      "family": "xorshift"
+    },
+    {
+      "position": 60,
+      "url": "https://benchmark-database.de/file/2563ea83d8508d635cc034d80014cd72",
+      "name": "2563ea83d8508d635cc034d80014cd72-1x1x13_1x3x6_pair_2_1_1_4_2_0.sanitized.cnf.xz",
+      "bytes": 307216,
+      "family": "rectpack"
+    },
+    {
+      "position": 61,
+      "url": "https://benchmark-database.de/file/262a226a47330987f038128579967405",
+      "name": "262a226a47330987f038128579967405-ais8.cnf.mis-97.debugged.cnf.xz",
+      "bytes": 26352,
+      "family": "ais"
+    },
+    {
+      "position": 66,
+      "url": "https://benchmark-database.de/file/28dcc4119e1bbb5fbd3fdd8f4140f28d",
+      "name": "28dcc4119e1bbb5fbd3fdd8f4140f28d-lightsout_sat_25_unbounded_totalizer_planted150_3_sat.sanitized.cnf.xz",
+      "bytes": 20660,
+      "family": "lightsout"
+    },
+    {
+      "position": 67,
+      "url": "https://benchmark-database.de/file/29a27e97790bda6c34808f631dd0418e",
+      "name": "29a27e97790bda6c34808f631dd0418e-linvrinv5.shuffled-as.sat05-564.cnf.xz",
+      "bytes": 7072,
+      "family": "inverse"
+    },
+    {
+      "position": 72,
+      "url": "https://benchmark-database.de/file/2b8cac8e1f5cad04696004e7fbf5cf2e",
+      "name": "2b8cac8e1f5cad04696004e7fbf5cf2e-ntil-90d-34.sanitized.cnf.xz",
+      "bytes": 273564,
+      "family": "ntil"
+    },
+    {
+      "position": 82,
+      "url": "https://benchmark-database.de/file/306a29e966fa6293d407bc7ebbc3ecb1",
+      "name": "306a29e966fa6293d407bc7ebbc3ecb1-lattice-25.24.sanitized.cnf.xz",
+      "bytes": 194872,
+      "family": "lattice"
+    },
+    {
+      "position": 112,
+      "url": "https://benchmark-database.de/file/425c81fc3af7f5124b6282583d80df11",
+      "name": "425c81fc3af7f5124b6282583d80df11-mdp-32-12-unsat.cnf.xz",
+      "bytes": 11736,
+      "family": "mdp"
+    },
+    {
+      "position": 139,
+      "url": "https://benchmark-database.de/file/53d23b2b464a5c041114eb1f00cc4b81",
+      "name": "53d23b2b464a5c041114eb1f00cc4b81-puzzle32_sat.cnf.xz",
+      "bytes": 203520,
+      "family": "puzzle"
+    },
+    {
+      "position": 140,
+      "url": "https://benchmark-database.de/file/53e8a231196dfdf1baebfa2f29646f14",
+      "name": "53e8a231196dfdf1baebfa2f29646f14-shuffling-2-s504782760-of-bench-sat04-312.used-as.sat04-604.cnf.xz",
+      "bytes": 1354808,
+      "family": "shuffling"
+    },
+    {
+      "position": 148,
+      "url": "https://benchmark-database.de/file/5ab5ac8d66c7e375037f12a536baf721",
+      "name": "5ab5ac8d66c7e375037f12a536baf721-sbdp4_136_2.sanitized.cnf.xz",
+      "bytes": 21384,
+      "family": "sbdp"
+    },
+    {
+      "position": 174,
+      "url": "https://benchmark-database.de/file/6793abe982f9d5f9646f6657e13ecc39",
+      "name": "6793abe982f9d5f9646f6657e13ecc39-55-140792.cnf.xz",
+      "bytes": 1017672,
+      "family": "numeric"
+    },
+    {
+      "position": 218,
+      "url": "https://benchmark-database.de/file/8390dca257561c53bf4eb6e158a2285f",
+      "name": "8390dca257561c53bf4eb6e158a2285f-mp1-klieber2017s-0490-024-t12.cnf.xz",
+      "bytes": 251312,
+      "family": "mp1"
+    },
+    {
+      "position": 240,
+      "url": "https://benchmark-database.de/file/920bbe559da4ea37fd636605316a791c",
+      "name": "920bbe559da4ea37fd636605316a791c-SCPC-500-19.cnf.xz",
+      "bytes": 96236,
+      "family": "scpc"
+    },
+    {
+      "position": 279,
+      "url": "https://benchmark-database.de/file/a95f0373ebf724f474fcc9ccd7197bd9",
+      "name": "a95f0373ebf724f474fcc9ccd7197bd9-chnl-030x061.sanitized.cnf.xz",
+      "bytes": 68344,
+      "family": "channel"
+    },
+    {
+      "position": 311,
+      "url": "https://benchmark-database.de/file/ba14be209c2fc064726025f017cef17a",
+      "name": "ba14be209c2fc064726025f017cef17a-schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2.sanitized.cnf.xz",
+      "bytes": 987572,
+      "family": "schooltt"
+    },
+    {
+      "position": 312,
+      "url": "https://benchmark-database.de/file/ba7732774961fdf7508a998a41bd5366",
+      "name": "ba7732774961fdf7508a998a41bd5366-factorize-1022117.sanitized.cnf.xz",
+      "bytes": 18132,
+      "family": "factorize"
+    },
+    {
+      "position": 381,
+      "url": "https://benchmark-database.de/file/f497bda3018958d7ba2d1cd99da3982e",
+      "name": "f497bda3018958d7ba2d1cd99da3982e-adv_gc_n100_k12_UNSAT_s42.sanitized.cnf.xz",
+      "bytes": 22100,
+      "family": "graph-coloring"
+    }
+  ]
+}

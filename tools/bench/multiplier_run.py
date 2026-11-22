@@ -66,11 +66,11 @@ def fixture(folder, width, architecture, mutation):
         raise ValueError("SAT reference does not implement integer multiplication")
 
 
-def run_polynomial(source, width, target, cpu):
+def run_polynomial(source, width, target, cpu, *, solver_limit=SOLVER_LIMIT, checker_limit=CHECKER_LIMIT):
     target.mkdir()
     verdict_path = target / "verdict.json"
     cmd = [sys.executable, POLYNOMIAL, source, "--width", str(width), "--output", verdict_path]
-    solve = execute(cmd, target, "solver", SOLVER_LIMIT, MEMORY, cpu)
+    solve = execute(cmd, target, "solver", solver_limit, MEMORY, cpu)
     record = {"wall_seconds": solve["wall_seconds"], "stages": [solve]}
     if solve["timed_out"]:
         return dict(record, event="TIMEOUT")
@@ -82,7 +82,7 @@ def run_polynomial(source, width, target, cpu):
     if verdict["status"] == "UNKNOWN":
         return dict(record, event="INCONCLUSIVE")
     cmd = [sys.executable, CHECKER, source, "--width", str(width), "--verdict", verdict_path]
-    check = execute(cmd, target, "checker", CHECKER_LIMIT, MEMORY, cpu)
+    check = execute(cmd, target, "checker", checker_limit, MEMORY, cpu)
     good = (not check["timed_out"] and check["exit_code"] == 0 and
             f"s VERIFIED {verdict['status']}" in read_log(target, check["stdout"]).splitlines())
     record["validation"] = {"status": "VERIFIED" if good else "UNVERIFIED", "process": check}

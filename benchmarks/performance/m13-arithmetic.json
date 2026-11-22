@@ -1,0 +1,223 @@
+{
+  "format": "aiger",
+  "order_seed": 220261136,
+  "cases": [
+    {
+      "id": "array-wallace-6",
+      "family": "multiply",
+      "width": 6,
+      "status": "UNSAT",
+      "repeats": 3,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc",
+        "polynomial"
+      ],
+      "oracle": {
+        "method": "exhaustive-integer-reference",
+        "operands_tested": 4096,
+        "differing_pairs": 0
+      },
+      "files": {
+        "source": {
+          "path": "array-wallace-6/left.aag",
+          "sha256": "32416dbb9152ad9f20f34f9b22ab3a364cb27bcd22ede79c9c6aba5cc3d681d4"
+        },
+        "miter": {
+          "path": "array-wallace-6/right.aag",
+          "sha256": "7b5b1c0e93a765c2af9c04c15cc47f9a2a1730b4eb4017d49132e15513a703df"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    },
+    {
+      "id": "array-wallace-8",
+      "family": "multiply",
+      "width": 8,
+      "status": "UNSAT",
+      "repeats": 3,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc",
+        "polynomial"
+      ],
+      "oracle": {
+        "method": "exhaustive-integer-reference",
+        "operands_tested": 65536,
+        "differing_pairs": 0
+      },
+      "files": {
+        "source": {
+          "path": "array-wallace-8/left.aag",
+          "sha256": "0c6e74f0746939c108a52890b13a9d5375303896c3b6225bd79c6c8bc3563188"
+        },
+        "miter": {
+          "path": "array-wallace-8/right.aag",
+          "sha256": "bc2253cd9c16a3f8aeb32c7da8dcb8c40433f348a8722fe7b1b47824e924e48b"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    },
+    {
+      "id": "ripple-prefix-16",
+      "family": "add",
+      "width": 16,
+      "status": "UNSAT",
+      "repeats": 11,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc"
+      ],
+      "oracle": {
+        "method": "sampled-integer-reference",
+        "operands_tested": 1024,
+        "differing_pairs": 0
+      },
+      "files": {
+        "source": {
+          "path": "ripple-prefix-16/left.aag",
+          "sha256": "396a1ba14d31bcf3d351b7c70be210ebb7e4e288c2bfbe69ed0995c7f1afa3e6"
+        },
+        "miter": {
+          "path": "ripple-prefix-16/right.aag",
+          "sha256": "cd57424afa8e4a3a4ed217475386cd1d074a0f97828fc3601e13d4a0c7792d67"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    },
+    {
+      "id": "ripple-prefix-32",
+      "family": "add",
+      "width": 32,
+      "status": "UNSAT",
+      "repeats": 11,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc"
+      ],
+      "oracle": {
+        "method": "sampled-integer-reference",
+        "operands_tested": 1024,
+        "differing_pairs": 0
+      },
+      "files": {
+        "source": {
+          "path": "ripple-prefix-32/left.aag",
+          "sha256": "b3932e142334de982073a91d791b07811c4245f3023b530f71844484410c2ca7"
+        },
+        "miter": {
+          "path": "ripple-prefix-32/right.aag",
+          "sha256": "7b4d0aef2d456053b7249de2039fb523c9f7f6cf27aacf554f012e2127c65515"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    },
+    {
+      "id": "swapped-carries-6",
+      "family": "multiply",
+      "width": 6,
+      "status": "SAT",
+      "repeats": 11,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc",
+        "polynomial"
+      ],
+      "oracle": {
+        "method": "exhaustive-integer-reference",
+        "operands_tested": 4096,
+        "differing_pairs": 1926
+      },
+      "files": {
+        "source": {
+          "path": "swapped-carries-6/left.aag",
+          "sha256": "32416dbb9152ad9f20f34f9b22ab3a364cb27bcd22ede79c9c6aba5cc3d681d4"
+        },
+        "miter": {
+          "path": "swapped-carries-6/right.aag",
+          "sha256": "6581fb5323580d0d91403e481f2c84c5c50027374a9ba967b64aa20f75148b86"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    },
+    {
+      "id": "one-operand-pair-8",
+      "family": "multiply",
+      "width": 8,
+      "status": "SAT",
+      "repeats": 11,
+      "profiles": [
+        "frozen",
+        "candidate",
+        "candidate-off",
+        "abc",
+        "polynomial"
+      ],
+      "oracle": {
+        "method": "exhaustive-integer-reference",
+        "operands_tested": 65536,
+        "differing_pairs": 1
+      },
+      "files": {
+        "source": {
+          "path": "one-operand-pair-8/left.aag",
+          "sha256": "0c6e74f0746939c108a52890b13a9d5375303896c3b6225bd79c6c8bc3563188"
+        },
+        "miter": {
+          "path": "one-operand-pair-8/right.aag",
+          "sha256": "752fedc52a0bbfbe434912da19d70675449f115fdc462fb182fc3ab71c2d3c64"
+        }
+      },
+      "query": {
+        "miter": "right.aag"
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "rewrite",
+      "baseline": true
+    },
+    "candidate-off": {
+      "backend": "rewrite"
+    },
+    "candidate": {
+      "backend": "rewrite",
+      "options": {
+        "arithmetic": true
+      }
+    },
+    "abc": {
+      "backend": "abc",
+      "baseline": true
+    },
+    "polynomial": {
+      "backend": "polynomial"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 60
+  },
+  "core_seconds": 6840
+}
