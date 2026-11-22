@@ -301,7 +301,7 @@ def materialize(output):
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
                              "separator", "component-cache", "frontier", "symmetry", "abstraction",
-                             "algebraic-branching")}
+                             "algebraic-branching", "local-search")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

@@ -3,10 +3,12 @@
 #include "algebra/xor.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 enum class ChronologicalBacktracking { compatible, off, backend };
+enum class LocalSearch { backend, disabled, initial_small, initial_large };
 
 struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
@@ -17,6 +19,7 @@ struct SolveOptions {
     bool split_xor_root = false;
     bool algebraic_branching = false;
     std::int64_t conflict_limit = 0;
+    std::optional<LocalSearch> local_search;
     const char* proof = nullptr;
     std::string_view digest;
     std::vector<int> assumptions;
@@ -28,6 +31,10 @@ struct SolveOptions {
     }
 };
 
+struct SearchStats {
+    std::int64_t conflicts = 0, decisions = 0, propagations = 0, ticks = 0;
+};
+
 struct SolveResult {
     int status;
     std::vector<int> model;
@@ -36,6 +43,7 @@ struct SolveResult {
     double solve_seconds;
     double model_seconds;
     parity::Stats xor_stats;
+    SearchStats search{};
 };
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options);

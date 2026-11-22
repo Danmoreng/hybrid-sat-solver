@@ -127,6 +127,13 @@ def checks(directory, paths):
         result = checker_result("UNSAT", row["proof"]["format"], paths, hard, corrupted, folder, LIMITS, False)
         assert result["status"] == "REJECTED", (profile, result, (folder / "checker.stderr").read_text())
 
+    easy = directory / "walk-sat.cnf"
+    easy.write_text(encode(4, [[1, 2], [2, 3], [-3, 4], [-1, -4]]))
+    for profile in ("walk-backend", "walk-disabled", "walk-initial-small", "walk-initial-large"):
+        for expected, original in (("SAT", easy), ("UNSAT", hard)):
+            row = run_case(profile, paths, original, directory / f"{profile}-{expected}", LIMITS, expected=expected)
+            assert row["event"] == "SOLVED" and min(row["cdcl_stats"].values()) >= 0, row
+
     spec = {"kind": "parity", "variables": 10, "count": 5, "width": 3, "seed": 19}
     for contradiction in (False, True):
         _, native = generate_case(dict(spec, contradiction=contradiction))

@@ -34,6 +34,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
+    "Local search: --local-search=backend|disabled|initial-small|initial-large\n"
     "Oversized XOR experiment: --xor-split=root\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
@@ -135,6 +136,13 @@ int main(int argc, char** argv) {
                 options.split_xor_root = true;
             } else if (token == "--branching=cdcl" || token == "--branching=algebraic") {
                 options.algebraic_branching = token == "--branching=algebraic";
+            } else if (token.starts_with("--local-search=")) {
+                constexpr std::array modes{"backend", "disabled", "initial-small", "initial-large"};
+                const auto found = std::ranges::find(modes, token.substr(15));
+                if (found == modes.end()) {
+                    throw std::runtime_error("unknown local search mode");
+                }
+                options.local_search = static_cast<LocalSearch>(found - modes.begin());
             } else if (token.starts_with("--proof-format=")) {
                 proof_format = token.substr(15);
                 constexpr std::array formats{"drat", "xor", "xor-binary", "auto", "auto-binary"};
@@ -388,6 +396,10 @@ int main(int argc, char** argv) {
                   << " parse=" << parse_seconds << " selector=" << selector_seconds << " bind=" << bind_seconds
                   << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
                   << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds << '\n';
+        if (options.local_search) {
+            std::cerr << "c cdcl_stats conflicts=" << result.search.conflicts << " decisions=" << result.search.decisions
+                      << " propagations=" << result.search.propagations << " ticks=" << result.search.ticks << '\n';
+        }
         if (options.mode != parity::Mode::off) {
             const auto& stats = result.xor_stats;
             std::cerr << "c xor_stats recovered=" << stats.recovered << " components=" << stats.components

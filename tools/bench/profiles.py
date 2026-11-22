@@ -42,6 +42,8 @@ STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
+LOCAL_SEARCH = {f"walk-{mode}": mode for mode in ("backend", "disabled", "initial-small", "initial-large")}
+PROFILES.update({profile: ("candidate", "drat") for profile in LOCAL_SEARCH})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
 PROOF_POLICY = {"adaptive-xor-chrono": ("xor", "backend"),
@@ -62,6 +64,7 @@ CONFIGS = {
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),
     "algebraic-branching": tuple(BRANCHING),
+    "local-search": tuple(LOCAL_SEARCH),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
@@ -109,6 +112,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--decompose={STRUCTURAL[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
         if profile in BRANCHING:
             flags.extend([f"--branching={BRANCHING[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
+        if profile in LOCAL_SEARCH:
+            flags.extend([f"--local-search={LOCAL_SEARCH[profile]}", "--cdcl-chrono=backend"])
         if profile in POLICY:
             flags.extend([f"--policy={POLICY[profile]}", "--proof-format=xor"])
         if profile in PROOF_POLICY:
@@ -224,11 +229,13 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     row = {
         "policy_stats": dict(item.split("=") for item in policy[1].split()) if policy else None,
         "proof_stats": dict(item.split("=") for item in proof_stats[1].split()) if proof_stats else None,
         "component_stats": {k: int(v) for k, v in (item.split("=") for item in part[1].split())}
         if part else None,
+        "cdcl_stats": {k: int(v) for k, v in (item.split("=") for item in cdcl[1].split())} if cdcl else None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,

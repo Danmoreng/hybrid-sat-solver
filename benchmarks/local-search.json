@@ -1,0 +1,10 @@
+[
+  {"id":"walk-planted-180","family":"planted-sat","kind":"planted","variables":180,"count":775,"seed":207301,"expected_status":"SAT"},
+  {"id":"walk-planted-420-a","family":"planted-sat","kind":"planted","variables":420,"count":1844,"seed":207307,"expected_status":"SAT"},
+  {"id":"walk-planted-420-b","family":"planted-sat","kind":"planted","variables":420,"count":1844,"seed":207311,"expected_status":"SAT"},
+  {"id":"walk-planted-900","family":"planted-sat","kind":"planted","variables":900,"count":3670,"seed":207319,"expected_status":"SAT"},
+  {"id":"walk-planted-1200","family":"planted-sat","kind":"planted","variables":1200,"count":5160,"seed":207323,"expected_status":"SAT"},
+  {"id":"walk-pigeon-7","family":"unsat-control","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"},
+  {"id":"walk-pigeon-8","family":"unsat-control","kind":"pigeonhole","holes":8,"expected_status":"UNSAT"},
+  {"id":"walk-root-control","family":"root-control","kind":"literal","variables":3,"clauses":[[1],[-1]],"expected_status":"UNSAT"}
+]

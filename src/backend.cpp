@@ -80,6 +80,14 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     std::unique_ptr<parity::Propagator> propagator;
     CaDiCaL::Solver solver;
     solver.set("quiet", 1);
+    if (options.local_search == LocalSearch::disabled) {
+        solver.set("walk", 0);
+    }
+    const bool initial_walk = options.local_search == LocalSearch::initial_small ||
+                              options.local_search == LocalSearch::initial_large;
+    if (initial_walk) {
+        solver.set("walkmineffinit", options.local_search == LocalSearch::initial_small ? 25'000 : 250'000);
+    }
     const bool trail = parity::uses_trail(options.mode);
     if (options.disable_chronological_backtracking()) {
         // The XOR propagator follows a stack trail without retained assignments above a backjump.
@@ -125,6 +133,9 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (options.conflict_limit > 0) {
         solver.limit("conflicts", options.conflict_limit);
     }
+    if (initial_walk) {
+        solver.limit("localsearch", 1);
+    }
     const int status = solver.solve();
     if (certificate) {
         certificate->finish();
@@ -147,6 +158,11 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (propagator) {
         solver.disconnect_external_propagator();
     }
+    SearchStats search;
+    if (options.local_search) {
+        search = {solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
+                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks")};
+    }
     return {status, std::move(model), seconds(start, algebra), seconds(algebra, loaded),
-            seconds(loaded, solved), seconds(solved, Clock::now()), stats};
+            seconds(loaded, solved), seconds(solved, Clock::now()), stats, search};
 }
