@@ -790,6 +790,115 @@ SolveResult solve_symmetry(const Cnf& input, const std::vector<SourceRow>& sourc
     return result;
 }
 
+bool satisfied_by(const SourceRow& row, std::span<const int> model) {
+    bool value = false;
+    for (const int lit : row.literals) {
+        if (model[std::abs(lit) - 1] == lit) {
+            if (!row.parity) {
+                return true;
+            }
+            value = !value;
+        }
+    }
+    return value;
+}
+
+SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& source,
+                              const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    std::vector<std::size_t> selected;
+    if (input.variables <= 32'768 && source.size() >= 128 && source.size() <= 40'000 &&
+        input.literals.size() <= 600'000) {
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            if (source[i].parity || source[i].literals.size() <= 8) {
+                selected.push_back(i);
+            }
+        }
+    }
+    const auto chosen = Clock::now();
+    const auto setup = std::chrono::duration<double>(chosen - start).count();
+    if (selected.size() >= 2 && selected.size() * 5 <= source.size() * 3) {
+        auto scoped = options;
+        scoped.assumptions.clear();
+        constexpr std::int64_t conflicts = 6000;
+        scoped.conflict_limit = scoped.conflict_limit > 0 ? std::min(scoped.conflict_limit, conflicts) : conflicts;
+        std::unique_ptr<Temporary> proof;
+        if (options.proof) {
+            proof = std::make_unique<Temporary>();
+            scoped.proof = proof->path.c_str();
+        }
+        std::vector<bool> included(source.size());
+        for (const auto index : selected) {
+            included[index] = true;
+        }
+        for (unsigned round = 0; round < 4; ++round) {
+            ++stats.abstraction_rounds;
+            stats.abstraction_rows = selected.size();
+            const auto part = compact(source, selected);
+            std::string digest;
+            if (options.proof && scoped.hybrid_proof) {
+                digest = input_digest(serialize(part.formula));
+                scoped.digest = digest;
+            }
+            auto result = solve_cnf(part.formula, scoped);
+            if (result.status == 20) {
+                if (options.proof) {
+                    bundle(options, part, selected, proof->path);
+                }
+                return {20, {}, setup, 0, std::chrono::duration<double>(Clock::now() - chosen).count(),
+                        0, result.xor_stats};
+            }
+            if (result.status != 10) {
+                break;
+            }
+            std::vector<int> witness(input.variables);
+            for (int var = 1; var <= input.variables; ++var) {
+                witness[var - 1] = -var;
+            }
+            for (const int lit : result.model) {
+                const int var = part.variables[std::abs(lit) - 1];
+                witness[var - 1] = lit > 0 ? var : -var;
+            }
+            std::vector<std::size_t> violated;
+            for (std::size_t i = 0; i < source.size(); ++i) {
+                if (satisfied_by(source[i], witness)) {
+                    continue;
+                }
+                if (included[i]) {
+                    throw std::logic_error("abstraction model violates its selected source rows");
+                }
+                violated.push_back(i);
+                if (violated.size() >= 128) {
+                    break;
+                }
+            }
+            if (violated.empty()) {
+                if (options.proof) {
+                    std::ofstream out(options.proof, std::ios::binary);
+                    out.exceptions(std::ios::badbit | std::ios::failbit);
+                    out.close();
+                }
+                return {10, std::move(witness), setup, 0,
+                        std::chrono::duration<double>(Clock::now() - chosen).count(), 0, result.xor_stats};
+            }
+            if (round == 3 || (selected.size() + violated.size()) * 5 > source.size() * 4) {
+                break;
+            }
+            stats.refinement_rows += violated.size();
+            selected.insert(selected.end(), violated.begin(), violated.end());
+            std::ranges::sort(selected);
+            for (const auto index : violated) {
+                included[index] = true;
+            }
+        }
+        ++stats.abstraction_fallbacks;
+    }
+    const auto fallback = Clock::now();
+    auto result = solve_cnf(input, options);
+    result.algebra_seconds += setup;
+    result.solve_seconds += std::chrono::duration<double>(fallback - chosen).count();
+    return result;
+}
+
 std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<SourceRow>& source,
                                            const SolveOptions& options, Stats& stats, Clock::time_point start) {
     if (input.variables > 24'000) {
@@ -869,6 +978,9 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     const auto source = rows(input, options.assumptions);
     if (mode == Mode::symmetry) {
         return solve_symmetry(input, source, options, stats, start);
+    }
+    if (mode == Mode::abstraction) {
+        return solve_abstraction(input, source, options, stats, start);
     }
     const auto groups = components(source);
     if (mode == Mode::separator) {
@@ -1003,6 +1115,8 @@ void log(std::ostream& out, const Stats& s) {
         << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
         << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
         << " symmetry_candidates=" << s.symmetry_candidates << " symmetry_pairs=" << s.symmetry_pairs
+        << " abstraction_rounds=" << s.abstraction_rounds << " abstraction_rows=" << s.abstraction_rows
+        << " refinement_rows=" << s.refinement_rows << " abstraction_fallbacks=" << s.abstraction_fallbacks
         << '\n';
 }
 

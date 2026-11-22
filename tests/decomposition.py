@@ -197,6 +197,29 @@ def symmetry(exe, directory):
     assert valid(surviving, [], read_model(outcome.stdout.splitlines(), 3))
 
 
+def abstraction(exe, directory):
+    source, proof, bad = (directory / name for name in ("abstraction.xnf", "refine.proof", "bad-refine.proof"))
+    rows = [(False, [-var]) for var in range(1, 9)]
+    rows += [(True, [-1]), (False, list(range(1, 10)))]
+    rows += [(False, [1, -1, 5, 6, 7, 8, 9, 10, 11])] * 128
+    query(source, 11, rows)
+    args = [exe, "--native-xor", "--decompose=abstraction", "--proof-format=auto-binary", "--proof", proof]
+    scope = ["--assume", "-9"]
+    outcome = run([*args, *scope, source], {20})
+    assert "abstraction_rounds=2 " in outcome.stderr and "refinement_rows=1 " in outcome.stderr
+    payload = proof.read_bytes().split(b"\n", 4)
+    assert payload[0].startswith(b"hybrid-component ")
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
+    run([*check, proof, *scope], {0})
+    run([*check, proof], {1})
+    payload[2] = b"rows 1 999"
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, bad, *scope], {1})
+    outcome = run([*args, source], {10})
+    assert "abstraction_rounds=2 " in outcome.stderr and "refinement_rows=1 " in outcome.stderr
+    assert valid(rows, [], read_model(outcome.stdout.splitlines(), 11))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -209,4 +232,5 @@ if __name__ == "__main__":
         cached_components(args.candidate, directory)
         frontier_components(args.candidate, directory)
         symmetry(args.candidate, directory)
-        print("64 exhaustive component systems, width, cache, conditioned XOR, symmetry and certificate mutations passed.")
+        abstraction(args.candidate, directory)
+        print("64 exhaustive component systems, width, cache, conditioning, symmetry, refinement and proof mutations passed.")

@@ -1,0 +1,11 @@
+[
+  {"id":"abstraction-narrow-php6","family":"narrow-core","kind":"abstraction-noise","variables":5500,"noise":18000,"seed":535311,"core":"php6","expected_status":"UNSAT"},
+  {"id":"abstraction-attached-php6","family":"connected-narrow-core","kind":"abstraction-noise","variables":5500,"noise":18000,"seed":535311,"core":"php6","attached":true,"expected_status":"UNSAT"},
+  {"id":"abstraction-narrow-php7","family":"narrow-core","kind":"abstraction-noise","variables":5500,"noise":18000,"seed":535311,"core":"php7","expected_status":"UNSAT"},
+  {"id":"abstraction-valid-first","family":"valid-relaxation","kind":"abstraction-noise","variables":5500,"noise":18000,"seed":535311,"core":"first","expected_status":"SAT"},
+  {"id":"abstraction-refine-sat","family":"refinement","kind":"abstraction-noise","variables":5500,"noise":8000,"seed":535311,"core":"refine-sat","expected_status":"SAT"},
+  {"id":"abstraction-refine-unsat","family":"refinement","kind":"abstraction-noise","variables":5500,"noise":8000,"seed":535311,"core":"refine-unsat","expected_status":"UNSAT"},
+  {"id":"abstraction-refinement-cap","family":"fallback","kind":"abstraction-noise","variables":6100,"noise":2000,"seed":535321,"core":"many","expected_status":"SAT"},
+  {"id":"abstraction-native-unsat","family":"native-narrow","kind":"abstraction-noise","variables":5500,"noise":8000,"seed":535317,"core":"native","expected_status":"UNSAT"},
+  {"id":"abstraction-no-gate","family":"ordinary-control","kind":"planted","variables":140,"count":490,"seed":535323,"expected_status":"SAT"}
+]

@@ -2,6 +2,7 @@
 
 #include "algebra/xor.hpp"
 
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +15,7 @@ struct SolveOptions {
     bool hybrid_proof = false;
     bool binary_xor_proof = false;
     bool split_xor_root = false;
+    std::int64_t conflict_limit = 0;
     const char* proof = nullptr;
     std::string_view digest;
     std::vector<int> assumptions;

@@ -119,6 +119,9 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     }
 
     const auto loaded = Clock::now();
+    if (options.conflict_limit > 0) {
+        solver.limit("conflicts", options.conflict_limit);
+    }
     const int status = solver.solve();
     if (certificate) {
         certificate->finish();

@@ -31,7 +31,7 @@ constexpr auto usage =
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
-    "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry\n"
+    "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
     "Oversized XOR experiment: --xor-split=root\n"
@@ -85,7 +85,8 @@ int main(int argc, char** argv) {
                 options.mode = parse_mode(token.substr(6));
                 explicit_xor = true;
             } else if (token.starts_with("--decompose=")) {
-                constexpr std::array names{"off", "exact", "symbolic", "separator", "cached", "frontier", "symmetry"};
+                constexpr std::array names{"off", "exact", "symbolic", "separator", "cached", "frontier",
+                                           "symmetry", "abstraction"};
                 const auto match = std::ranges::find(names, token.substr(12));
                 if (match == names.end()) {
                     throw std::runtime_error("unknown decomposition mode");
@@ -325,7 +326,7 @@ int main(int argc, char** argv) {
             constexpr std::array xor_names{"off", "extract", "root", "rebuild", "trail", "pivot",
                                            "pivot-sparse", "pivot-auto"};
             constexpr std::array component_names{"off", "exact", "symbolic", "separator", "cached", "frontier",
-                                                  "symmetry"};
+                                                  "symmetry", "abstraction"};
             std::cerr << "c policy_stats reason=" << decision.reason
                       << " xor=" << xor_names[static_cast<unsigned>(options.mode)]
                       << " decompose=" << component_names[static_cast<unsigned>(decompose)]

@@ -203,6 +203,32 @@ def symmetry_guard(spec):
     return b, clauses
 
 
+def abstraction_noise(spec):
+    n = spec["variables"]
+    core = spec["core"]
+    clauses, equations = [], []
+    if core.startswith("php"):
+        clauses = pigeonhole(int(core[-1]))
+    elif core == "native":
+        equations = [([1, 2, 3, 4], 0), ([1, 2, 3, 4], 1)]
+    else:
+        units = 9 if core.startswith("refine") else 2
+        clauses = [[-var] for var in range(1, units + 1)]
+        if core.startswith("refine"):
+            clauses.append(list(range(1, 10 if core.endswith("unsat") else 11)))
+        if core == "many":
+            clauses.extend(list(range(11 + 9 * i, 20 + 9 * i)) for i in range(640))
+    rng = random.Random(spec["seed"])
+    available = range(5800 if core == "many" else 80, n + 1)
+    for _ in range(spec["noise"]):
+        support = rng.sample(available, 10)
+        row = [-support[0], *[var if rng.randrange(2) else -var for var in support[1:]]]
+        if spec.get("attached", False):
+            row.append(1)
+        clauses.append(row)
+    return n, clauses, equations
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -238,6 +264,8 @@ def generate_case(spec):
         variables, clauses, xors = frontier_path(spec)
     elif kind == "symmetry-guard":
         variables, clauses = symmetry_guard(spec)
+    elif kind == "abstraction-noise":
+        variables, clauses, xors = abstraction_noise(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -272,7 +300,7 @@ def materialize(output):
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
-                             "separator", "component-cache", "frontier", "symmetry")}
+                             "separator", "component-cache", "frontier", "symmetry", "abstraction")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):
