@@ -20,6 +20,7 @@ The [reserved public inventory](../benchmarks/performance/public-reserved.json) 
 - [M17 · Mixed CNF circuit recovery](performance/m17-mixed.md)
 - [M18 · Certified covered-input cubes](performance/m18-cubes.md)
 - [M19 · Direct parity graph proofs](performance/m19-parity-graph.md)
+- M20 · [Specialist scheduling pilot](performance/m20-pilot.md), [structured release validation](performance/m20-release-validation.md) and [public confirmation](performance/m20-confirmation.md)
 
 ## Reproduction
 

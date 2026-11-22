@@ -160,6 +160,8 @@ The [M12 report](docs/m12-results.md) compares the standard release, adaptive pr
 
 The larger public comparison includes a [30-second development baseline](docs/public-benchmark-results.md) and a [45-second held-out evaluation](docs/public-confirmation-results.md) with measured solver and checker outcomes. The [experiment index](docs/follow-up-evidence.md) links each follow-up and records its applicable scope.
 
+The M13–M20 evaluation includes arithmetic equivalence, circuit recovery, and specialist scheduling. Its experiment reports include the verified baseline, structured comparisons and the 300-second public confirmation. [Performance measurement protocol](docs/performance-protocol.md)
+
 ### Proof format selection
 
 `--policy=adaptive --proof-format=auto` writes binary DRAT for an unscoped clausal query when the effective policy selects pure CDCL. It uses certified hybrid output for XOR or scoped DIMACS and supports decomposition proof bundles. The component checker accepts each of these formats. `--cdcl-chrono=backend` and `--cdcl-chrono=off` expose separate controls for the proof-format ablation. Search-time XOR propagation retains its stack-compatible backtracking.
