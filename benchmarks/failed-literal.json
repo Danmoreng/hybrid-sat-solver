@@ -1,0 +1,7 @@
+[
+  {"id":"failed-literal-small-unsat","family":"hidden-unit","kind":"failed-chain","traps":80,"depth":12,"sat":false,"expected_status":"UNSAT"},
+  {"id":"failed-literal-large-unsat","family":"hidden-unit","kind":"failed-chain","traps":1200,"depth":16,"sat":false,"expected_status":"UNSAT"},
+  {"id":"failed-literal-large-sat","family":"hidden-unit","kind":"failed-chain","traps":1200,"depth":16,"sat":true,"expected_status":"SAT"},
+  {"id":"failed-literal-pigeon8","family":"ordinary-control","kind":"pigeonhole","holes":8,"expected_status":"UNSAT"},
+  {"id":"failed-literal-planted","family":"ordinary-control","kind":"planted","variables":248,"count":1054,"seed":785191,"expected_status":"SAT"}
+]

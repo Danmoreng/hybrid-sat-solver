@@ -253,6 +253,23 @@ def cube_guarded(spec):
     return variables, clauses
 
 
+def failed_chain(spec):
+    traps, depth = spec["traps"], spec["depth"]
+    clauses = []
+    switches = list(range(1, traps + 1))
+    for index, guard in enumerate(switches):
+        chain = list(range(traps + 1 + index * depth, traps + 1 + (index + 1) * depth))
+        clauses.append([-guard, chain[0]])
+        clauses.extend([-a, b] for a, b in zip(chain, chain[1:]))
+        clauses.append([-chain[0], -chain[-1]])
+    n = traps * (depth + 1)
+    if spec["sat"]:
+        n += 1
+        switches.append(n)
+    clauses.append(switches)
+    return n, clauses
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -294,6 +311,8 @@ def generate_case(spec):
         variables, clauses = padded_3cnf(spec)
     elif kind == "cube-guarded":
         variables, clauses = cube_guarded(spec)
+    elif kind == "failed-chain":
+        variables, clauses = failed_chain(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -329,7 +348,8 @@ def materialize(output):
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
                              "separator", "component-cache", "frontier", "symmetry", "abstraction",
-                             "algebraic-branching", "local-search", "local-search-gate", "cube-and-conquer")}
+                             "algebraic-branching", "local-search", "local-search-gate", "cube-and-conquer",
+                             "failed-literal")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

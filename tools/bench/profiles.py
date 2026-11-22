@@ -45,6 +45,8 @@ BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
 LOCAL_SEARCH = {f"walk-{mode}": mode for mode in ("backend", "disabled", "initial-small", "initial-large", "adaptive")}
 PROFILES.update({profile: ("candidate", "drat") for profile in LOCAL_SEARCH})
+PROBING = {"probe-backend": (), "probe-disabled": ("--probe=0",), "probe-more": ("--probeeffort=128",)}
+PROFILES.update({profile: ("cadical", "drat") for profile in PROBING})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
 PROOF_POLICY = {"adaptive-xor-chrono": ("xor", "backend"),
@@ -68,6 +70,7 @@ CONFIGS = {
     "algebraic-branching": tuple(BRANCHING),
     "local-search": ("walk-backend", "walk-disabled", "walk-initial-small", "walk-initial-large"),
     "local-search-gate": ("walk-backend", "walk-initial-small", "walk-adaptive"),
+    "failed-literal": tuple(PROBING),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
@@ -126,8 +129,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.append("--native-xor")
         return [exe, *flags, "--proof", proof, formula]
     if tool in {"cadical", "kissat"}:
-        witness = ["--modelalllits=1"] if profile == "cadical-full" else []
-        return [exe, "-q", *witness, formula, proof]
+        witness = ["--modelalllits=1"] if profile == "cadical-full" or profile in PROBING else []
+        return [exe, "-q", *witness, *PROBING.get(profile, ()), formula, proof]
     options = PARITY if profile in {"cms-parity", "cms-native"} else []
     return [exe, "--threads", "1", "--verb", "2" if diagnostic else "0",
             "--xlrup", "2", *options, formula, proof]
