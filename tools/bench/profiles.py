@@ -26,6 +26,10 @@ PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
 SPLIT_XOR = {f"{name}-split": XOR_MODES[name] for name in
              ("xor-root", "xor-pivot", "xor-native-root", "xor-native-pivot")}
 PROFILES.update({profile: ("candidate", "xor") for profile in SPLIT_XOR})
+BINARY_XOR = {f"{name}-binary": XOR_MODES[name] for name in
+              ("xor-trail", "xor-pivot", "xor-native-trail", "xor-native-pivot")}
+PROFILES.update({profile: ("candidate", "xor") for profile in BINARY_XOR})
+PROFILES["adaptive-xor-binary"] = ("candidate", "component")
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
@@ -56,6 +60,10 @@ CONFIGS = {
     "xor-split": ("xor-root", "xor-root-split", "xor-pivot", "xor-pivot-split", "cms-parity"),
     "xor-split-native": ("xor-native-root", "xor-native-root-split", "xor-native-pivot",
                          "xor-native-pivot-split", "cms-native"),
+    "proof-encoding": ("xor-trail", "xor-trail-binary", "xor-pivot", "xor-pivot-binary"),
+    "proof-encoding-native": ("xor-native-trail", "xor-native-trail-binary",
+                              "xor-native-pivot", "xor-native-pivot-binary"),
+    "proof-encoding-public": ("policy-adaptive", "adaptive-xor-binary"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -70,6 +78,10 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--xor={XOR_MODES[profile]}", "--proof-format=xor"])
         if profile in SPLIT_XOR:
             flags.extend([f"--xor={SPLIT_XOR[profile]}", "--xor-split=root", "--proof-format=xor"])
+        if profile in BINARY_XOR:
+            flags.extend([f"--xor={BINARY_XOR[profile]}", "--proof-format=xor-binary"])
+        if profile == "adaptive-xor-binary":
+            flags.extend(["--policy=adaptive", "--proof-format=xor-binary"])
         if profile in DECOMPOSE:
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in POLICY:

@@ -1,5 +1,6 @@
 #include "xor_certificate.hpp"
 
+#include <array>
 #include <stdexcept>
 
 namespace {
@@ -9,13 +10,40 @@ void list(std::ostream& out, const auto& values) {
     }
     out << '0';
 }
+
+void binary_number(std::ostream& out, std::uint64_t value) {
+    std::array<char, 10> bytes;
+    std::size_t size = 0;
+    while (value >= 128) {
+        bytes[size++] = static_cast<char>((value & 127) | 128);
+        value >>= 7;
+    }
+    bytes[size++] = static_cast<char>(value);
+    out.write(bytes.data(), size);
+}
+
+std::uint64_t binary_id(std::uint64_t value) {
+    return 2 * value;
+}
+
+std::uint64_t binary_literal(int lit) {
+    const auto magnitude = lit < 0 ? -std::int64_t(lit) : std::int64_t(lit);
+    return 2 * std::uint64_t(magnitude) + unsigned(lit < 0);
+}
+
+void binary_list(std::ostream& out, const auto& values, const auto& encode) {
+    for (const auto item : values) {
+        binary_number(out, encode(item));
+    }
+    out.put(0);
+}
 }
 
 XorCertificate::XorCertificate(const char* path, std::string_view digest, bool native,
-                               std::span<const int> assumptions, std::size_t base_clauses)
-    : out_(path, std::ios::binary), base_count_(base_clauses), next_(base_clauses + 1) {
+                               std::span<const int> assumptions, std::size_t base_clauses, bool binary)
+    : out_(path, std::ios::binary), base_count_(base_clauses), next_(base_clauses + 1), binary_(binary) {
     out_.exceptions(std::ios::badbit | std::ios::failbit);
-    out_ << "hybrid-xlrup 1 " << digest << ' ' << unsigned(native) << '\n'
+    out_ << "hybrid-xlrup " << (binary_ ? 2 : 1) << ' ' << digest << ' ' << unsigned(native) << '\n'
          << "assumptions ";
     list(out_, assumptions);
     out_ << '\n';
@@ -31,17 +59,26 @@ void XorCertificate::origins(const std::vector<parity::Equation>& equations) {
             continue;
         }
         const bool native = row.clauses.empty();
-        out_ << (native ? "o x " : "i x ") << index + 1 << ' ';
         auto lits = row.vars;
         if (!row.rhs) {
             lits.front() = -lits.front();
         }
-        list(out_, lits);
-        if (!native) {
-            out_ << ' ';
-            list(out_, row.clauses);
+        if (binary_) {
+            out_.write(native ? "xo" : "xi", 2);
+            binary_number(out_, binary_id(index + 1));
+            binary_list(out_, lits, binary_literal);
+            if (!native) {
+                binary_list(out_, row.clauses, binary_id);
+            }
+        } else {
+            out_ << (native ? "o x " : "i x ") << index + 1 << ' ';
+            list(out_, lits);
+            if (!native) {
+                out_ << ' ';
+                list(out_, row.clauses);
+            }
+            out_ << '\n';
         }
-        out_ << '\n';
     }
 }
 
@@ -67,13 +104,21 @@ void XorCertificate::add_original_clause(std::int64_t id, bool, const std::vecto
     if (!pending_ || pending_->clause != clause || !ids_.emplace(id, next_).second) {
         throw std::runtime_error("unjustified CaDiCaL external clause");
     }
-    out_ << "i cx " << next_++ << ' ';
-    list(out_, clause);
-    out_ << ' ';
-    for (auto origin : pending_->origins) {
-        out_ << origin + 1 << ' ';
+    const auto proof_id = next_++;
+    if (binary_) {
+        out_.write("xc", 2);
+        binary_number(out_, binary_id(proof_id));
+        binary_list(out_, clause, binary_literal);
+        binary_list(out_, pending_->origins, [](auto origin) { return binary_id(origin + 1); });
+    } else {
+        out_ << "i cx " << proof_id << ' ';
+        list(out_, clause);
+        out_ << ' ';
+        for (auto origin : pending_->origins) {
+            out_ << origin + 1 << ' ';
+        }
+        out_ << "0\n";
     }
-    out_ << "0\n";
     pending_.reset();
 }
 
@@ -83,13 +128,21 @@ void XorCertificate::add_derived_clause(std::int64_t id, bool, int witness,
     if (witness || !ids_.emplace(id, next_).second) {
         throw std::runtime_error("CaDiCaL emitted a non-LRUP step or repeated a proof ID");
     }
-    out_ << next_++ << ' ';
-    list(out_, clause);
-    out_ << ' ';
-    for (const auto hint : hints) {
-        out_ << ids_.at(hint) << ' ';
+    const auto proof_id = next_++;
+    if (binary_) {
+        out_.put('a');
+        binary_number(out_, binary_id(proof_id));
+        binary_list(out_, clause, binary_literal);
+        binary_list(out_, hints, [&](auto id) { return binary_id(ids_.at(id)); });
+    } else {
+        out_ << proof_id << ' ';
+        list(out_, clause);
+        out_ << ' ';
+        for (const auto hint : hints) {
+            out_ << ids_.at(hint) << ' ';
+        }
+        out_ << "0\n";
     }
-    out_ << "0\n";
 }
 
 void XorCertificate::finish() {

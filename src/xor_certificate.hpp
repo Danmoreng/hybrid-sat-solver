@@ -12,7 +12,7 @@
 class XorCertificate final : public CaDiCaL::Tracer {
 public:
     XorCertificate(const char* path, std::string_view digest, bool native,
-                   std::span<const int> assumptions, std::size_t base_clauses);
+                   std::span<const int> assumptions, std::size_t base_clauses, bool binary);
     void origins(const std::vector<parity::Equation>& equations);
     void expect_lemma(const parity::Lemma& lemma);
     void finish();
@@ -25,5 +25,6 @@ private:
     std::ofstream out_;
     std::unordered_map<std::int64_t, std::size_t> ids_;
     std::size_t base_count_, base_seen_ = 0, next_;
+    bool binary_;
     std::optional<parity::Lemma> pending_;
 };

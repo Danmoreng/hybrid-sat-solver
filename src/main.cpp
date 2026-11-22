@@ -25,7 +25,7 @@
 namespace {
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
-    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|auto] INPUT\n"
+    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -120,7 +120,8 @@ int main(int argc, char** argv) {
                 options.split_xor_root = true;
             } else if (token.starts_with("--proof-format=")) {
                 proof_format = token.substr(15);
-                if (proof_format != "drat" && proof_format != "xor" && proof_format != "auto") {
+                constexpr std::array formats{"drat", "xor", "xor-binary", "auto", "auto-binary"};
+                if (std::ranges::find(formats, proof_format) == formats.end()) {
                     throw std::runtime_error("unknown proof format");
                 }
             } else if (token.starts_with("--cdcl-chrono=")) {
@@ -162,7 +163,10 @@ int main(int argc, char** argv) {
             throw std::runtime_error("choose either native CNF-XOR or AIGER");
         }
         const bool scoped_dimacs = options.native || (!circuit_input.enabled && !options.assumptions.empty());
-        const bool force_hybrid = proof_format == "xor" || (selection.has_value() && proof_format != "auto");
+        const bool automatic_proof = proof_format == "auto" || proof_format == "auto-binary";
+        const bool force_hybrid = proof_format == "xor" || proof_format == "xor-binary" ||
+                                  (selection.has_value() && !automatic_proof);
+        options.binary_xor_proof = proof_format == "xor-binary" || proof_format == "auto-binary";
         if (options.proof && (options.mode != parity::Mode::off || scoped_dimacs || force_hybrid) &&
             proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
@@ -284,9 +288,10 @@ int main(int argc, char** argv) {
         }
         snapshot.reset();
         const auto bind_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - bind_start).count();
-        if (selection || options.chronological != ChronologicalBacktracking::compatible) {
+        if (selection || options.binary_xor_proof || options.chronological != ChronologicalBacktracking::compatible) {
+            const auto encoding = options.hybrid_proof ? (options.binary_xor_proof ? "hybrid-binary" : "hybrid") : "drat";
             std::cerr << "c proof_stats format="
-                      << (options.hybrid_proof ? "hybrid" : "drat")
+                      << encoding
                       << " requested=" << bool(options.proof)
                       << " chrono_disabled=" << options.disable_chronological_backtracking() << '\n';
         }

@@ -54,6 +54,10 @@ def main():
         assert "format=drat requested=1 chrono_disabled=0" in result.stderr
         assert proof.read_bytes() and not proof.read_bytes().startswith(b"hybrid-")
         run(check, {0})
+        auto_binary = [*command, "--proof-format=auto-binary", "--proof", proof]
+        result = run([*auto_binary, source], {20})
+        assert "format=drat requested=1 chrono_disabled=0" in result.stderr
+        run(check, {0})
         result = run([*auto, "--cdcl-chrono=off", source], {20})
         assert "format=drat requested=1 chrono_disabled=1" in result.stderr
         run(check, {0})
@@ -66,6 +70,13 @@ def main():
         assert "reason=clausal_mixed xor=trail" in result.stderr
         assert "format=hybrid requested=1 chrono_disabled=1" in result.stderr
         run(check, {0})
+
+        query(source, 6, [(True, [1, 2, 3]), (True, [-1, 2, 3]), (False, [4])])
+        result = run([*auto_binary, "--native-xor", source], {20})
+        assert "decompose=exact" in result.stderr
+        assert proof.read_bytes().startswith(b"hybrid-component ")
+        assert b"hybrid-xlrup 2 " in proof.read_bytes()
+        run([*check, "--native-xor"], {0})
     print("Policy coverage, native decisions, overrides and independent proofs passed.")
 
 

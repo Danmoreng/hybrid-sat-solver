@@ -1,0 +1,5 @@
+# Binary XLRUP proof experiment
+
+Serialize the same root, external explanation and ordered RUP steps using the binary codec accepted by the pinned CakeML checker. Keep the original input digest and scoped assumptions in the certificate header. The format version selects the checker codec. Preserve text certificates and ordinary DRAT as controls. Use the pinned checker format reference in `.deps/src/frat-xor/cake_xlrup/BINARY_FORMAT.md`.
+
+Compare text and binary output on the guarded parity corpus with both trail and pivot. This includes large text proofs from the older trail fallback and small algebra certificates from pivots. Diagnose the public development `scc` case with both hybrid encodings under the same search settings. Measure file size, complete solving wall time and independent checker wall time. A smaller proof with unchanged verified solve count is sufficient to keep the format. End-to-end promotion also requires measured net benefit and verified scope, native rows and mutation cases.

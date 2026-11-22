@@ -94,6 +94,24 @@ def checks(exe, directory):
     assert re.search(r"^i cx \d+ -?[1-9]", proof.read_text(), re.M)
     assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
 
+    run([exe, "--xor=pivot", "--proof-format=xor-binary", "--proof", proof, formula],
+        directory, "binary-pivot", 20)
+    header, scope, body = proof.read_bytes().split(b"\n", 2)
+    assert header.startswith(b"hybrid-xlrup 2 ") and scope == b"assumptions 0" and body.startswith(b"xi")
+    assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+    for mutation in (header + b"\n" + scope + b"\n", proof.read_bytes().replace(b"hybrid-xlrup 2", b"hybrid-xlrup 1", 1)):
+        bad_proof.write_bytes(mutation)
+        command = [sys.executable, CHECKER, "--cake", CAKE, formula, bad_proof]
+        failed = execute(command, directory, "bad-binary", 10, None)
+        assert failed["exit_code"] in (1, 2) and "s VERIFIED UNSAT" not in (directory / failed["stdout"]).read_text()
+
+    xnf.write_text("p cnf 5 2\nx 1 2 3 0\nx 2 3 4 5 0\n")
+    run([exe, "--xor=pivot", "--proof-format=auto-binary", "--native-xor", *assumptions,
+         "--proof", proof, xnf], directory, "scoped-binary", 20)
+    assert proof.read_bytes().startswith(b"hybrid-xlrup 2 ")
+    assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor", *assumptions)
+    assert "scope mismatch" in check(directory, xnf, proof, 1, "--native-xor", *assumptions[:-2])
+
     # A component over the matrix cap remains enforced through the full CNF.
     size = 258
     clauses = [[i, -(i + 1)] for i in range(1, size)] + [[-i, i + 1] for i in range(1, size)]

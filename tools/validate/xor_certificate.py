@@ -71,8 +71,10 @@ def verify(original, certificate, cake, native, assumptions):
             for block in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(block)
             digest = digest.hexdigest()
-        header = f"hybrid-xlrup 1 {digest} {int(native)}\n".encode("ascii")
-        if proof.readline(256) != header:
+        header = proof.readline(256)
+        text = f"hybrid-xlrup 1 {digest} {int(native)}\n".encode("ascii")
+        binary = f"hybrid-xlrup 2 {digest} {int(native)}\n".encode("ascii")
+        if header not in (text, binary):
             raise ValueError("input hash, format, or certificate version mismatch")
         assumption_line = ("assumptions " + "".join(f"{lit} " for lit in assumptions) + "0\n").encode("ascii")
         if proof.readline(len(assumption_line) + 1) != assumption_line:
@@ -82,8 +84,9 @@ def verify(original, certificate, cake, native, assumptions):
             shutil.copyfileobj(proof, out)
         heap = int(os.environ.get("SAT_CAKE_HEAP_MIB", "512"))
         stack = int(os.environ.get("SAT_CAKE_STACK_MIB", "128"))
+        codec = "--binary" if header == binary else "--no-binary"
         check = subprocess.run([str(cake), f"--CML_HEAP_SIZE={heap}", f"--CML_STACK_SIZE={stack}",
-                                "--no-binary", str(encoded), str(body)],
+                                codec, str(encoded), str(body)],
                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output = (check.stdout + check.stderr).strip()
         if check.returncode:

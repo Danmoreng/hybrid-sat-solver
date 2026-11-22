@@ -92,7 +92,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (options.proof && options.hybrid_proof) {
         const auto base = std::ranges::count(original.literals, 0) + std::ranges::count(extension_clauses, 0);
         auto tracer = std::make_unique<XorCertificate>(options.proof, options.digest, options.native,
-                                                       options.assumptions, base);
+                                                       options.assumptions, base, options.binary_xor_proof);
         certificate = tracer.get();
         solver.connect_proof_tracer(tracer.release(), true);
     }

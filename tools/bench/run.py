@@ -171,9 +171,10 @@ def run(args):
     diagnostic = args.config == "gauss"
     choices = {SUITE_CONFIGS[args.suite]}
     if args.suite == "public-development":
-        choices.add("proof-policy")
+        choices.update(("proof-policy", "proof-encoding-public"))
     elif args.suite in {"pivot", "pivot-native"}:
         choices.add(args.suite.replace("pivot", "pivot-index"))
+        choices.add(args.suite.replace("pivot", "proof-encoding"))
     need(args.config in choices, "configuration is incompatible with suite")
     need(args.cpu in os.sched_getaffinity(0), "selected CPU is outside allowed affinity")
     need(not diagnostic or args.repetitions == 1, "a capability diagnostic needs exactly one repetition")
