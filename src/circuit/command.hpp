@@ -17,6 +17,7 @@ struct Command {
     std::filesystem::path aig;
     std::filesystem::path anf_trace;
     std::filesystem::path pb_trace;
+    std::filesystem::path xnf_trace;
     std::vector<std::pair<std::size_t, bool>> expected;
 
     bool parse(std::string_view arg, int& index, int argc, char** argv);

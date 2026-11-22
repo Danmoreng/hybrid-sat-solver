@@ -1,5 +1,6 @@
 #include "algebra/anf.hpp"
 #include "algebra/pb.hpp"
+#include "algebra/xnf.hpp"
 #include "backend.hpp"
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
@@ -31,6 +32,7 @@ constexpr auto usage =
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
+    "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
@@ -75,6 +77,8 @@ int main(int argc, char** argv) {
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
         bool native_pb = false, pb_selected = false;
+        bool native_xnf = false;
+        std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
         auto card_method = cardinality::Encoding::sequential;
@@ -123,6 +127,15 @@ int main(int argc, char** argv) {
                 card_selected = true;
             } else if (token == "--anf-input") {
                 native_anf = true;
+            } else if (token == "--xnf-input") {
+                native_xnf = true;
+            } else if (token.starts_with("--xnf=")) {
+                constexpr std::array modes{"separate", "shared", "resolve"};
+                const auto found = std::ranges::find(modes, token.substr(6));
+                if (found == modes.end()) {
+                    throw std::runtime_error("unknown XNF encoding mode");
+                }
+                xnf_method = static_cast<xnf::Mode>(found - modes.begin());
             } else if (token.starts_with("--anf=")) {
                 constexpr std::array modes{"off", "elimlin", "xl2", "xl3", "gb-graded", "gb-lex", "factor"};
                 const auto match = std::ranges::find(modes, token.substr(6));
@@ -183,7 +196,14 @@ int main(int argc, char** argv) {
                            !circuit_input.expected.empty()))) {
             throw std::runtime_error("weighted constraints already define the source query");
         }
-        circuit_input.enabled |= native_anf || native_card || native_pb;
+        if ((!native_xnf && (xnf_method || !circuit_input.xnf_trace.empty())) ||
+            (native_xnf && (native_anf || native_card || native_pb || circuit_input.enabled ||
+                            !circuit_input.miter.empty() || !circuit_input.expected.empty() ||
+                            circuit_input.mode != circuit::Mode::off || anf_method != anf::Method::off)) ||
+            (!circuit_input.xnf_trace.empty() && xnf_method != xnf::Mode::resolve)) {
+            throw std::runtime_error("XNF defines its own source query and resolution trace");
+        }
+        circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
         const bool factor_anf = anf_method == anf::Method::factor;
         const bool eliminate_anf = anf_method != anf::Method::off && !factor_anf;
         if ((eliminate_anf && !circuit_input.enabled) ||
@@ -227,7 +247,26 @@ int main(int argc, char** argv) {
         if (circuit_input.enabled) {
             anf::System equations;
             circuit::Graph query_graph;
-            if (native_anf) {
+            if (native_xnf) {
+                auto formula = xnf::read(input);
+                xnf::require_assumptions(formula, options.assumptions);
+                const auto mode = xnf_method.value_or(xnf::Mode::shared);
+                const auto steps = mode == xnf::Mode::resolve ? xnf::resolve(formula) : std::vector<xnf::Step>{};
+                if (!circuit_input.xnf_trace.empty()) {
+                    std::ofstream out(circuit_input.xnf_trace, std::ios::binary);
+                    out.exceptions(std::ios::badbit | std::ios::failbit);
+                    xnf::write_trace(steps, out);
+                    out.close();
+                }
+                query_graph = xnf::encode(formula, mode, steps);
+                circuit_stats.source_nodes = circuit_stats.live_nodes =
+                    query_graph.nodes.size() - query_graph.inputs - 1;
+                circuit_stats.xor_nodes = std::ranges::count_if(query_graph.nodes, [](const auto& node) {
+                    return node.op == circuit::Op::parity;
+                });
+                std::cerr << "c xnf_stats source_clauses=" << formula.clauses.size()
+                          << " resolution_steps=" << steps.size() << '\n';
+            } else if (native_anf) {
                 equations = anf::read(input);
                 anf::require_assumptions(equations, options.assumptions);
                 if (factor_anf) {

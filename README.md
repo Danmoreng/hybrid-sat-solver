@@ -183,3 +183,9 @@ The measured combined structured profile is `--policy=adaptive-pivot --proof-for
 `--pb=carry` adds independently replayable binary consequences from the exact signed five-term full-adder relation.
 
 `--pb=cuts` tries a bounded combination of two rounded original inequalities after slack. Its contradiction trace names both source rows and the checker recomputes the cut with exact integers.
+
+## Disjunctions of parity equations
+
+`--xnf-input` reads an XNF header followed by one disjunction per line, ending in `0`. An atom such as `1+2+3` asserts odd parity. A leading minus sign asserts even parity. The default `--xnf=shared` uses one Boolean definition per parity support. `--xnf=separate` encodes each occurrence afresh. `--xnf=resolve` adds bounded complementary-atom resolvents.
+
+For a checked resolution run, save `--emit-xnf-trace FILE` together with the usual view, CNF and proof. The source checker is `tools/validate/xnf.py`. It evaluates original SAT assignments and replays the resolution and reification before checking an UNSAT proof.
