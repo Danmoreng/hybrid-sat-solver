@@ -1,5 +1,6 @@
 #include "dimacs.hpp"
 
+#include <array>
 #include <charconv>
 #include <limits>
 #include <stdexcept>
@@ -33,17 +34,15 @@ int integer(std::string_view token) {
     }
     return value;
 }
-}
 
-Cnf read_dimacs(std::istream& input, bool native) {
+Cnf parse_dimacs(const auto& line_reader, bool native) {
     Cnf cnf;
     int declared_clauses = -1;
     int clauses = 0;
     bool xor_row = false;
     bool pending = false;
-    std::string line;
-    while (std::getline(input, line)) {
-        std::string_view row(line);
+    std::string_view row;
+    while (line_reader(row)) {
         auto token = next_token(row);
         if (token.empty() || token.front() == 'c') {
             continue;
@@ -91,8 +90,49 @@ Cnf read_dimacs(std::istream& input, bool native) {
             token = next_token(row);
         } while (!token.empty());
     }
-    if (!input.eof() || declared_clauses < 0 || clauses != declared_clauses || pending || xor_row) {
+    if (declared_clauses < 0 || clauses != declared_clauses || pending || xor_row) {
         throw std::runtime_error("incomplete DIMACS input or clause count mismatch");
     }
     return cnf;
+}
+}  // namespace
+
+Cnf read_dimacs(std::istream& input, bool native) {
+    std::string line;
+    auto result = parse_dimacs([&](std::string_view& row) {
+        if (!std::getline(input, line)) {
+            return false;
+        }
+        row = line;
+        return true;
+    }, native);
+    if (!input.eof() || input.bad()) {
+        throw std::runtime_error("could not read DIMACS input");
+    }
+    return result;
+}
+
+Cnf read_dimacs(std::string_view input, bool native) {
+    return parse_dimacs([&](std::string_view& row) {
+        if (input.empty()) {
+            return false;
+        }
+        const auto end = input.find('\n');
+        row = input.substr(0, end);
+        input.remove_prefix(end == std::string_view::npos ? input.size() : end + 1);
+        return true;
+    }, native);
+}
+
+std::string read_dimacs_snapshot(std::istream& input) {
+    std::array<char, 64 * 1024> block;
+    std::string bytes;
+    do {
+        input.read(block.data(), block.size());
+        bytes.append(block.data(), static_cast<std::size_t>(input.gcount()));
+    } while (input);
+    if (!input.eof() || input.bad()) {
+        throw std::runtime_error("could not read DIMACS input");
+    }
+    return bytes;
 }

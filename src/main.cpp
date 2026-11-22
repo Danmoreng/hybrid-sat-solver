@@ -39,7 +39,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide\n"
     "CNF counting refutation: --counting=auto|off\n"
-    "Timing diagnostics: --timing\n"
+    "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive\n"
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
     }
     try {
         SolveOptions options;
-        bool timing = false;
+        bool timing = false, buffered = false;
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
         circuit::Command circuit_input;
@@ -107,6 +107,8 @@ int main(int argc, char** argv) {
                 counting = token == "--counting=auto";
             } else if (token == "--timing") {
                 timing = true;
+            } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
+                buffered = token == "--cnf-io=buffered";
             } else if (token == "--packed=off" || token == "--packed=auto") {
                 packed = token == "--packed=auto";
             } else if (token.starts_with("--xor=")) {
@@ -267,7 +269,7 @@ int main(int argc, char** argv) {
         const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
             options.mode != parity::Mode::off || decompose != decomposition::Mode::off);
-        std::optional<std::istringstream> snapshot;
+        std::string snapshot;
         std::string digest;
         Cnf original;
         circuit::Stats circuit_stats;
@@ -386,9 +388,14 @@ int main(int argc, char** argv) {
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
-            std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-            snapshot.emplace(std::move(contents));
-            original = read_dimacs(*snapshot, options.native);
+            if (buffered) {
+                snapshot = read_dimacs_snapshot(input);
+                original = read_dimacs(std::string_view(snapshot), options.native);
+            } else {
+                std::istringstream legacy(std::string(std::istreambuf_iterator<char>(input), {}));
+                original = read_dimacs(legacy, options.native);
+                snapshot = std::move(legacy).str();
+            }
         } else {
             original = read_dimacs(input, options.native);
         }
@@ -425,8 +432,8 @@ int main(int argc, char** argv) {
         const auto bind_start = std::chrono::steady_clock::now();
         options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
         if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off)) {
-            if (snapshot) {
-                digest = input_digest(snapshot->view());
+            if (!snapshot.empty()) {
+                digest = input_digest(snapshot);
             } else {
                 std::ostringstream encoded;
                 circuit::write_cnf(original, encoded);
@@ -434,7 +441,7 @@ int main(int argc, char** argv) {
             }
             options.digest = digest;
         }
-        snapshot.reset();
+        std::string().swap(snapshot);
         const auto bind_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - bind_start).count();
         if (selection || options.binary_xor_proof || options.chronological != ChronologicalBacktracking::compatible) {
             const auto encoding = options.hybrid_proof ? (options.binary_xor_proof ? "hybrid-binary" : "hybrid") : "drat";

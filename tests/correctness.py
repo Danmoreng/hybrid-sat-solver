@@ -175,6 +175,26 @@ def process_checks(directory):
     assert missing["launch_error"] and missing["exit_code"] is None, missing
 
 
+def buffered_input(directory, paths):
+    formula, proof = directory / "buffered.cnf", directory / "buffered.proof"
+    command = [paths["candidate"]["path"], "--cnf-io=buffered", "--proof-format=xor-binary", "--proof", proof]
+    for contents in MALFORMED:
+        formula.write_bytes(contents.encode("ascii"))
+        result = execute([*command, formula], directory, "invalid-buffered", 3, None)
+        assert result["exit_code"] == 2 and not result["timed_out"], (contents, result)
+    # The first line spans blocks. The final clause is wrapped and has no final newline.
+    formula.write_bytes(b"c " + b"x" * (128 * 1024) +
+                        b"\r\np cnf 2 4\r\n1 2 0\r\n-1 2 0\r\n1 -2 0\r\n-1\n-2 0")
+    result = execute([*command, formula], directory, "buffered", 3, None)
+    assert result["exit_code"] == 20, result
+    validate = [sys.executable, ROOT / "tools/validate/xor_certificate.py",
+                "--cake", paths["cake_xlrup"]["path"], formula, proof]
+    assert execute(validate, directory, "buffered-check", 5, None)["exit_code"] == 0
+    formula.write_bytes(b"p cnf 3 2\r\nx\r\n1 2 0\r\nx -1 2 0")
+    assert execute([*command, "--native-xor", formula], directory, "buffered-native", 3, None)["exit_code"] == 20
+    assert execute([*validate, "--native-xor"], directory, "buffered-native-check", 5, None)["exit_code"] == 0
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -257,6 +277,7 @@ def main():
         checks(directory, paths)
         counting_cases(directory, paths)
         recovered_circuit_cases(directory, paths)
+        buffered_input(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <istream>
+#include <string>
+#include <string_view>
 #include <vector>
 
 struct Cnf {
@@ -11,3 +13,5 @@ struct Cnf {
 };
 
 Cnf read_dimacs(std::istream& input, bool native = false);
+Cnf read_dimacs(std::string_view input, bool native = false);
+std::string read_dimacs_snapshot(std::istream& input);
