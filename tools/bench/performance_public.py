@@ -86,6 +86,36 @@ def earlier_ids_and_hashes():
     return {r["position"] for r in rows}, {r["cnf_sha256"] for r in rows}
 
 
+def freeze_release(pilot, output, candidate):
+    metadata = json.loads((pilot / "run.json").read_text())
+    tools, _ = artifacts(candidate.resolve())
+    candidate_sha = tools["candidate"]["sha256"]
+    need(metadata["artifacts"]["candidate"]["sha256"] == candidate_sha, "pilot used a different candidate binary")
+    need(metadata["manifest_sha256"] == sha256(DIRECTORY / "m20-pilot.json"), "pilot schedule identity changed")
+    raw = pilot / "runs.jsonl"
+    trials = [json.loads(line) for line in raw.read_text().splitlines()]
+    counts = {}
+    for profile in ("frozen", *SELECTORS):
+        group = [r for r in trials if r["profile"] == profile]
+        need(len(group) == len({r["case"] for r in group}) == 24, f"incomplete pilot profile {profile}")
+        counts[profile] = {"verified": sum(r["event"] == "SOLVED" for r in group),
+                           "par2_seconds": sum(r["par2_seconds"] for r in group)}
+    a, b = (counts[name] for name in ("always", "bounded"))
+    close = abs(a["par2_seconds"] - b["par2_seconds"]) < .01 * min(a["par2_seconds"], b["par2_seconds"])
+    ordered = max(SELECTORS, key=lambda tag: (counts[tag]["verified"], -counts[tag]["par2_seconds"]))
+    selected = "bounded" if a["verified"] == b["verified"] and close else ordered
+    profiles = {"candidate": SELECTORS[selected], "frozen": FROZEN}
+    profiles.update((name, {"backend": name}) for name in BASE_PROFILES[1:])
+    external = ("kissat", "cadical", "cryptominisat", "drat-trim", "cake_xlrup")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dump(output, dict(selected=selected, candidate_sha256=candidate_sha, baseline_sha256=BASE_SHA256,
+                      source_commit=commit, reservation_sha256=sha256(RESERVED),
+                      pilot_manifest_sha256=metadata["manifest_sha256"], pilot_trial_sha256=sha256(raw),
+                      pilot_counts=counts, profiles=profiles,
+                      external_artifacts={name: tools[name]["sha256"] for name in external}))
+    print(f"Frozen {selected} from the 72-trial pilot at {candidate_sha}", flush=True)
+
+
 def prepare_confirmation(freeze, out, candidate):
     freeze = freeze.resolve()
     candidate = candidate.resolve()
@@ -97,6 +127,8 @@ def prepare_confirmation(freeze, out, candidate):
     need(config["candidate_sha256"] == tools["candidate"]["sha256"], "the confirmation binary differs from the freeze")
     need(config["baseline_sha256"] == BASE_SHA256 and config["reservation_sha256"] == sha256(RESERVED),
          "baseline or reserved catalog changed")
+    need(all(tools[name]["sha256"] == digest for name, digest in config["external_artifacts"].items()),
+         "an external comparison artifact differs from the freeze")
     reservation = json.loads(RESERVED.read_text())
     reserved = reservation["cases"]
     positions, older_hashes = earlier_ids_and_hashes()
@@ -147,6 +179,8 @@ def run(args):
     data = json.loads(manifest.read_text())
     if expected := data.get("frozen_binary"):
         need(sha256(args.candidate) == expected, "candidate differs from the confirmation freeze")
+        pinned = subprocess.check_output(["git", "show", "HEAD:benchmarks/performance/m20-confirmation.json"], cwd=ROOT)
+        need(pinned == manifest.read_bytes(), "commit the exact held-out input hashes before running")
     check_inputs(manifest, data)
     cpus = args.cpus
     need(len({physical_core(cpu) for cpu in cpus}) == len(cpus) and len(cpus) <= len(data["cases"]),
@@ -225,12 +259,15 @@ def main():
     regression.add_argument("source", type=Path)
     regression.add_argument("output", type=Path)
     regression.add_argument("--selector", choices=tuple(SELECTORS), required=True)
+    freeze = sub.add_parser("freeze-release")
+    freeze.add_argument("pilot", type=Path)
+    freeze.add_argument("output", type=Path)
     evaluation = sub.add_parser("run")
     evaluation.add_argument("manifest", type=Path)
     evaluation.add_argument("output", type=Path)
     evaluation.add_argument("--baseline", type=Path, required=True)
     evaluation.add_argument("--cpus", nargs="+", type=int, required=True)
-    for parser in (confirmation, evaluation):
+    for parser in (confirmation, evaluation, freeze):
         parser.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")
     args = cli.parse_args()
     if args.command == "prepare-pilot":
@@ -239,6 +276,8 @@ def main():
         prepare_confirmation(args.freeze, args.output.resolve(), args.candidate)
     elif args.command == "prepare-regression":
         prepare_regression(args.source.resolve(), args.output.resolve(), args.selector)
+    elif args.command == "freeze-release":
+        freeze_release(args.pilot.resolve(), args.output.resolve(), args.candidate)
     else:
         return run(args)
     return 0
