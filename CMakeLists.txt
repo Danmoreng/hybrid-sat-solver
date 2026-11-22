@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(hybrid_sat LANGUAGES CXX)
 
 option(SAT_SANITIZE "Enable address and undefined behavior sanitizers" OFF)
+option(SAT_DEFER_CRYPTO "Load the pinned OpenSSL shared library only on the first input digest" OFF)
 set(CADICAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.deps/src/cadical"
     CACHE PATH "CaDiCaL source checkout")
 set(CADICAL_BUILD_DIR "${CADICAL_SOURCE_DIR}/build"
@@ -23,7 +24,17 @@ add_executable(hybrid-sat src/main.cpp src/counting.cpp src/dimacs.cpp src/backe
     src/circuit/recover.cpp src/circuit/packed.cpp src/circuit/cardinality.cpp src/circuit/arithmetic.cpp
     src/algebra/anf.cpp src/algebra/pb.cpp src/algebra/xnf.cpp)
 target_compile_features(hybrid-sat PRIVATE cxx_std_20)
-target_link_libraries(hybrid-sat PRIVATE xor_adapter OpenSSL::Crypto)
+target_link_libraries(hybrid-sat PRIVATE xor_adapter)
+if(SAT_DEFER_CRYPTO)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT OPENSSL_CRYPTO_LIBRARY MATCHES "\\.so(\\.|$)")
+        message(FATAL_ERROR "SAT_DEFER_CRYPTO requires shared OpenSSL on Linux")
+    endif()
+    target_include_directories(hybrid-sat SYSTEM PRIVATE "${OPENSSL_INCLUDE_DIR}")
+    target_compile_definitions(hybrid-sat PRIVATE SAT_CRYPTO_PATH="$<TARGET_FILE:OpenSSL::Crypto>")
+    target_link_libraries(hybrid-sat PRIVATE "${CMAKE_DL_LIBS}")
+else()
+    target_link_libraries(hybrid-sat PRIVATE OpenSSL::Crypto)
+endif()
 
 add_executable(xor-kernel-test tests/xor_kernel.cpp)
 target_link_libraries(xor-kernel-test PRIVATE xor_kernel)

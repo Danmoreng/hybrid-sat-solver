@@ -1,6 +1,7 @@
 #include "counting.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -91,7 +92,7 @@ public:
     void finish() { add({}); out.close(); }
 };
 
-void write_refutation(Matrix cells, int variable, const char* path) {
+void write_refutation(Matrix cells, int variable, const char* path, double* proof_close_seconds) {
     Drat proof(path);
     while (cells.front().size() > 1) {
         const auto width = cells.front().size() - 1;
@@ -122,13 +123,18 @@ void write_refutation(Matrix cells, int variable, const char* path) {
         }
         cells = std::move(next);
     }
+    using Clock = std::chrono::steady_clock;
+    const auto before = Clock::now();
     proof.finish();
+    if (proof_close_seconds) {
+        *proof_close_seconds = std::chrono::duration<double>(Clock::now() - before).count();
+    }
 }
 }  // namespace
 
-bool refute_counting(const Cnf& formula, const char* proof_path) {
+bool refute_counting(const Cnf& formula, const char* proof_path, double* proof_close_seconds) {
     auto cells = capacity_groups(formula);
     if (cells.empty()) return false;
-    if (proof_path) write_refutation(std::move(cells), formula.variables, proof_path);
+    if (proof_path) write_refutation(std::move(cells), formula.variables, proof_path, proof_close_seconds);
     return true;
 }

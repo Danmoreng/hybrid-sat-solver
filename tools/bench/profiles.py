@@ -101,7 +101,7 @@ MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory all
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
 
 
-def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=False):
+def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=False, extra_flags=()):
     tool, _ = PROFILES[profile]
     exe = artifacts[tool]["path"]
     if tool == "candidate":
@@ -136,7 +136,9 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend(["--policy=adaptive", f"--proof-format={proof_mode}", f"--cdcl-chrono={chrono}"])
         if native:
             flags.append("--native-xor")
-        return [exe, *flags, "--proof", proof, formula]
+        return [exe, *flags, *extra_flags, "--proof", proof, formula]
+    if extra_flags:
+        raise ValueError("extra experiment flags require a hybrid solver profile")
     if tool in {"cadical", "kissat"}:
         witness = ["--modelalllits=1"] if profile == "cadical-full" or profile in PROBING else []
         return [exe, "-q", *witness, *PROBING.get(profile, ()), formula, proof]
@@ -230,11 +232,11 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
 
 
 def run_case(profile, artifacts, formula, directory, limits, native=False, diagnostic=False,
-             expected=None):
+             expected=None, extra_flags=()):
     directory.mkdir(parents=True)
     tool, proof_format = PROFILES[profile]
     proof = directory / f"proof.{proof_format}"
-    proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic, native), directory, "solver",
+    proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic, native, extra_flags), directory, "solver",
                    limits["solver_wall_seconds"], limits["memory_bytes"], limits["cpu"],
                    file_bytes=limits.get("file_bytes", LOG_AND_PROOF_LIMIT_BYTES))
     stdout = read_log(directory, proc["stdout"])
@@ -245,6 +247,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    timing = re.search(r"^c timing (.*)$", stderr, re.M) if tool == "candidate" else None
     row = {
         "policy_stats": dict(item.split("=") for item in policy[1].split()) if policy else None,
         "proof_stats": dict(item.split("=") for item in proof_stats[1].split()) if proof_stats else None,
@@ -258,6 +261,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
         "phase_seconds": {k: float(v) for k, v in (item.split("=") for item in phases[1].split())}
         if phases else None,
         "phase_seconds_unavailable_reason": None if phases else "no comparable phase instrumentation",
+        "timing": (dict(item.split("=") for item in timing[1].split()) if timing else None),
         "proof": {"format": proof_format, "path": proof.name, "bytes": proof.stat().st_size,
                   "sha256": sha256(proof)} if proof.is_file() else None,
         "validation": {"status": "UNVERIFIED", "detail": "NO_SOLVER_ANSWER", "checker": None, "process": None},

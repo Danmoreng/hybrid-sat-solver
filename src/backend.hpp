@@ -45,6 +45,7 @@ struct SolveResult {
     double model_seconds;
     parity::Stats xor_stats;
     SearchStats search{};
+    double proof_close_seconds = 0;
 };
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options);

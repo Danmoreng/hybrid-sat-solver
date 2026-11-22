@@ -33,7 +33,9 @@ def launch_process(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cw
     if env is not None:
         result["environment_overrides"] = env
     with stdout.open("wb") as output, stderr.open("wb") as errors:
-        start = time.monotonic()
+        started_ns = time.monotonic_ns()
+        start = started_ns / 1_000_000_000
+        result["started_monotonic_ns"] = started_ns
         try:
             proc = subprocess.Popen(result["argv"], stdin=subprocess.DEVNULL, stdout=output,
                                     stderr=errors, cwd=cwd, start_new_session=True, preexec_fn=configure_child,

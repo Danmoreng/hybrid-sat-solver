@@ -39,6 +39,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide\n"
     "CNF counting refutation: --counting=auto|off\n"
+    "Timing diagnostics: --timing\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive\n"
@@ -67,6 +68,8 @@ int parse_literal(std::string_view text) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    using Clock = std::chrono::steady_clock;
+    const auto entry = Clock::now();
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << usage;
         return 0;
@@ -77,6 +80,7 @@ int main(int argc, char** argv) {
     }
     try {
         SolveOptions options;
+        bool timing = false;
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
         circuit::Command circuit_input;
@@ -101,6 +105,8 @@ int main(int argc, char** argv) {
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
             } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
+            } else if (token == "--timing") {
+                timing = true;
             } else if (token == "--packed=off" || token == "--packed=auto") {
                 packed = token == "--packed=auto";
             } else if (token.starts_with("--xor=")) {
@@ -249,7 +255,7 @@ int main(int argc, char** argv) {
         }
 
         std::ios::sync_with_stdio(false);
-        const auto start = std::chrono::steady_clock::now();
+        const auto start = Clock::now();
         std::ifstream input(argv[argc - 1], std::ios::binary);
         if (!input) {
             throw std::runtime_error("could not open DIMACS input");
@@ -258,6 +264,7 @@ int main(int argc, char** argv) {
             std::filesystem::equivalent(options.proof, argv[argc - 1])) {
             throw std::runtime_error("proof output refers to the input file");
         }
+        const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
             options.mode != parity::Mode::off || decompose != decomposition::Mode::off);
         std::optional<std::istringstream> snapshot;
@@ -460,7 +467,8 @@ int main(int argc, char** argv) {
             result.status = 10;
             result.model = std::move(*witness);
         } else if (counting && !circuit_input.enabled && !scoped_dimacs && !options.hybrid_proof &&
-                   decompose == decomposition::Mode::off && refute_counting(original, options.proof)) {
+                   decompose == decomposition::Mode::off &&
+                   refute_counting(original, options.proof, timing ? &result.proof_close_seconds : nullptr)) {
             result.status = 20;
             result.solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - counting_start).count();
             std::cerr << "c counting_stats refuted=1\n";
@@ -475,6 +483,7 @@ int main(int argc, char** argv) {
         if (circuit_input.enabled && result.status == 10) {
             result.model.resize(primary_inputs);
         }
+        const auto before_output = timing ? Clock::now() : start;
         if (result.status == 10) {
             std::cout << "s SATISFIABLE\n";
             for (std::size_t index = 0; index < result.model.size(); ++index) {
@@ -492,6 +501,15 @@ int main(int argc, char** argv) {
             std::cout << " 0\n";
         } else {
             std::cout << (result.status == 20 ? "s UNSATISFIABLE\n" : "s UNKNOWN\n");
+        }
+        if (timing) {
+            std::cout.flush();
+            std::cerr << std::setprecision(10) << "c timing entry_ns="
+                      << std::chrono::duration_cast<std::chrono::nanoseconds>(entry.time_since_epoch()).count()
+                      << " options=" << std::chrono::duration<double>(start - entry).count()
+                      << " open=" << std::chrono::duration<double>(opened - start).count()
+                      << " proof_close=" << result.proof_close_seconds
+                      << " output=" << std::chrono::duration<double>(Clock::now() - before_output).count() << '\n';
         }
         std::cerr << std::setprecision(10) << "c phase_seconds"
                   << " parse=" << parse_seconds << " selector=" << selector_seconds << " bind=" << bind_seconds

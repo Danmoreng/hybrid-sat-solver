@@ -158,6 +158,7 @@ def run(args):
     lock = json.loads(manifest.read_text())
     check_inputs(manifest, lock)
     current, dependencies = artifacts(args.candidate.resolve())
+    ablations = {name: artifacts(Path(path).resolve())[0] for name, path in args.ablation}
     baseline = args.baseline.resolve()
     need(sha256(baseline) == BASE_SHA256, "binary does not match the performance plan baseline")
     frozen = {**current, "candidate": {"path": str(baseline), "sha256": BASE_SHA256, "source": BASE}}
@@ -173,6 +174,7 @@ def run(args):
     out.mkdir(parents=True)
     dump(out / "run.json", dict(manifest_sha256=sha256(manifest), host=environment(args.cpu),
                                schedule=lock, limits=limits, artifacts=current, baseline=frozen["candidate"],
+                               ablations={name: info["candidate"] for name, info in ablations.items()},
                                pins=dependencies["pins"]))
     timeout = limits["solver_wall_seconds"]
     rows = []
@@ -180,7 +182,11 @@ def run(args):
     with (out / "runs.jsonl").open("x", buffering=1) as stream:
         for number, (case, tag, repeat) in enumerate(schedule, 1):
             profile = profiles[tag]
-            tools = frozen if profile.get("baseline") else current
+            tools = current
+            if profile.get("baseline"):
+                tools = frozen
+            elif "ablation" in profile:
+                tools = ablations[profile["ablation"]]
             source = manifest.parent / case["files"]["source"]["path"]
             folder = out / f"{number:04}"
             if lock["format"] == "cnf":
@@ -218,6 +224,7 @@ def main():
     trial.add_argument("output", type=Path)
     trial.add_argument("--baseline", type=Path, required=True)
     trial.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")
+    trial.add_argument("--ablation", nargs=2, action="append", default=[], metavar=("NAME", "PATH"))
     trial.add_argument("--cpu", type=int, required=True)
     args = parser.parse_args()
     if args.command == "run":

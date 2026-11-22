@@ -161,6 +161,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         solver.limit("localsearch", 1);
     }
     const int status = solver.solve();
+    const auto search_completed = Clock::now();
     if (certificate) {
         certificate->finish();
     }
@@ -188,5 +189,6 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
                   solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks};
     }
     return {status, std::move(model), seconds(start, algebra), seconds(algebra, loaded),
-            seconds(loaded, solved), seconds(solved, Clock::now()), stats, search};
+            seconds(loaded, solved), seconds(solved, Clock::now()), stats, search,
+            seconds(search_completed, solved)};
 }
