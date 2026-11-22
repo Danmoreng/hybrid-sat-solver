@@ -225,3 +225,26 @@ On the 30-case identical-CNF analogue every profile verified all 30 cases in eac
 On the four additional SAT Competition inputs, each profile ran once per input with a 60-second solver cap and 180-second checker cap. All three profiles verified the same SAT answer and reached the solver cap on the other three. Verified PAR-2 sums were 361.413 seconds for the prior build, 361.281 for the new build and 360.440 for Kissat. This small sample measures coverage on four previously unused formulas. It has too few completed trials to rank general SAT performance.
 
 Across the four lanes there were 336 independently verified answers and nine timeouts in 345 trials. The public input lock records the archive and original DIMACS hashes. The Frobenius transcription records reported millisecond medians. The original solver, matching input files, exact query definitions and timing boundaries are still needed for direct reproduction. [Reproduction prerequisites](benchmarks/tweet_reproduction.template.json)
+
+## Recovering small circuits from DIMACS CNF
+
+Ordinary CNF solving now defaults to `--cnf-circuit=wide`. The recognizer pairs ternary clauses with their two binary implications to recover signed AND gates. It consumes clause multiplicities, resolves forced gate orientations and checks for an acyclic dependency order. Unit clauses specify the required circuit outputs. Up to 17 free variables are eligible. The search uses only the DIMACS file. It reconstructs a complete model and checks every original clause before returning SAT. Ambiguous, cyclic or unsupported encodings, exhausted budgets and searches without a witness continue through the existing solver and proof path. Scoped queries, native XOR and hybrid proof routes retain their existing handling.
+
+Each eligible wide simulation evaluates eight 64-bit words per gate visit. Select `--cnf-circuit=word` for one word per gate or `--cnf-circuit=off` for the prior search. Recovery is bounded to 32,768 variables, 350,000 literal-stream entries and 16 orientation passes.
+
+The frozen 30-case comparison used the previous and current Release binaries and Kissat 4.0.4 on the same original CNF bytes on CPU 4 of the i7-8750H. Every cell below uses three single-core trials and a 30-second cap. Suite scores sum the per-case medians. The final column first adds each independent checker time to its own trial and then takes the per-case medians.
+
+| Entry | Four-round CNF | Suite solver | Suite solver plus checker |
+| --- | ---: | ---: | ---: |
+| Previous structured profile | 13.053 s | 13.847 s | 16.434 s |
+| New structured profile | 13.15 ms | 0.397 s | 2.981 s |
+| Kissat | 6.868 s | 8.413 s | 13.605 s |
+
+All 270 answers verified. The new profile won 14 of the 30 time comparisons with Kissat. Its largest improvement came from recovering 4,151 gates and 17 primary inputs in the four-round CNF. The build SHA-256 values were `5c4609634f7abf0c5bbc15309eca75196eaf33133df027074429de7507ac463d` for the previous binary and `040dd6ca66f4eaeea014376a88ca131628089afa7d0376cfd185ccfb3298a537` for the measured candidate.
+
+The separate width comparison used CPU 1 and default CNF settings. On the original target, the one-word path took 16.18 ms and the wide path 12.12 ms. On a renamed, sign-flipped and shuffled copy, the wide path took 11.50 ms. A separately seeded four-round CNF took 12.01 ms wide versus 6.169 s with Kissat. On the small fresh three-round case the one-word path led at 6.52 versus 7.88 ms. All 36 answers verified. On the four locked public competition formulas, each solver verified the same one SAT answer and timed out on the other three at 60 seconds. Each original input ran once per solver on the same assigned core. Both Release and ASan/UBSan passed all 12 test targets. The score includes process creation, reading the CNF and producing the answer. The runtime on other SAT families depends on their structure. [Per-trial measurements](docs/cnf-recovery-trials.csv)
+
+```sh
+python3 tools/bench/structure_compare.py --old /path/to/previous/hybrid-sat --cpu 4 --output results/cnf-analogue-repeat --analogue-manifest results/m12/analogue/instances.json
+python3 tools/bench/recovered_circuits.py --original results/m12/materialized/analogue/24-sha4-planted/query.cnf --cpu 1 --output results/cnf-width-repeat
+```
