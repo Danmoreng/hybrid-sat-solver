@@ -58,6 +58,23 @@ def dense_quadratic(variables, equations, seed, planted):
     return rows
 
 
+def rectangular_product(width, left_one, right_one, unsat, missing=False):
+    left = [f"x{i}" for i in range(width)]
+    right = [f"x{i}" for i in range(width, 2 * width)]
+    terms = [f"{a}*{b}" for a in left for b in right]
+    if missing:
+        terms.pop(0)
+    if left_one:
+        terms.extend(right)
+    if right_one:
+        terms.extend(left)
+    if left_one and right_one:
+        terms.append("1")
+    return [" + ".join(terms),
+            " + ".join(left + (["1"] if not left_one else [])),
+            " + ".join(right + (["1"] if right_one != unsat else []))]
+
+
 def samples(experiment):
     if experiment in {"m6", "m6-confirm"}:
         graph_cases = (((18, 941221), (30, 941227), (44, 941233)) if experiment == "m6"
@@ -82,3 +99,14 @@ def samples(experiment):
         spec = dict(variables=14, seed=965779, nonlinear=False)
         yield "affine-m7", "control", spec, random_nonlinear(**spec)
         yield "field-pair", "structured", {}, ["x0*x1 + x2", "x1*x2 + x3", "x0*x3 + 1", "x1"]
+
+    elif experiment == "factor":
+        for width, left_one, right_one in ((6, False, False), (12, True, False), (24, True, True)):
+            for unsat in (False, True):
+                spec = dict(width=width, left_one=left_one, right_one=right_one, unsat=unsat)
+                yield f"rectangle-{width}-{'unsat' if unsat else 'sat'}", "rectangle", spec, rectangular_product(**spec)
+        spec = dict(width=6, left_one=False, right_one=True, unsat=True, missing=True)
+        yield "incomplete-rectangle", "control", spec, rectangular_product(**spec)
+        for nonlinear in (True, False):
+            spec = dict(variables=16, seed=977903 if nonlinear else 977921, nonlinear=nonlinear)
+            yield "mixed-control" if nonlinear else "affine-control", "control", spec, random_nonlinear(**spec)

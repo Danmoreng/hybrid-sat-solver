@@ -10,6 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/validate"))
 from anf import read_anf, satisfies, scoped, verify_trace
+from circuit import evaluate, read_view
 from model import read_model
 
 CHECKER = ROOT / "tools/validate/anf.py"
@@ -108,6 +109,37 @@ def expansions(exe, folder):
         run(query, {1})
 
 
+def factorization(exe, folder):
+    source = folder / "factor.anf"
+    view, trace, cnf, proof = (folder / f"factor.{suffix}" for suffix in ("hc", "trace", "cnf", "proof"))
+    argv = [exe, "--anf-input", "--anf=factor", "--emit-view", view, "--emit-anf-trace", trace,
+            "--emit-cnf", cnf, "--proof", proof]
+    rectangle = "x0*x2+x0*x3+x1*x2+x1*x3"
+    for left, right in product((False, True), repeat=2):
+        terms = rectangle + ("+x2+x3" if left else "") + ("+x0+x1" if right else "")
+        if left and right:
+            terms += "+1"
+        source.write_text(terms + "\n")
+        run([*argv, source], {10})
+        original = read_anf(source)
+        graph = read_view(view)
+        assert verify_trace(trace, view, original) == 1
+        for bits in product((False, True), repeat=4):
+            assert evaluate(graph, bits) == [satisfies(original[1], dict(enumerate(bits, 1)))]
+    source.write_text(rectangle + "+x2+x3+x0+x1+1\n")
+    scope = [arg for i in range(1, 5) for arg in ("--assume", f"-{i}")]
+    run([*argv, *scope, source], {20})
+    check = [sys.executable, CHECKER, source, *scope, "--view", view, "--cnf", cnf, "--proof", proof,
+             "--trace", trace, "--drat", DRAT]
+    run(check, {0})
+    original_trace = trace.read_text()
+    trace.write_text(original_trace.replace("3 1 2 0", "3 1 2 3"))
+    run(check, {1})
+    source.write_text("x0*x2+x1*x2+x1*x3\n")
+    run([*argv, source], {10})
+    assert verify_trace(trace, view, read_anf(source)) == 0
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -117,4 +149,5 @@ if __name__ == "__main__":
         regression(args.candidate, folder)
         oracles(args.candidate, folder)
         expansions(args.candidate, folder)
-        print("48 ANF oracle systems, ElimLin regression, scoped certificates, XL and Gröbner trace mutations and limit fallback passed.")
+        factorization(args.candidate, folder)
+        print("48 ANF oracle systems, factor equivalence, ElimLin, scoped certificates, XL and Gröbner trace mutations and limits passed.")

@@ -28,7 +28,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
-    "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
+    "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
             } else if (token == "--anf-input") {
                 native_anf = true;
             } else if (token.starts_with("--anf=")) {
-                constexpr std::array modes{"off", "elimlin", "xl2", "xl3", "gb-graded", "gb-lex"};
+                constexpr std::array modes{"off", "elimlin", "xl2", "xl3", "gb-graded", "gb-lex", "factor"};
                 const auto match = std::ranges::find(modes, token.substr(6));
                 if (match == modes.end()) {
                     throw std::runtime_error("unknown ANF mode");
@@ -173,9 +173,14 @@ int main(int argc, char** argv) {
             throw std::runtime_error("weighted constraints already define the source query");
         }
         circuit_input.enabled |= native_anf || native_card || native_pb;
-        const bool eliminate_anf = anf_method != anf::Method::off;
-        if ((eliminate_anf && !circuit_input.enabled) || (!eliminate_anf && !circuit_input.anf_trace.empty())) {
+        const bool factor_anf = anf_method == anf::Method::factor;
+        const bool eliminate_anf = anf_method != anf::Method::off && !factor_anf;
+        if ((eliminate_anf && !circuit_input.enabled) ||
+            (anf_method == anf::Method::off && !circuit_input.anf_trace.empty())) {
             throw std::runtime_error("ANF elimination uses structured input and an optional trace");
+        }
+        if (factor_anf && !native_anf) {
+            throw std::runtime_error("ANF factorization requires native ANF input");
         }
         circuit_input.validate(argv[argc - 1], options.proof);
         if (circuit_input.enabled && options.native) {
@@ -214,7 +219,22 @@ int main(int argc, char** argv) {
             if (native_anf) {
                 equations = anf::read(input);
                 anf::require_assumptions(equations, options.assumptions);
-                query_graph = anf::encode(equations);
+                if (factor_anf) {
+                    const auto started = std::chrono::steady_clock::now();
+                    const auto factors = anf::factor(equations);
+                    if (!circuit_input.anf_trace.empty()) {
+                        std::ofstream out(circuit_input.anf_trace, std::ios::binary);
+                        out.exceptions(std::ios::badbit | std::ios::failbit);
+                        anf::write_factors(factors, out);
+                        out.close();
+                    }
+                    const auto elapsed =
+                        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+                    std::cerr << "c anf_stats seconds=" << elapsed << " factors=" << factors.size() << '\n';
+                    query_graph = anf::encode(equations, factors);
+                } else {
+                    query_graph = anf::encode(equations);
+                }
                 circuit_stats.source_nodes = circuit_stats.live_nodes =
                     query_graph.nodes.size() - query_graph.inputs - 1;
             } else if (native_card) {

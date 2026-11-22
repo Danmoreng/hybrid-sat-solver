@@ -24,8 +24,12 @@ struct System {
     std::vector<Polynomial> equations;
 };
 
-enum class Method { off, elimlin, xl2, xl3, gb_graded, gb_lex };
+enum class Method { off, elimlin, xl2, xl3, gb_graded, gb_lex, factor };
 enum class Rule { source, add, substitute, product_unit, multiply_var };
+struct Factorization {
+    std::size_t equation;
+    Polynomial left, right;
+};
 struct Entry {
     Polynomial polynomial;
     Rule rule;
@@ -64,9 +68,11 @@ Polynomial substitute(const Polynomial& polynomial, Variable var, const Polynomi
 System read(std::istream& in);
 void require_assumptions(System& original, std::span<const int> assumptions);
 System from_circuit(const circuit::Graph& graph);
-circuit::Graph encode(const System& original);
+std::vector<Factorization> factor(const System& original);
+circuit::Graph encode(const System& original, std::span<const Factorization> factors = {});
 Trace derive(const System& original, Method method, const Limits& limits = {});
 void append_facts(circuit::Graph& graph, const Trace& trace);
 void write_trace(const Trace& trace, std::size_t base_nodes, circuit::Signal base_output, std::ostream& out);
+void write_factors(std::span<const Factorization> factors, std::ostream& out);
 
 }  // namespace anf

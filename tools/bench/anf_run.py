@@ -37,6 +37,7 @@ CONFIGS["m7"] = {
     "bosphorus-local-lex": [*GB_BASE, "--gbfull", "0", "--gbdeg", "3"],
     "bosphorus-local-f4": [*GB_BASE, "--gbfull", "1", "--gbengine", "1"],
 }
+CONFIGS["factor"] = {mode: (mode, "pivot") for mode in ("off", "elimlin", "xl3", "factor")}
 SOLVER_LIMIT = 2
 CHECKER_LIMIT = 60
 MEMORY = 8 * 1024**3
@@ -156,11 +157,13 @@ def trial(profile, modes, formula, folder, cpu, tools, baseline):
 
 
 def report(path, rows, profiles, instances, repeats):
+    external = any(not isinstance(mode, tuple) for mode in profiles.values())
     notes = ["# Native ANF source-pipeline comparison", "",
-             "Candidate wall time includes parsing, complete encoding, algebra and proof generation.",
-             "Bosphorus is a separate runtime reference. Its UNSAT answers lack a compatible certificate.", "",
-             "| Profile | Certified | Uncertified UNSAT | Timeouts | Median certified PAR-2 |",
-             "| --- | ---: | ---: | ---: | ---: |"]
+             "Candidate wall time includes parsing, complete encoding, algebra and proof generation."]
+    if external:
+        notes.append("Bosphorus is a separate runtime reference. Its UNSAT answers lack a compatible certificate.")
+    notes.extend(["", "| Profile | Certified | Uncertified UNSAT | Timeouts | Median certified PAR-2 |",
+                  "| --- | ---: | ---: | ---: | ---: |"])
     for profile in profiles:
         trials = [row for row in rows if row["profile"] == profile]
         counts = Counter(row["event"] for row in trials)
@@ -180,7 +183,8 @@ def report(path, rows, profiles, instances, repeats):
             cells.append(f"{cell} ({len(solved)}/{repeats})" + ("*" if any(
                 r["event"] == "UNCERTIFIED_UNSAT" for r in solved) else ""))
         notes.append("| " + " | ".join([instance["id"], *cells]) + " |")
-    notes.extend(["", "* includes uncertified UNSAT answers from the external reference."])
+    if external:
+        notes.extend(["", "* includes uncertified UNSAT answers from the external reference."])
     path.write_text("\n".join(notes) + "\n")
 
 
@@ -194,7 +198,7 @@ def run(args):
         raise ValueError(f"ANF schedule requires at most {ceiling} core-seconds")
     binary = args.candidate.resolve()
     tools, build = artifacts(binary)
-    baseline = bosphorus()
+    baseline = bosphorus() if any(not isinstance(mode, tuple) for mode in profiles.values()) else None
     output = args.output.resolve()
     output.mkdir(parents=True)
     inputs, cases_path = output / "inputs", output / "cases"

@@ -88,6 +88,8 @@ SAT validation takes the original query and `--witness FILE`. For UNSAT the chec
 
 Use `--anf=elimlin` with native ANF or AIGER. The optional pass derives short affine consequences from bounded row addition, product implications and substitution. A native ANF certificate validator independently replays these operations. When solving AIGER, the original-circuit validator can instead check the full emitted query with its semantic bridge.
 
+On native ANF input, `--anf=factor` encodes recognized products of two disjoint affine factors as a disjunction of their zero cases. Save the factor derivation with `--emit-anf-trace FILE` for independent checking.
+
 ```sh
 build/release/hybrid-sat --anf-input --anf=elimlin --xor=root --emit-view build/query.hc \
     --emit-anf-trace build/query.trace --emit-cnf build/query.cnf --proof build/query.proof input.anf

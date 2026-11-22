@@ -103,12 +103,14 @@ class Structure:
             self.products[term] = value
         return value
 
-    def enforce(self, polynomial):
+    def satisfied(self, polynomial):
         value = 0
         for term in ordered(polynomial):
             lit = self.monomial(term)
             value = value ^ lit if min(value, lit) < 2 else self.gate("xor", value, lit)
-        needed = value ^ 1
+        return value ^ 1
+
+    def require(self, needed):
         if self.output and needed != 1:
             if needed == 0 or self.output == 1:
                 self.output = needed
@@ -119,10 +121,15 @@ class Structure:
         return Graph(self.inputs, [self.output], self.gates)
 
 
-def encode(variables, equations):
+def encode(variables, equations, factors=None):
     structure = Structure(variables)
-    for equation in equations:
-        structure.enforce(equation)
+    for index, equation in enumerate(equations):
+        if factors and index in factors:
+            left, right = factors[index]
+            a, b = structure.satisfied(left), structure.satisfied(right)
+            structure.require(structure.gate("and", a ^ 1, b ^ 1) ^ 1)
+        else:
+            structure.require(structure.satisfied(equation))
     return structure
 
 
@@ -153,9 +160,51 @@ def parse_row(tokens):
     return rule, a, b, var, polynomial
 
 
+def verify_factors(source, header, view, original):
+    if original is None or len(header) != 4 or not header[3].isdecimal():
+        raise ValueError("factor trace requires scoped native ANF input")
+    variables, equations = original
+    count = int(header[3])
+    if count > min(4096, len(equations)):
+        raise ValueError("too many factor records")
+    factors = {}
+    last = -1
+    for _ in range(count):
+        fields = source.readline().split()
+        if not fields or any(not field.isdecimal() for field in fields):
+            raise ValueError("invalid factor record")
+        tokens = iter(map(int, fields))
+        index = next(tokens)
+        if not last < index < min(len(equations), 4096):
+            raise ValueError("invalid factor source row")
+        last = index
+        sides, supports = [], []
+        for _ in range(2):
+            length = next(tokens)
+            if not 2 <= length <= 33:
+                raise ValueError("factor side exceeds limits")
+            sequence = [next(tokens) for _ in range(length)]
+            support = sequence[:-1] if sequence[-1] == 0 else sequence
+            if (not 2 <= len(support) <= 32 or support != sorted(set(support))
+                    or not 1 <= support[0] <= support[-1] <= variables):
+                raise ValueError("invalid affine factor support")
+            supports.append(set(support))
+            sides.append(frozenset(frozenset({var}) if var else CONSTANT for var in sequence))
+        left, right = sides
+        if (next(tokens, None) is not None or supports[0] & supports[1]
+                or product(left, right) != equations[index]):
+            raise ValueError("factor product differs from the original equation")
+        factors[index] = (left, right)
+    if source.read().strip() or encode(variables, equations, factors).graph() != read_view(view):
+        raise ValueError("factor trace and emitted circuit disagree")
+    return count
+
+
 def verify_trace(trace, view, original=None):
     with trace.open() as source:
         header = source.readline().split()
+        if header[:3] == ["p", "anf-factor", "1"]:
+            return verify_factors(source, header, view, original)
         if len(header) != 8 or header[:3] != ["p", "anf-trace", "1"]:
             raise ValueError("invalid ANF trace header")
         base_nodes, base_output, source_count, records, facts = map(int, header[3:])
@@ -210,7 +259,7 @@ def verify_trace(trace, view, original=None):
             index = int(source.readline())
             if not 0 <= index < len(known) or any(len(term) > 1 for term in known[index]):
                 raise ValueError("invalid ANF learned constraint")
-            base.enforce(known[index])
+            base.require(base.satisfied(known[index]))
         if source.read().strip() or base.graph() != actual:
             raise ValueError("learned equations and emitted circuit disagree")
         return facts

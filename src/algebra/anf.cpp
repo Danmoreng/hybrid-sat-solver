@@ -150,9 +150,7 @@ circuit::Signal satisfied(circuit::Graph& graph, const Polynomial& equation,
     return sum ^ 1;
 }
 
-void enforce(circuit::Graph& graph, const Polynomial& equation,
-             std::map<Monomial, circuit::Signal>* products = nullptr) {
-    const auto next = satisfied(graph, equation, products);
+void enforce_signal(circuit::Graph& graph, circuit::Signal next) {
     auto& constraint = graph.outputs.front();
     if (constraint == 0 || next == 1) {
         return;
@@ -162,6 +160,59 @@ void enforce(circuit::Graph& graph, const Polynomial& equation,
     } else {
         constraint = graph.add(circuit::Op::conjunction, constraint, next);
     }
+}
+
+void enforce(circuit::Graph& graph, const Polynomial& equation,
+             std::map<Monomial, circuit::Signal>* products = nullptr) {
+    enforce_signal(graph, satisfied(graph, equation, products));
+}
+
+std::optional<Factorization> factor_rectangle(const Polynomial& equation, std::size_t index) {
+    constexpr std::size_t max_side = 32;
+    constexpr auto max_terms = (max_side + 1) * (max_side + 1);
+    if (equation.size() < 4 || equation.size() > max_terms || equation.front().size() != 2) {
+        return std::nullopt;
+    }
+    const auto start_left = equation.front()[0];
+    const auto start_right = equation.front()[1];
+    Monomial left, right;
+    std::size_t edges = 0;
+    for (const auto& term : equation) {
+        if (term.size() != 2) {
+            break;
+        }
+        ++edges;
+        if (term[0] == start_left || term[1] == start_left) {
+            right.push_back(term[0] == start_left ? term[1] : term[0]);
+        }
+        if (term[0] == start_right || term[1] == start_right) {
+            left.push_back(term[0] == start_right ? term[1] : term[0]);
+        }
+    }
+    if (left.size() < 2 || right.size() < 2 || left.size() > max_side || right.size() > max_side ||
+        edges != left.size() * right.size()) {
+        return std::nullopt;
+    }
+    std::ranges::sort(left);
+    std::ranges::sort(right);
+    if (std::ranges::any_of(left, [&](auto var) { return std::ranges::binary_search(right, var); })) {
+        return std::nullopt;
+    }
+    const auto affine = [&](const Monomial& support, Variable opposite) {
+        Polynomial polynomial;
+        for (const auto var : support) {
+            polynomial.push_back({var});
+        }
+        if (std::ranges::binary_search(equation, Monomial{opposite}, TermOrder{})) {
+            polynomial.push_back({});
+        }
+        return polynomial;
+    };
+    Factorization result{index, affine(left, right.front()), affine(right, left.front())};
+    if (multiply(result.left, result.right) != equation) {
+        return std::nullopt;
+    }
+    return result;
 }
 
 struct Exhausted {};
@@ -604,12 +655,37 @@ System from_circuit(const circuit::Graph& graph) {
     return system;
 }
 
-circuit::Graph encode(const System& original) {
+std::vector<Factorization> factor(const System& original) {
+    std::vector<Factorization> factors;
+    std::size_t work = 100'000;
+    for (std::size_t i = 0; i < std::min(original.equations.size(), std::size_t{4096}); ++i) {
+        const auto& row = original.equations[i];
+        if (row.size() > work) {
+            break;
+        }
+        work -= row.size();
+        if (auto result = factor_rectangle(row, i)) {
+            factors.push_back(std::move(*result));
+        }
+    }
+    return factors;
+}
+
+circuit::Graph encode(const System& original, std::span<const Factorization> factors) {
     circuit::Graph result(original.variables);
     result.outputs.push_back(1);
     std::map<Monomial, circuit::Signal> products;
-    for (const auto& equation : original.equations) {
-        enforce(result, equation, &products);
+    auto factor = factors.begin();
+    for (std::size_t i = 0; i < original.equations.size(); ++i) {
+        if (factor != factors.end() && factor->equation == i) {
+            const auto left = satisfied(result, factor->left, nullptr);
+            const auto right = satisfied(result, factor->right, nullptr);
+            const auto both_nonzero = result.add(circuit::Op::conjunction, left ^ 1, right ^ 1);
+            enforce_signal(result, both_nonzero ^ 1);
+            ++factor;
+        } else {
+            enforce(result, original.equations[i], &products);
+        }
     }
     return result;
 }
@@ -652,6 +728,20 @@ void write_trace(const Trace& trace, std::size_t base_nodes, circuit::Signal bas
     }
     for (const auto fact : trace.facts) {
         out << fact << '\n';
+    }
+}
+
+void write_factors(std::span<const Factorization> factors, std::ostream& out) {
+    out << "p anf-factor 1 " << factors.size() << '\n';
+    for (const auto& [equation, left, right] : factors) {
+        out << equation;
+        for (const auto* side : {&left, &right}) {
+            out << ' ' << side->size();
+            for (const auto& term : *side) {
+                out << ' ' << (term.empty() ? 0 : term.front());
+            }
+        }
+        out << '\n';
     }
 }
 }  // namespace anf
