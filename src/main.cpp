@@ -28,7 +28,7 @@ namespace {
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
-    "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit input: --aiger [--packed=auto|off] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
         bool native_anf = false, native_card = false, card_selected = false;
         bool native_pb = false, pb_selected = false;
         bool native_xnf = false;
+        std::optional<bool> packed;
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
@@ -86,7 +87,9 @@ int main(int argc, char** argv) {
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
-            if (token.starts_with("--xor=")) {
+            if (token == "--packed=off" || token == "--packed=auto") {
+                packed = token == "--packed=auto";
+            } else if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
                 explicit_xor = true;
             } else if (token.starts_with("--decompose=")) {
@@ -203,6 +206,10 @@ int main(int argc, char** argv) {
             (!circuit_input.xnf_trace.empty() && xnf_method != xnf::Mode::resolve)) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
+        const bool aiger = circuit_input.enabled;
+        if (packed && !aiger) {
+            throw std::runtime_error("--packed requires --aiger");
+        }
         circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
         const bool factor_anf = anf_method == anf::Method::factor;
         const bool eliminate_anf = anf_method != anf::Method::off && !factor_anf;
@@ -244,6 +251,8 @@ int main(int argc, char** argv) {
         Cnf original;
         circuit::Stats circuit_stats;
         std::size_t primary_inputs = 0;
+        std::optional<std::vector<int>> witness;
+        double packed_seconds = 0;
         if (circuit_input.enabled) {
             anf::System equations;
             circuit::Graph query_graph;
@@ -313,7 +322,6 @@ int main(int argc, char** argv) {
                 query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
             }
             primary_inputs = query_graph.inputs;
-            options.assumptions.clear();
             if (eliminate_anf) {
                 const auto anf_start = std::chrono::steady_clock::now();
                 anf::Trace trace;
@@ -346,6 +354,16 @@ int main(int argc, char** argv) {
             if (circuit_input.compile_only) {
                 return 0;
             }
+            if (aiger && packed.value_or(true) && !eliminate_anf && !selection && !explicit_xor &&
+                !explicit_decomposition && !force_hybrid) {
+                std::size_t batches = 0;
+                const auto begin = std::chrono::steady_clock::now();
+                witness = circuit::packed_witness(query_graph, options.assumptions, batches);
+                packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+                std::cerr << "c packed_stats batches=" << batches << " witness=" << bool(witness)
+                          << " seconds=" << packed_seconds << '\n';
+            }
+            options.assumptions.clear();
         } else if (may_bind_certificate) {
             std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
             snapshot.emplace(std::move(contents));
@@ -359,7 +377,7 @@ int main(int argc, char** argv) {
             }
         }
         const double parse_seconds =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() - packed_seconds;
         double selector_seconds = 0;
         if (selection) {
             const auto selector_start = std::chrono::steady_clock::now();
@@ -405,8 +423,21 @@ int main(int argc, char** argv) {
                       << " chrono_disabled=" << options.disable_chronological_backtracking() << '\n';
         }
         decomposition::Stats partition;
-        SolveResult result = decompose == decomposition::Mode::off
-            ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
+        SolveResult result{};
+        if (witness) {
+            if (options.proof) {
+                std::ofstream proof;
+                proof.exceptions(std::ios::badbit | std::ios::failbit);
+                proof.open(options.proof, std::ios::binary);
+                proof.close();
+            }
+            result.status = 10;
+            result.model = std::move(*witness);
+        } else {
+            result = decompose == decomposition::Mode::off
+                ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
+        }
+        result.solve_seconds += packed_seconds;
         if (decompose != decomposition::Mode::off) {
             decomposition::log(std::cerr, partition);
         }

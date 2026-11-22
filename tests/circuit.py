@@ -108,6 +108,27 @@ def parser(exe, tmp):
     run([exe, "--aiger", "--expect", "0=1", path], {10})
 
 
+def packed_cases(exe, tmp):
+    # The only satisfying assignment in the free low byte is in the last 64-lane batch.
+    net = Aag(20)
+    output = 2
+    for i in range(2, 9):
+        output = net.conjunction(output, 2 * i)
+    source, proof = tmp / "packed.aag", tmp / "packed.drat"
+    net.write(source, [output])
+    fixed = [lit for i in range(9, 21) for lit in ("--assume", str(-i))]
+    args = [exe, "--aiger", "--expect", "0=1", "--proof", proof]
+    result = run([*args, *fixed, source], {10})
+    assert "batches=4 witness=1" in result.stderr
+    model = read_model(result.stdout.splitlines(), 20)
+    assert all(model[i] == (i <= 8) for i in range(1, 21))
+    assert proof.read_bytes() == b""
+    assert "batches=0 witness=0" in run([*args, source], {10}).stderr
+    assert "packed_stats" not in run([*args, "--packed=off", *fixed, source], {10}).stderr
+    failed = run([*args, *fixed, "--assume", "-1", source], {20})
+    assert "witness=0" in failed.stderr and proof.stat().st_size > 0
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -116,5 +137,6 @@ if __name__ == "__main__":
         temp = Path(directory)
         checks = exhaustive(args.candidate, temp)
         proofs(args.candidate, temp)
+        packed_cases(args.candidate, temp)
         parser(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

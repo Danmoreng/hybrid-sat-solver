@@ -20,7 +20,7 @@ target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src"
 target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
 add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp src/decomposition.cpp src/policy.cpp
     src/circuit/aiger.cpp src/circuit/query.cpp src/circuit/optimize.cpp src/circuit/command.cpp
-    src/circuit/cardinality.cpp
+    src/circuit/packed.cpp src/circuit/cardinality.cpp
     src/algebra/anf.cpp src/algebra/pb.cpp src/algebra/xnf.cpp)
 target_compile_features(hybrid-sat PRIVATE cxx_std_20)
 target_link_libraries(hybrid-sat PRIVATE xor_adapter OpenSSL::Crypto)

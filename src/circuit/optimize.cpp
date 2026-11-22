@@ -156,7 +156,7 @@ private:
 
     static std::uint64_t evaluate(Op op, std::array<std::uint64_t, 3> values) {
         const auto [a, b, c] = values;
-        return op == Op::conjunction ? a & b : op == Op::parity ? a ^ b : (a & b) | (~a & c);
+        return evaluate_gate(op, a, b, c);
     }
 
     std::optional<TruthKey> truth_table(Op op, const std::array<Signal, 3>& args) {
@@ -309,7 +309,7 @@ std::vector<Signal> sweep(const Graph& graph, Stats& stats) {
     for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
         const auto& gate = graph.nodes[i];
         const auto a = value(gate.args[0]), b = value(gate.args[1]), c = value(gate.args[2]);
-        simulation[i] = gate.op == Op::conjunction ? a & b : gate.op == Op::parity ? a ^ b : (a & b) | (~a & c);
+        simulation[i] = evaluate_gate(gate.op, a, b, c);
     }
     CaDiCaL::Solver solver;
     solver.set("quiet", 1);
