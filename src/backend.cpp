@@ -16,8 +16,9 @@ double seconds(Clock::time_point start, Clock::time_point end) {
 
 SolveResult solve_cnf(const Cnf& original, const char* proof_path) {
     const auto start = Clock::now();
-    const std::unique_ptr<std::FILE, decltype(&std::fclose)> proof(
-        proof_path ? std::fopen(proof_path, "wb") : nullptr, &std::fclose);
+    const auto close_file = [](std::FILE* file) { std::fclose(file); };
+    const std::unique_ptr<std::FILE, decltype(close_file)> proof(
+        proof_path ? std::fopen(proof_path, "wb") : nullptr, close_file);
     CaDiCaL::Solver solver;
     solver.set("quiet", 1);
     if (proof_path && (!proof || !solver.trace_proof(proof.get(), proof_path))) {
