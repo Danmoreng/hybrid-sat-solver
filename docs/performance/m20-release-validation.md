@@ -15,7 +15,9 @@ All 1,932 trials across the original 30 cases verified independently on CPU 4. S
 | CryptoMiniSat default | 31.753887 | 33.494873 |
 | CryptoMiniSat parity | 8.680914 | 10.469251 |
 
-The frozen profile's equivalence, arithmetic and hash families took 79.83, 35.75 and 36.87 ms. The bounded profile used 98.06, 44.20 and 44.55 ms. The largest increase was the historical duplicate-equivalence input, with 61.91 to 80.06 ms. The fresh Tseitin family improved by 12.3% within this match. The structured control comparison favors retaining the frozen scheduling behavior as the default. [Regression lock](../../benchmarks/performance/m20-regression-bounded.json) · [Trial rows](m20-regression-trials.csv) · [Per-case comparisons](m20-regression-comparisons.md)
+The frozen profile's equivalence, arithmetic and hash families took 79.83, 35.75 and 36.87 ms. The bounded profile used 98.06, 44.20 and 44.55 ms. The largest increase was the historical duplicate-equivalence input, with 61.91 to 80.06 ms. The Tseitin family improved by 12.3% within this match. The structured control comparison favors retaining the frozen scheduling behavior as the default. [Regression lock](../../benchmarks/performance/m20-regression-bounded.json) · [Trial rows](m20-regression-trials.csv) · [Per-case comparisons](m20-regression-comparisons.md)
+
+An independently shuffled repeat matched the two hybrid profiles on CPU 1 after that core's public shard finished. All 644 outcomes verified. The frozen profile scored 0.513271 s and the bounded profile 0.548693 s, a 6.90% increase. The same three families again incurred the largest relative costs. The repeat exceeds the 5% default-adoption limit with unchanged coverage. [Repeat lock](../../benchmarks/performance/m20-regression-repeat.json) · [Repeat trial rows](m20-regression-repeat-trials.csv) · [Repeat comparisons](m20-regression-repeat-comparisons.md)
 
 ## AIGER source lane
 
