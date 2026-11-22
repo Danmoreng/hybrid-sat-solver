@@ -80,3 +80,5 @@ add_test(NAME pseudo-boolean
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pb.py"
             --candidate "$<TARGET_FILE:hybrid-sat>")
 set_tests_properties(pseudo-boolean PROPERTIES TIMEOUT 120)
+add_test(NAME multiplier-polynomial
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/multiplier.py")
