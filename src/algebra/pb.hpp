@@ -5,6 +5,7 @@
 namespace pb {
 
 using cardinality::Relation;
+enum class Method { off, slack, carry };
 
 struct Term {
     int literal;
@@ -26,6 +27,8 @@ struct System {
 struct Step {
     std::size_t row;
     int literal;
+    int other = 0;
+    bool carry = false;
 };
 
 struct Trace {
@@ -38,7 +41,7 @@ struct Trace {
 
 System read(std::istream& input);
 void require_assumptions(const System& system, std::span<const int> assumptions);
-Trace derive(const System& system, std::span<const int> assumptions);
+Trace derive(const System& system, std::span<const int> assumptions, Method method);
 void write_trace(const Trace& trace, std::ostream& output);
 circuit::Graph encode(const System& system, std::span<const int> assumptions, const Trace& trace);
 

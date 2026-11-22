@@ -27,6 +27,7 @@ from pb import read_pb, satisfies as weighted_satisfies
 
 MODES = ("sequential", "totalizer", "network", "bdd", "binary", "bitwuzla")
 WEIGHTED_MODES = ("off", "slack", "bitwuzla")
+CARRY_MODES = ("slack", "carry", "bitwuzla")
 
 
 def bitwuzla():
@@ -101,6 +102,31 @@ def weighted_samples():
     yield "weighted-gap-unsat", 3, [("=", 4, [(3, 1), (3, 2), (3, 3)])]
     yield "weighted-signed-repeat", 5, [("=", 19, [(13, 1), (4, -1), (3, 2), (4, 2), (5, -3), (6, 4)])]
     yield "weighted-signed-limit", 2, [("=", 2**63 - 1, [(2**63 - 2, -1), (1, 2)])]
+
+
+def carry_samples():
+    def adder(a, b, incoming, total, outgoing):
+        return "=", 3, [(1, a), (1, b), (1, incoming), (1, -total), (2, -outgoing)]
+
+    for count in (9, 32):
+        rows = []
+        for i in range(count):
+            a, b, incoming, total, outgoing = (5 * i + k for k in range(1, 6))
+            rows.extend((adder(a, b, incoming, total, outgoing),
+                         ("=", 1, [(1, b)]), ("=", 0, [(1, incoming)])))
+            if i + 1 != count:
+                rows.append(("=", 1, [(1, outgoing), (1, -(5 * (i + 1) + 1))]))
+        yield f"carry-linked-{count}-sat", 5 * count, [*rows, ("=", 1, [(1, 5 * count), (1, -1)])]
+        yield f"carry-linked-{count}-unsat", 5 * count, [*rows, ("=", 1, [(1, 5 * count), (1, 1)])]
+
+    width = 12
+    rows = [("=", 0, [(1, 3 * width + 1)]), ("=", 0, [(1, 4 * width + 1)])]
+    target = 1234 + 987
+    for i in range(width):
+        rows.append(adder(i + 1, width + i + 1, 3 * width + i + 1, 2 * width + i + 1, 3 * width + i + 2))
+        rows.append(("=", (target >> i) & 1, [(1, 2 * width + i + 1)]))
+    yield "carry-ripple-output", 4 * width + 1, rows
+    yield "carry-ordinary-weighted-control", 5, [("=", 4, [(1, 1), (1, 2), (1, 3), (1, -4), (2, -5)])]
 
 
 def smtlib(formula, path, weighted=False):
@@ -248,11 +274,15 @@ if __name__ == "__main__":
     cli.add_argument("--cpu", type=int, required=True)
     cli.add_argument("--repetitions", type=int, default=4)
     cli.add_argument("--core-seconds", type=int, default=384)
-    cli.add_argument("--experiment", choices=("cardinality", "weighted"), default="cardinality")
+    cli.add_argument("--experiment", choices=("cardinality", "weighted", "carry"), default="cardinality")
     args = cli.parse_args()
-    weighted = args.experiment == "weighted"
-    problems = list(weighted_samples() if weighted else samples())
-    modes = WEIGHTED_MODES if weighted else MODES
+    weighted = args.experiment != "cardinality"
+    fixtures, modes, label = {
+        "cardinality": (samples, MODES, "M8 signed cardinality source comparison"),
+        "weighted": (weighted_samples, WEIGHTED_MODES, "Weighted pseudo-Boolean source comparison"),
+        "carry": (carry_samples, CARRY_MODES, "Weighted full-adder carry comparison"),
+    }[args.experiment]
+    problems = list(fixtures())
     extension = "pb" if weighted else "card"
     checker = "pb.py" if weighted else "cardinality.py"
     maximum = len(problems) * len(modes) * args.repetitions * SOLVER_LIMIT
@@ -299,7 +329,6 @@ if __name__ == "__main__":
             log.append(row)
             if row["event"] not in {"SOLVED", "UNCERTIFIED_UNSAT", "TIMEOUT", "INCONCLUSIVE"}:
                 print(mode, case["id"], row["event"], folder, flush=True)
-    label = "Weighted pseudo-Boolean source comparison" if weighted else "M8 signed cardinality source comparison"
     report(output / "report.md", log, descriptors, args.repetitions, modes, label)
     for case in descriptors:
         if len({row["status"] for row in log if row["case"] == case["id"] and

@@ -159,3 +159,5 @@ The measured combined structured profile is `--policy=adaptive-pivot --proof-for
 `--pb-input` accepts `p pb VARIABLES CONSTRAINTS`, followed by rows such as `>= 7 5:1 3:-2 0`. Each term is a positive coefficient and a one-based signed literal. The sum of coefficients per row must fit signed 64-bit range. Bounds are signed 64-bit integers. Repeated terms are counted exactly.
 
 `--pb=slack` derives bounded weighted interval consequences before building the complete query. Use `--emit-pb-trace FILE` together with the usual view, CNF and proof outputs. The independent checker is `tools/validate/pb.py`. It checks SAT by integer arithmetic and can verify the trace and a source-to-CNF proof bridge for UNSAT.
+
+`--pb=carry` adds independently replayable binary consequences from the exact signed five-term full-adder relation.

@@ -30,7 +30,7 @@ constexpr auto usage =
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
-    "Weighted constraints: --pb-input [--pb=off|slack] [--emit-pb-trace FILE]\n"
+    "Weighted constraints: --pb-input [--pb=off|slack|carry] [--emit-pb-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
@@ -73,7 +73,8 @@ int main(int argc, char** argv) {
         std::optional<policy::Mode> selection;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
-        bool native_pb = false, pb_slack = false, pb_selected = false;
+        bool native_pb = false, pb_selected = false;
+        auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
@@ -103,11 +104,12 @@ int main(int argc, char** argv) {
             } else if (token == "--pb-input") {
                 native_pb = true;
             } else if (token.starts_with("--pb=")) {
-                const auto value = token.substr(5);
-                if (value != "off" && value != "slack") {
+                constexpr std::array names{"off", "slack", "carry"};
+                const auto match = std::ranges::find(names, token.substr(5));
+                if (match == names.end()) {
                     throw std::runtime_error("unknown pseudo-Boolean mode");
                 }
-                pb_slack = value == "slack";
+                pb_method = static_cast<pb::Method>(match - names.begin());
                 pb_selected = true;
             } else if (token.starts_with("--card=")) {
                 constexpr std::array names{"sequential", "totalizer", "network", "bdd", "binary"};
@@ -221,7 +223,7 @@ int main(int argc, char** argv) {
             } else if (native_pb) {
                 const auto start_pb = std::chrono::steady_clock::now();
                 const auto system = pb::read(input);
-                const auto trace = pb_slack ? pb::derive(system, options.assumptions) : pb::Trace{};
+                const auto trace = pb::derive(system, options.assumptions, pb_method);
                 if (!circuit_input.pb_trace.empty()) {
                     std::ofstream out(circuit_input.pb_trace, std::ios::binary);
                     out.exceptions(std::ios::badbit | std::ios::failbit);
@@ -233,7 +235,10 @@ int main(int argc, char** argv) {
                 const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_pb).count();
                 std::cerr << "c pb_stats seconds=" << elapsed << " steps=" << trace.steps.size()
                           << " contradiction=" << trace.contradiction() << " work=" << trace.work
-                          << " exhausted=" << trace.exhausted << '\n';
+                          << " exhausted=" << trace.exhausted
+                          << " carry_clauses=" << std::ranges::count_if(trace.steps, [](const auto& step) {
+                                 return step.carry && step.other != 0;
+                             }) << '\n';
             } else {
                 query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
             }

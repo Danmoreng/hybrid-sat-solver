@@ -1,6 +1,7 @@
 """Check weighted PB models, native root traces and compiled proof bridges."""
 import argparse
 from collections import defaultdict
+from itertools import product
 from pathlib import Path
 import subprocess
 import tempfile
@@ -75,12 +76,27 @@ def impossible(row, known):
     return (relation != ">=" and bound < low) or (relation != "<=" and bound > high)
 
 
+def absent_adder_model(row, known):
+    relation, bound, terms = row
+    variables = {abs(literal) for _, literal in terms}
+    if (relation != "=" or bound != 3 or len(variables) != 5
+            or sorted(weight for weight, _ in terms) != [1, 1, 1, 1, 2]):
+        raise ValueError("carry trace row is not an exact full-adder relation")
+    known = {var: known[var] for var in variables if var in known}
+    free = sorted(variables - known.keys())
+    for values in product((False, True), repeat=len(free)):
+        model = {**known, **dict(zip(free, values, strict=True))}
+        if sum(weight for weight, literal in terms if literal_value(literal, model)) == 3:
+            return False
+    return True
+
+
 def replay(path, rows, assumptions):
     if path is None:
-        return False, []
+        return False, [], []
     with path.open(encoding="ascii") as stream:
         header = stream.readline().split()
-        if len(header) != 4 or header[:3] != ["p", "pb-slack", "1"]:
+        if len(header) != 4 or header[:2] != ["p", "pb-slack"] or header[2] not in {"1", "2"}:
             raise ValueError("malformed pseudo-Boolean trace header")
         count = integer(header[3])
         if not 0 <= count <= 1_000_000:
@@ -88,9 +104,35 @@ def replay(path, rows, assumptions):
         known = {abs(lit): lit > 0 for lit in assumptions}
         if count and any(known[abs(lit)] != (lit > 0) for lit in assumptions):
             raise ValueError("trace starts in a contradictory scope")
-        closed, facts = False, []
+        extended = header[2] == "2"
+        closed, facts, clauses = False, [], []
         for index in range(count):
             fields = stream.readline().split()
+            if extended and fields[:1] == ["carry"]:
+                if len(fields) != 4:
+                    raise ValueError("malformed native carry step")
+                row_id, first, second = map(integer, fields[1:])
+                if not 1 <= row_id <= len(rows) or bool(first) != bool(second):
+                    raise ValueError("invalid native carry row or clause")
+                row = rows[row_id - 1]
+                if first:
+                    variables = {abs(literal) for _, literal in row[2]}
+                    clause_vars = {abs(first), abs(second)}
+                    if len(clause_vars) != 2 or not clause_vars <= variables or clause_vars & known.keys():
+                        raise ValueError("carry clause is outside its free row variables")
+                    opposite = {**known, abs(first): first < 0, abs(second): second < 0}
+                    if not absent_adder_model(row, opposite):
+                        raise ValueError("carry clause fails on an allowed original assignment")
+                    clauses.append((first, second))
+                else:
+                    if index + 1 != count or not absent_adder_model(row, known):
+                        raise ValueError("invalid carry contradiction")
+                    closed = True
+                continue
+            if extended:
+                if fields[:1] != ["slack"]:
+                    raise ValueError("unknown pseudo-Boolean trace rule")
+                fields = fields[1:]
             if len(fields) != 2:
                 raise ValueError("malformed pseudo-Boolean trace step")
             row_id, literal = map(integer, fields)
@@ -112,10 +154,10 @@ def replay(path, rows, assumptions):
                 closed = True
         if stream.read().strip():
             raise ValueError("trailing pseudo-Boolean trace data")
-    return closed, facts
+    return closed, facts, clauses
 
 
-def source_query(encoder, rows, units):
+def source_query(encoder, rows, units, clauses=()):
     def land(a, b):
         if not a or not b or a == b ^ 1:
             return 0
@@ -142,6 +184,7 @@ def source_query(encoder, rows, units):
         return 2 * abs(literal) + (literal < 0)
 
     checks = [signal(literal) for literal in units]
+    checks.extend(lor(signal(left), signal(right)) for left, right in clauses)
     for relation, bound, terms in rows:
         upper = sum(weight for weight, _ in terms)
         if bound < 0 or bound > upper:
@@ -188,7 +231,7 @@ def main():
         variables, rows = read_pb(args.source)
         if any(not 0 < abs(lit) <= variables for lit in args.assume):
             raise ValueError("assumption outside weighted input variables")
-        closed, facts = replay(args.trace, rows, args.assume)
+        closed, facts, clauses = replay(args.trace, rows, args.assume)
         if args.witness:
             with args.witness.open() as witness:
                 model = read_model(witness, variables)
@@ -201,7 +244,7 @@ def main():
             raise ValueError("UNSAT validation needs the emitted view, CNF and proof plus exact verifier commands")
 
         def source(encoder):
-            return 0 if closed else source_query(encoder, rows, [*args.assume, *facts])
+            return 0 if closed else source_query(encoder, rows, [*args.assume, *facts], clauses)
 
         if args.work:
             args.work.mkdir()

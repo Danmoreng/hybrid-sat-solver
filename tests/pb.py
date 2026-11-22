@@ -90,6 +90,24 @@ def proofs(exe, directory, source, view):
         answer = run([*solver, f"--pb={mode}", source], 10)
         witness.write_text(answer.stdout)
         run([*check, "--trace", trace, "--witness", witness])
+
+    adder = ("=", 3, [(1, 1), (1, 2), (1, 3), (1, -4), (2, -5)])
+    write(source, 5, [adder])
+    for mode in ("off", "carry"):
+        run([exe, "--pb-input", f"--pb={mode}", "--compile-only", "--emit-view", view, source])
+        graph = read_view(view)
+        for bits in product((False, True), repeat=5):
+            a, b, incoming, total, outgoing = bits
+            assert evaluate(graph, bits) == [int(a) + b + incoming == total + 2 * outgoing]
+    write(source, 5, [adder, ("=", 1, [(1, 1), (1, 5)])])
+    scope = ["--assume", "2", "--assume", "-3"]
+    run([*solver, "--pb=carry", *scope, source], 20)
+    run([*terminal, *scope])
+    original = trace.read_text()
+    assert "carry 1 -5 1\n" in original
+    trace.write_text(original.replace("carry 1 -5 1\n", "carry 1 -5 -1\n", 1))
+    run([*terminal, *scope], 1)
+
     write(source, 1, [(">=", 1, [(maximum, 1), (1, -1)])])
     run([exe, "--pb-input", source], 2)
     write(source, 1, [(">=", 1, [(0, 1)])])

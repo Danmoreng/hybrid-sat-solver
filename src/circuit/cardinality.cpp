@@ -375,7 +375,11 @@ circuit::Graph encode(const System& system, std::span<const int> assumptions, co
             query = builder.land(query, cardinality::literal(assumption));
         }
         for (const auto step : trace.steps) {
-            query = builder.land(query, cardinality::literal(step.literal));
+            auto condition = cardinality::literal(step.literal);
+            if (step.other) {
+                condition = builder.lor(condition, cardinality::literal(step.other));
+            }
+            query = builder.land(query, condition);
         }
     }
     builder.graph.outputs.push_back(query);

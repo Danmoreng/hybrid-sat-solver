@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -66,6 +68,72 @@ bool possible(const Constraint& constraint, std::uint64_t minimum, std::uint64_t
     const auto bound = std::uint64_t(constraint.bound);
     return (constraint.relation == Relation::at_most || maximum >= bound) &&
            (constraint.relation == Relation::at_least || minimum <= bound);
+}
+
+bool full_adder(const Constraint& constraint, const Row& canonical_row) {
+    return constraint.relation == Relation::equal && constraint.bound == 3 &&
+           constraint.terms.size() == 5 && canonical_row.terms.size() == 5 &&
+           std::ranges::count(constraint.terms, std::uint64_t(1), &Term::weight) == 4 &&
+           constraint.total == 6;
+}
+
+std::uint32_t adder_assignments(const Constraint& constraint, std::span<const std::int8_t> assigned) {
+    std::uint32_t feasible = 0;
+    for (unsigned mask = 0; mask < 32; ++mask) {
+        bool compatible = true;
+        std::uint64_t sum = 0;
+        for (std::size_t i = 0; i < constraint.terms.size(); ++i) {
+            const auto [literal, weight] = constraint.terms[i];
+            const auto known = assigned[std::abs(literal)];
+            const bool truth = mask & (1U << i);
+            compatible &= !known || truth == ((known > 0) == (literal > 0));
+            if (truth) {
+                sum += weight;
+            }
+        }
+        if (compatible && sum == 3) {
+            feasible |= std::uint32_t(1) << mask;
+        }
+    }
+    return feasible;
+}
+
+void emit_carry_clauses(const Constraint& constraint, std::size_t row, std::span<const std::int8_t> assigned,
+                        std::set<std::pair<int, int>>& seen, Trace& trace) {
+    const auto feasible = adder_assignments(constraint, assigned);
+    if (!feasible) {
+        trace.steps.push_back({row, 0, 0, true});
+        return;
+    }
+    for (std::size_t i = 0; i < constraint.terms.size(); ++i) {
+        const auto a = constraint.terms[i].literal;
+        if (assigned[std::abs(a)]) {
+            continue;
+        }
+        for (std::size_t j = i + 1; j < constraint.terms.size(); ++j) {
+            const auto b = constraint.terms[j].literal;
+            if (assigned[std::abs(b)]) {
+                continue;
+            }
+            unsigned seen_assignments = 0;
+            for (auto masks = feasible; masks; masks &= masks - 1) {
+                const auto mask = unsigned(std::countr_zero(masks));
+                const auto pair = ((mask >> i) & 1U) + 2 * ((mask >> j) & 1U);
+                seen_assignments |= 1U << pair;
+            }
+            for (unsigned pair = 0; pair < 4; ++pair) {
+                if (seen_assignments & (1U << pair)) {
+                    continue;
+                }
+                const int x = pair & 1 ? -a : a;
+                const int y = pair & 2 ? -b : b;
+                const auto [first, second] = std::minmax(x, y);
+                if (seen.emplace(first, second).second) {
+                    trace.steps.push_back({row, first, second, true});
+                }
+            }
+        }
+    }
 }
 }  // namespace
 
@@ -136,10 +204,13 @@ void require_assumptions(const System& system, std::span<const int> assumptions)
     }
 }
 
-Trace derive(const System& system, std::span<const int> assumptions) {
+Trace derive(const System& system, std::span<const int> assumptions, Method method) {
     require_assumptions(system, assumptions);
     constexpr std::size_t limit = 1'000'000;
     Trace trace;
+    if (method == Method::off) {
+        return trace;
+    }
     std::vector<std::int8_t> assigned(system.variables + 1);
     for (const auto lit : assumptions) {
         auto& value = assigned[std::abs(lit)];
@@ -207,13 +278,37 @@ Trace derive(const System& system, std::span<const int> assumptions) {
             }
         }
     } while (old != trace.steps.size());
+    if (method == Method::carry) {
+        std::set<std::pair<int, int>> seen;
+        for (std::size_t index = 0; index < rows.size(); ++index) {
+            const auto& constraint = system.constraints[index];
+            if (!full_adder(constraint, rows[index])) {
+                continue;
+            }
+            if (!charge(520)) {
+                return trace;
+            }
+            emit_carry_clauses(constraint, index + 1, assigned, seen, trace);
+            if (trace.contradiction()) {
+                return trace;
+            }
+        }
+    }
     return trace;
 }
 
 void write_trace(const Trace& trace, std::ostream& output) {
-    output << "p pb-slack 1 " << trace.steps.size() << '\n';
+    const bool extended = std::ranges::any_of(trace.steps, &Step::carry);
+    output << "p pb-slack " << (extended ? 2 : 1) << ' ' << trace.steps.size() << '\n';
     for (const auto step : trace.steps) {
-        output << step.row << ' ' << step.literal << '\n';
+        if (extended) {
+            output << (step.carry ? "carry " : "slack ");
+        }
+        output << step.row << ' ' << step.literal;
+        if (step.carry) {
+            output << ' ' << step.other;
+        }
+        output << '\n';
     }
 }
 
