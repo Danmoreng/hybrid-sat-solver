@@ -19,6 +19,8 @@ PROFILES = {
     "cms-parity": ("cryptominisat", "xlrup"),
     "cms-native": ("cryptominisat", "xlrup"),
 }
+CNF_RECOVERY = {f"cnf-circuit-{mode}": mode for mode in ("off", "word", "wide")}
+PROFILES.update({profile: ("candidate", "drat") for profile in CNF_RECOVERY})
 XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail", "pivot",
                                            "pivot-sparse", "pivot-auto")}
 XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail", "pivot", "pivot-sparse", "pivot-auto")})
@@ -104,6 +106,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
     exe = artifacts[tool]["path"]
     if tool == "candidate":
         flags = []
+        if profile in CNF_RECOVERY:
+            flags.append(f"--cnf-circuit={CNF_RECOVERY[profile]}")
         if profile in XOR_MODES:
             flags.extend([f"--xor={XOR_MODES[profile]}", "--proof-format=xor"])
         if profile in SPLIT_XOR:

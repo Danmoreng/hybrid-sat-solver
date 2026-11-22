@@ -202,6 +202,47 @@ def counting_cases(directory, paths):
                 assert disabled["exit_code"] == 20 and "counting_stats" not in (job / "off.stderr").read_text()
 
 
+def recovered_circuit_cases(directory, paths):
+    # The only satisfying input assignment fixes every primary input, including high bits.
+    variables = 11
+    previous = 1
+    rows = []
+    for x in range(2, variables + 1):
+        out = x + variables - 1
+        rows.extend([[-out, previous], [-out, x], [out, -previous, -x]])
+        previous = out
+    rows.append([previous])
+    n = previous
+    rng = random.Random(17251)
+    change = [0, *rng.sample(range(1, n + 1), n)]
+    for i in range(1, n + 1, 2):
+        change[i] = -change[i]
+
+    # A pair of mutually dependent gates plus a free input has no topological order.
+    cycle = []
+    for x, y in ((1, 2), (2, 1)):
+        cycle.extend([[-x, y], [-x, 3], [x, -y, -3]])
+    cycle.append([1])
+    for name, clauses, count, expected, recovered in (
+            ("last", rows, n, "SAT", True),
+            ("inconsistent", rows + [[-1]], n, "UNSAT", True),
+            ("incomplete", rows[1:], n, "SAT", False),
+            ("cycle", cycle, 3, "SAT", False)):
+        shuffled = [[change[abs(v)] if v > 0 else -change[-v] for v in clause]
+                    for clause in clauses] if count == n else [clause.copy() for clause in clauses]
+        for clause in shuffled:
+            rng.shuffle(clause)
+        rng.shuffle(shuffled)
+        formula = directory / f"gates-{name}.cnf"
+        formula.write_text(encode(count, shuffled))
+        for mode in ("off", "word", "wide"):
+            job = directory / f"gates-{name}-{mode}"
+            result = run_case(f"cnf-circuit-{mode}", paths, formula, job, LIMITS, expected=expected)
+            assert result["event"] == "SOLVED", result
+            log = (job / "solver.stderr").read_text()
+            assert ("c recovered_circuit " in log) == (recovered and mode != "off"), log
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
@@ -215,6 +256,7 @@ def main():
         directory = Path(tmp)
         checks(directory, paths)
         counting_cases(directory, paths)
+        recovered_circuit_cases(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

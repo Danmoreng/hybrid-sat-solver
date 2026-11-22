@@ -5,7 +5,9 @@
 #include <cstdlib>
 
 namespace circuit {
-std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions, std::size_t& batches) {
+namespace {
+template<std::size_t words>
+std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, std::size_t& batches) {
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
     if ((graph.inputs > 17 && assumptions.empty()) || graph.nodes.size() > 100'000 || graph.outputs.size() != 1) {
@@ -29,24 +31,34 @@ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<con
     }
     const auto assignments = std::size_t{1} << free.size();
     const auto limit = std::min((assignments + 63) / 64, gate_budget / graph.nodes.size());
-    std::vector<std::uint64_t> values(graph.nodes.size());
-    for (std::size_t i = 0; i < model.size(); ++i) values[i + 1] = -std::uint64_t(model[i] > 0);
+    using Block = std::array<std::uint64_t, words>;
+    std::vector<Block> values(graph.nodes.size());
+    for (std::size_t i = 0; i < model.size(); ++i) values[i + 1].fill(-std::uint64_t(model[i] > 0));
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
-        values[free[i] + 1] = columns[i];
+        values[free[i] + 1].fill(columns[i]);
     }
-    const auto read = [&](Signal lit) { return lit & 1 ? ~values[lit / 2] : values[lit / 2]; };
-    for (std::size_t block = 0; block < limit; ++block) {
-        ++batches;
+    for (std::size_t block = 0; block < limit; block += words) {
+        const auto used = std::min(words, limit - block);
+        batches += used;
         for (std::size_t i = columns.size(); i < free.size(); ++i) {
-            values[free[i] + 1] = -std::uint64_t((block >> (i - columns.size())) & 1);
+            for (std::size_t w = 0; w < words; ++w)
+                values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
         }
         for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
             const auto& [op, args] = graph.nodes[i];
-            values[i] = evaluate_gate(op, read(args[0]), read(args[1]), read(args[2]));
+            const auto [a, b, c] = args;
+            const auto& left = values[a / 2];
+            const auto& right = values[b / 2];
+            const auto& third = values[c / 2];
+            const auto inverted = [](Signal pin) { return -std::uint64_t(pin & 1); };
+            for (std::size_t w = 0; w < words; ++w)
+                values[i][w] = evaluate_gate(op, left[w] ^ inverted(a), right[w] ^ inverted(b), third[w] ^ inverted(c));
         }
-        const auto hits = read(graph.outputs.front());
-        if (hits) {
-            const auto assignment = 64 * block + std::countr_zero(hits);
+        const Signal root = graph.outputs.front();
+        for (std::size_t w = 0; w < used; ++w) {
+            const auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
+            if (!hits) continue;
+            const auto assignment = 64 * (block + w) + std::countr_zero(hits);
             for (std::size_t i = 0; i < free.size(); ++i) {
                 const int variable = static_cast<int>(free[i] + 1);
                 model[free[i]] = (assignment >> i) & 1 ? variable : -variable;
@@ -55,5 +67,12 @@ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<con
         }
     }
     return std::nullopt;
+}
+}  // namespace
+
+std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
+                                                std::size_t& batches, bool wide) {
+    if (wide && graph.inputs >= 9) return search<8>(graph, assumptions, batches);
+    return search<1>(graph, assumptions, batches);
 }
 }  // namespace circuit

@@ -4,6 +4,7 @@
 #include "backend.hpp"
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
+#include "circuit/recover.hpp"
 #include "decomposition.hpp"
 #include "counting.hpp"
 #include "dimacs.hpp"
@@ -35,6 +36,7 @@ constexpr auto usage =
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
+    "CNF gate recovery: --cnf-circuit=off|word|wide\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
@@ -82,6 +84,7 @@ int main(int argc, char** argv) {
         bool native_xnf = false;
         std::optional<bool> packed;
         bool counting = true;
+        auto recovery = circuit::Recovery::wide;
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
@@ -90,7 +93,12 @@ int main(int argc, char** argv) {
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
-            if (token == "--counting=off" || token == "--counting=auto") {
+            if (token.starts_with("--cnf-circuit=")) {
+                constexpr std::array names{"off", "word", "wide"};
+                const auto match = std::ranges::find(names, token.substr(14));
+                if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
+                recovery = static_cast<circuit::Recovery>(match - names.begin());
+            } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
             } else if (token == "--packed=off" || token == "--packed=auto") {
                 packed = token == "--packed=auto";
@@ -429,6 +437,17 @@ int main(int argc, char** argv) {
         }
         decomposition::Stats partition;
         SolveResult result{};
+        if (recovery != circuit::Recovery::off && !circuit_input.enabled && !scoped_dimacs &&
+            !options.hybrid_proof && decompose == decomposition::Mode::off) {
+            const auto begin = std::chrono::steady_clock::now();
+            circuit::RecoveryStats stats;
+            witness = circuit::recover_witness(original, recovery, stats);
+            packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+            if (stats.gates) {
+                std::cerr << "c recovered_circuit gates=" << stats.gates << " inputs=" << stats.inputs
+                          << " batches=" << stats.batches << " witness=" << bool(witness) << '\n';
+            }
+        }
         const auto counting_start = std::chrono::steady_clock::now();
         if (witness) {
             if (options.proof) {

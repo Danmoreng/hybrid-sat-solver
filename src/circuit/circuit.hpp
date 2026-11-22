@@ -49,7 +49,8 @@ inline std::uint64_t evaluate_gate(Op op, std::uint64_t a, std::uint64_t b, std:
     return op == Op::conjunction ? a & b : op == Op::parity ? a ^ b : (a & b) | (~a & c);
 }
 
-std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, std::size_t& batches);
+std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, std::size_t& batches,
+                                               bool wide = false);
 Graph read_aiger(std::istream& stream);
 void write_aig(const Graph& graph, std::ostream& out);
 void write_view(const Graph& graph, std::ostream& out);
