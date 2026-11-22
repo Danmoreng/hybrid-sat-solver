@@ -75,8 +75,8 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     CaDiCaL::Solver solver;
     solver.set("quiet", 1);
     const bool trail = options.mode == Mode::rebuild || options.mode == Mode::trail;
-    if (trail || options.hybrid_proof) {
-        // This implementation follows a stack trail with no retained assignments above a backjump.
+    if (options.disable_chronological_backtracking()) {
+        // The XOR propagator follows a stack trail without retained assignments above a backjump.
         solver.set("chrono", 0);
     }
     if (drat && (!proof || !solver.trace_proof(proof.get(), options.proof))) {

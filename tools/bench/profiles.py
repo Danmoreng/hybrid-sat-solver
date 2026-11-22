@@ -26,6 +26,11 @@ DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
+PROOF_POLICY = {"adaptive-xor-chrono": ("xor", "backend"),
+                "adaptive-auto-nochrono": ("auto", "off"),
+                "adaptive-auto": ("auto", "backend")}
+PROFILES.update({profile: ("candidate", "component") for profile in PROOF_POLICY})
+PROOF_CONTROLS = ("policy-adaptive", *PROOF_POLICY)
 CONFIGS = {
     "baselines": ("candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "native": ("cms-native",),
@@ -38,6 +43,8 @@ CONFIGS = {
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "frozen-native": ("policy-adaptive", "xor-native-off", "cms-native"),
     "public-cnf": ("policy-adaptive", "candidate", "cadical-full", "kissat", "cms-parity"),
+    "proof-policy": (*PROOF_CONTROLS, "candidate"),
+    "proof-policy-native": (*PROOF_CONTROLS, "xor-native-off"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -54,6 +61,9 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in POLICY:
             flags.extend([f"--policy={POLICY[profile]}", "--proof-format=xor"])
+        if profile in PROOF_POLICY:
+            proof_mode, chrono = PROOF_POLICY[profile]
+            flags.extend(["--policy=adaptive", f"--proof-format={proof_mode}", f"--cdcl-chrono={chrono}"])
         if native:
             flags.append("--native-xor")
         return [exe, *flags, "--proof", proof, formula]
@@ -162,9 +172,11 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
     xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
-    policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if profile in POLICY else None
+    policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     row = {
         "policy_stats": dict(item.split("=") for item in policy[1].split()) if policy else None,
+        "proof_stats": dict(item.split("=") for item in proof_stats[1].split()) if proof_stats else None,
         "component_stats": {k: int(v) for k, v in (item.split("=") for item in part[1].split())}
         if part else None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}

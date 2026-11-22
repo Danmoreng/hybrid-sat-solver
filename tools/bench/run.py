@@ -24,6 +24,7 @@ SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
                  "xor": "xor", "xor-native": "xor-native",
                  "components": "components", "components-native": "components-native",
                  "policy": "policy", "policy-native": "policy-native",
+                 "proof-policy": "proof-policy", "proof-policy-native": "proof-policy-native",
                  "analogue30": "frozen-cnf", "analogue30-native": "frozen-native",
                  "sat2026": "frozen-cnf",
                  **dict.fromkeys(PUBLIC_TIMEOUTS, "public-cnf")}
@@ -166,7 +167,10 @@ def diagnostic_counters(directory):
 def run(args):
     native = args.suite.endswith("-native")
     diagnostic = args.config == "gauss"
-    need(SUITE_CONFIGS[args.suite] == args.config, "configuration is incompatible with suite")
+    choices = {SUITE_CONFIGS[args.suite]}
+    if args.suite == "public-development":
+        choices.add("proof-policy")
+    need(args.config in choices, "configuration is incompatible with suite")
     need(args.cpu in os.sched_getaffinity(0), "selected CPU is outside allowed affinity")
     need(not diagnostic or args.repetitions == 1, "a capability diagnostic needs exactly one repetition")
     extended = args.suite in PUBLIC_TIMEOUTS

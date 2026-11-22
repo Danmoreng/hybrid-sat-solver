@@ -25,12 +25,13 @@
 namespace {
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail] [--native-xor] "
-    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n"
+    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|auto] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
     "Selection: --policy=off|fixed|always|adaptive\n"
+    "CDCL experiment: --cdcl-chrono=off|backend\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -116,8 +117,17 @@ int main(int argc, char** argv) {
                 options.native = true;
             } else if (token.starts_with("--proof-format=")) {
                 proof_format = token.substr(15);
-                if (proof_format != "drat" && proof_format != "xor") {
+                if (proof_format != "drat" && proof_format != "xor" && proof_format != "auto") {
                     throw std::runtime_error("unknown proof format");
+                }
+            } else if (token.starts_with("--cdcl-chrono=")) {
+                const auto value = token.substr(14);
+                if (value == "off") {
+                    options.chronological = ChronologicalBacktracking::off;
+                } else if (value == "backend") {
+                    options.chronological = ChronologicalBacktracking::backend;
+                } else {
+                    throw std::runtime_error("unknown CDCL chronological backtracking setting");
                 }
             } else if (token == "--proof" && index + 2 < argc) {
                 if (options.proof) {
@@ -148,13 +158,12 @@ int main(int argc, char** argv) {
         if (circuit_input.enabled && options.native) {
             throw std::runtime_error("choose either native CNF-XOR or AIGER");
         }
-        const bool needs_hybrid_proof = options.mode != parity::Mode::off ||
-                                        options.native || (!circuit_input.enabled && !options.assumptions.empty()) ||
-                                        selection.has_value();
-        if (options.proof && needs_hybrid_proof && proof_format == "drat") {
+        const bool scoped_dimacs = options.native || (!circuit_input.enabled && !options.assumptions.empty());
+        const bool force_hybrid = proof_format == "xor" || (selection.has_value() && proof_format != "auto");
+        if (options.proof && (options.mode != parity::Mode::off || scoped_dimacs || force_hybrid) &&
+            proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
-        options.hybrid_proof = needs_hybrid_proof || proof_format == "xor";
 
         std::ios::sync_with_stdio(false);
         const auto start = std::chrono::steady_clock::now();
@@ -166,8 +175,9 @@ int main(int argc, char** argv) {
             std::filesystem::equivalent(options.proof, argv[argc - 1])) {
             throw std::runtime_error("proof output refers to the input file");
         }
-        const bool bind_certificate = options.proof &&
-            (options.hybrid_proof || decompose != decomposition::Mode::off);
+        const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
+            options.mode != parity::Mode::off || decompose != decomposition::Mode::off);
+        std::optional<std::istringstream> snapshot;
         std::string digest;
         Cnf original;
         circuit::Stats circuit_stats;
@@ -221,18 +231,10 @@ int main(int argc, char** argv) {
             if (circuit_input.compile_only) {
                 return 0;
             }
-            if (bind_certificate) {
-                std::ostringstream encoded;
-                circuit::write_cnf(original, encoded);
-                digest = input_digest(encoded.str());
-                options.digest = digest;
-            }
-        } else if (bind_certificate) {
+        } else if (may_bind_certificate) {
             std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-            digest = input_digest(contents);
-            options.digest = digest;
-            std::istringstream snapshot(std::move(contents));
-            original = read_dimacs(snapshot, options.native);
+            snapshot.emplace(std::move(contents));
+            original = read_dimacs(*snapshot, options.native);
         } else {
             original = read_dimacs(input, options.native);
         }
@@ -264,6 +266,26 @@ int main(int argc, char** argv) {
                       << " covered_clauses=" << decision.covered_clauses
                       << " explicit_xor=" << explicit_xor << " explicit_decompose=" << explicit_decomposition << '\n';
         }
+        const auto bind_start = std::chrono::steady_clock::now();
+        options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
+        if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off)) {
+            if (snapshot) {
+                digest = input_digest(snapshot->view());
+            } else {
+                std::ostringstream encoded;
+                circuit::write_cnf(original, encoded);
+                digest = input_digest(encoded.view());
+            }
+            options.digest = digest;
+        }
+        snapshot.reset();
+        const auto bind_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - bind_start).count();
+        if (selection || options.chronological != ChronologicalBacktracking::compatible) {
+            std::cerr << "c proof_stats format="
+                      << (options.hybrid_proof ? "hybrid" : "drat")
+                      << " requested=" << bool(options.proof)
+                      << " chrono_disabled=" << options.disable_chronological_backtracking() << '\n';
+        }
         decomposition::Stats partition;
         SolveResult result = decompose == decomposition::Mode::off
             ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
@@ -292,7 +314,7 @@ int main(int argc, char** argv) {
             std::cout << (result.status == 20 ? "s UNSATISFIABLE\n" : "s UNKNOWN\n");
         }
         std::cerr << std::setprecision(10) << "c phase_seconds"
-                  << " parse=" << parse_seconds << " selector=" << selector_seconds
+                  << " parse=" << parse_seconds << " selector=" << selector_seconds << " bind=" << bind_seconds
                   << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
                   << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds << '\n';
         if (options.mode != parity::Mode::off) {

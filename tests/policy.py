@@ -47,6 +47,25 @@ def main():
         assert "reason=native_mixed xor=trail decompose=off" in result.stderr
         result = run([*command, "--native-xor", "--xor=off", "--decompose=exact", source], {10})
         assert "reason=native_mixed xor=off decompose=exact" in result.stderr
+
+        auto = [*command, "--proof-format=auto", "--proof", proof]
+        query(source, 2, [(False, clause) for clause in ([1, 2], [1, -2], [-1, 2], [-1, -2])])
+        result = run([*auto, source], {20})
+        assert "format=drat requested=1 chrono_disabled=0" in result.stderr
+        assert proof.read_bytes() and not proof.read_bytes().startswith(b"hybrid-")
+        run(check, {0})
+        result = run([*auto, "--cdcl-chrono=off", source], {20})
+        assert "format=drat requested=1 chrono_disabled=1" in result.stderr
+        run(check, {0})
+        scope = ["--assume", "1"]
+        run([*auto, *scope, source], {20})
+        assert proof.read_bytes().startswith(b"hybrid-xlrup ")
+        run([*check, *scope], {0})
+        query(source, 6, terms + parity([1, 2, 3], False) + [(False, [5, 6])])
+        result = run([*auto, "--cdcl-chrono=backend", source], {20})
+        assert "reason=clausal_mixed xor=trail" in result.stderr
+        assert "format=hybrid requested=1 chrono_disabled=1" in result.stderr
+        run(check, {0})
     print("Policy coverage, native decisions, overrides and independent proofs passed.")
 
 

@@ -1,0 +1,10 @@
+[
+  {"id": "proof-pigeonhole6", "family": "ordinary-cnf", "kind": "pigeonhole", "holes": 6},
+  {"id": "proof-pigeonhole7", "family": "ordinary-cnf", "kind": "pigeonhole", "holes": 7},
+  {"id": "proof-planted", "family": "ordinary-cnf", "kind": "planted", "variables": 235, "count": 1058, "seed": 442031},
+  {"id": "proof-affine-sat", "family": "affine", "kind": "tseitin", "vertices": 50, "seed": 442037, "sat": true},
+  {"id": "proof-affine-unsat", "family": "affine", "kind": "tseitin", "vertices": 64, "seed": 442041, "sat": false},
+  {"id": "proof-guarded-sat", "family": "mixed", "kind": "tseitin", "vertices": 40, "seed": 442043, "guarded": true, "sat": true},
+  {"id": "proof-guarded-unsat", "family": "mixed", "kind": "tseitin", "vertices": 58, "seed": 442049, "guarded": true, "sat": false},
+  {"id": "proof-parts-unsat", "family": "affine", "kind": "affine-parts", "count": 7, "variables": 68, "rows": 48, "seed": 442057, "contradiction": true}
+]

@@ -5,13 +5,22 @@
 #include <string_view>
 #include <vector>
 
+enum class ChronologicalBacktracking { compatible, off, backend };
+
 struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
+    ChronologicalBacktracking chronological = ChronologicalBacktracking::compatible;
     bool native = false;
     bool hybrid_proof = false;
     const char* proof = nullptr;
     std::string_view digest;
     std::vector<int> assumptions;
+
+    bool disable_chronological_backtracking() const {
+        return mode == parity::Mode::rebuild || mode == parity::Mode::trail ||
+               chronological == ChronologicalBacktracking::off ||
+               (chronological == ChronologicalBacktracking::compatible && hybrid_proof);
+    }
 };
 
 struct SolveResult {

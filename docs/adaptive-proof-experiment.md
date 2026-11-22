@@ -1,0 +1,11 @@
+# Adaptive proof and backtracking experiment
+
+The public development baseline isolates a gap on ordinary CNF. The same adaptive selector declined parity on scc, where the default candidate verified in 5.6 s and adaptive in 11.8 s. The default candidate also verified ntil within 30 s. Compare proof format and CaDiCaL chronological backtracking independently on those cases and on small seeded controls. Use the same candidate executable, original bytes, checker policies and CPU within each pair.
+
+For an unscoped clausal query where the effective decision uses no XOR, use binary DRAT in the auto profile. Keep bound hybrid proofs where the selected mode, native equations or assumptions require them. Preserve exact input binding and the callable legacy profile. Compare a two-by-two set with explicit hybrid versus automatic proof and disabled versus default chronological backtracking. Force compatible stack backtracking for trail propagation. Include the plain candidate as the integration control.
+
+The gate requires independently checked answers, no loss on affine or mixed controls, and a reproducible gain or extra verified answer on ordinary CNF. Store the selected proof format and effective search option with the phase timings. All existing proof formats and direct scope tests remain valid. Use development inputs only.
+
+The proof change is opt-in with `--proof-format=auto`. Both proof modes use the same input snapshot wherever the policy may select algebra. Automatic DRAT skips the SHA-256 computation when no certificate binding is needed. Chronological backtracking is separately controlled by `--cdcl-chrono=off|backend`; trail propagation always uses stack-compatible backtracking. The ordinary, native and mixed trials remain independent timing regimes.
+
+Use the eight synthetic cases in `benchmarks/proof-policy.json` and their five paired native forms. Run four repetitions on CPU 3 with two seconds per solver invocation. The two public repeats use one invocation per configuration on each of the previously observed development cases `scc` and `ntil`, with 30 seconds for solving and 180 seconds for checking. They are explicitly diagnostic development comparisons. The true confirmation split remains reserved.

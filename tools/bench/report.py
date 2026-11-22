@@ -75,6 +75,7 @@ def report(directory):
         print("| " + " | ".join([name, *cells]) + " |")
 
     if run["suite"] in {"xor", "xor-native", "components", "components-native", "policy",
+                        "proof-policy", "proof-policy-native",
                         "policy-native", "analogue30", "analogue30-native"}:
         families = sorted({row["source_family"] for row in rows})
         print("\n## Per-family median PAR-2 in seconds and verified trial count\n")

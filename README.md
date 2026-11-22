@@ -143,3 +143,7 @@ python3 tools/bench/run.py --suite policy-native --config policy-native --cpu 3 
 ## Frozen evaluation
 
 The [M12 report](docs/m12-results.md) compares the standard release, adaptive profile and pinned baselines on identical CNF, original circuit and native XOR inputs, and fresh GF(2) kernels. It includes the 30-case analogue and a deterministic official SAT Competition sample. The [reproduction protocol](docs/m12-reproduce.md) gives the rebuild and evaluation commands, and the [portable trial tables](docs/m12-data/README.md) preserve all outcomes.
+
+### Proof format selection
+
+`--policy=adaptive --proof-format=auto` writes binary DRAT for an unscoped clausal query when the effective policy selects pure CDCL. It uses certified hybrid output for XOR or scoped DIMACS and supports decomposition proof bundles. The component checker accepts each of these formats. `--cdcl-chrono=backend` and `--cdcl-chrono=off` expose separate controls for the proof-format ablation. Search-time XOR propagation retains its stack-compatible backtracking.
