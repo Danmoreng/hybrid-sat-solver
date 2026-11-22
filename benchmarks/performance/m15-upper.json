@@ -1,0 +1,182 @@
+{
+  "format": "cnf",
+  "order_seed": 220261274,
+  "cases": [
+    {
+      "id": "random4-799-150401",
+      "family": "random4-upper",
+      "seed": 150401,
+      "variables": 78,
+      "clauses": 799,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-799-150401.cnf",
+          "sha256": "df8833b3629cd9c1d42fab5f07c3a4347b2188434827b55b779e49ad88c353b4"
+        }
+      }
+    },
+    {
+      "id": "random4-799-150402",
+      "family": "random4-upper",
+      "seed": 150402,
+      "variables": 78,
+      "clauses": 799,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-799-150402.cnf",
+          "sha256": "081547d6011e52de0bc2245a2956497c56cfae69ad8d332e754743d0b8a3080a"
+        }
+      }
+    },
+    {
+      "id": "random4-799-150403",
+      "family": "random4-upper",
+      "seed": 150403,
+      "variables": 78,
+      "clauses": 799,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-799-150403.cnf",
+          "sha256": "2559a026dd130d4f3e4b3cc9fdcd3997cd990a311a329dfd8ec6a16ab3ffa4bb"
+        }
+      }
+    },
+    {
+      "id": "random4-799-150404",
+      "family": "random4-upper",
+      "seed": 150404,
+      "variables": 78,
+      "clauses": 799,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-799-150404.cnf",
+          "sha256": "3f8fefa0c68b964605e62de98928c670e3c96571e50955f645b2bac2b41b7c76"
+        }
+      }
+    },
+    {
+      "id": "random4-799-150405",
+      "family": "random4-upper",
+      "seed": 150405,
+      "variables": 78,
+      "clauses": 799,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-799-150405.cnf",
+          "sha256": "a38aec09fc8e14e27396e92bd83317b0ab704620639d5bad984691f32690d9bf"
+        }
+      }
+    },
+    {
+      "id": "random4-818-150420",
+      "family": "random4-upper",
+      "seed": 150420,
+      "variables": 78,
+      "clauses": 818,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-818-150420.cnf",
+          "sha256": "c81972e95fd980a840949431685df4829851e2d58bf997d301e0573dc5306700"
+        }
+      }
+    },
+    {
+      "id": "random4-818-150421",
+      "family": "random4-upper",
+      "seed": 150421,
+      "variables": 78,
+      "clauses": 818,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-818-150421.cnf",
+          "sha256": "3b0de128a638d828bbd5ae58086e2d8fcd577b28a9a195c4920a5749eb574f5f"
+        }
+      }
+    },
+    {
+      "id": "random4-818-150422",
+      "family": "random4-upper",
+      "seed": 150422,
+      "variables": 78,
+      "clauses": 818,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-818-150422.cnf",
+          "sha256": "a28bc6b6092f4a6eda7381cd7f85ee53ab0984432a1d185593dddf246acc72e5"
+        }
+      }
+    },
+    {
+      "id": "random4-818-150423",
+      "family": "random4-upper",
+      "seed": 150423,
+      "variables": 78,
+      "clauses": 818,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-818-150423.cnf",
+          "sha256": "9764ce2b15bd37dacd006bfc4a1f135fa262ca3d81890f3f50512824978850dc"
+        }
+      }
+    },
+    {
+      "id": "random4-818-150424",
+      "family": "random4-upper",
+      "seed": 150424,
+      "variables": 78,
+      "clauses": 818,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "random4-818-150424.cnf",
+          "sha256": "566de619386dfcad7be8eff08acfea95ce8a116381705f758eea5c84dc5b954c"
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "ordinary": {
+      "backend": "adaptive-structured-gated"
+    },
+    "walk": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--local-search=4cnf-walk"
+        ]
+      }
+    },
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--local-search=4cnf-phases"
+        ]
+      }
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "cadical-full": {
+      "backend": "cadical-full"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 19800
+}

@@ -1,5 +1,6 @@
 #include "backend.hpp"
 #include "algebra/propagator.hpp"
+#include "walk.hpp"
 #include "xor_certificate.hpp"
 
 #include <cadical.hpp>
@@ -40,6 +41,26 @@ bool eligible_initial_walk(const Cnf& formula, const SolveOptions& options) {
         }
     }
     return true;
+}
+
+int solve_in_stages(CaDiCaL::Solver& solver, std::span<const int> assignment, std::int64_t conflict_limit,
+                    std::int64_t& seed_conflicts) {
+    constexpr std::int64_t first_stage = 64;
+    const auto budget = conflict_limit > 0 ? std::min(first_stage, conflict_limit) : first_stage;
+    for (const int literal : assignment) {
+        solver.phase(literal);
+    }
+    solver.limit("conflicts", budget);
+    const int status = solver.solve();
+    seed_conflicts = solver.get_statistic_value("conflicts");
+    if (status || (conflict_limit > 0 && seed_conflicts >= conflict_limit)) {
+        return status;
+    }
+    for (const int literal : assignment) {
+        solver.unphase(std::abs(literal));
+    }
+    solver.limit("conflicts", conflict_limit > 0 ? conflict_limit - seed_conflicts : -1);
+    return solver.solve();
 }
 }
 
@@ -90,6 +111,29 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         stats.root_clauses = root.size();
     }
     const auto algebra = Clock::now();
+    const bool seed_phases = options.local_search == LocalSearch::four_phases;
+    const bool resume_only = options.local_search == LocalSearch::four_resume;
+    const bool four = options.local_search == LocalSearch::four_walk || seed_phases || resume_only;
+    WalkResult walk;
+    double walk_seconds = 0;
+    if (four && options.mode == Mode::off && !options.native && !options.hybrid_proof && options.assumptions.empty()) {
+        walk = walk_four_cnf(original);
+        walk_seconds = seconds(algebra, Clock::now());
+        if (!walk.assignment.empty() && !walk.best) {
+            if (options.proof) {
+                auto* proof = std::fopen(options.proof, "wb");
+                if (!proof || std::fclose(proof)) {
+                    throw std::runtime_error("could not create SAT proof placeholder");
+                }
+            }
+            SearchStats search;
+            search.walk_work = walk.work;
+            search.walk_initial = walk.initial;
+            return {10, std::move(walk.assignment), seconds(start, algebra), 0,
+                    seconds(algebra, Clock::now()), 0, stats, search};
+        }
+    }
+    const auto loading = Clock::now();
 
     const auto close_file = [](std::FILE* file) { std::fclose(file); };
     const bool drat = options.proof && !options.hybrid_proof;
@@ -102,7 +146,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         solver.set("walk", 0);
     }
     const bool small_walk = options.local_search == LocalSearch::initial_small ||
-        (options.local_search == LocalSearch::adaptive && eligible_initial_walk(original, options));
+        ((options.local_search == LocalSearch::adaptive || four) && eligible_initial_walk(original, options));
     int walk_ticks = 0;
     if (small_walk) {
         walk_ticks = 25'000;
@@ -160,7 +204,10 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (walk_ticks) {
         solver.limit("localsearch", 1);
     }
-    const int status = solver.solve();
+    const bool staged = (seed_phases || resume_only) && walk.best < walk.initial;
+    const auto phases = seed_phases ? std::span<const int>(walk.assignment) : std::span<const int>{};
+    std::int64_t seed_conflicts = 0;
+    const int status = staged ? solve_in_stages(solver, phases, options.conflict_limit, seed_conflicts) : solver.solve();
     const auto search_completed = Clock::now();
     if (certificate) {
         certificate->finish();
@@ -186,9 +233,10 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     SearchStats search;
     if (options.local_search) {
         search = {solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
-                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks};
+                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks,
+                  walk.work, walk.initial, walk.best, seed_conflicts};
     }
-    return {status, std::move(model), seconds(start, algebra), seconds(algebra, loaded),
-            seconds(loaded, solved), seconds(solved, Clock::now()), stats, search,
+    return {status, std::move(model), seconds(start, algebra), seconds(loading, loaded),
+            walk_seconds + seconds(loaded, solved), seconds(solved, Clock::now()), stats, search,
             seconds(search_completed, solved)};
 }

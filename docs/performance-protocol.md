@@ -15,6 +15,7 @@ The [reserved public inventory](../benchmarks/performance/public-reserved.json) 
 - [Frozen baseline](performance/baseline-results.md)
 - [M13 · Arithmetic proofs](performance/m13-arithmetic.md)
 - [M14 · Startup](performance/m14-startup.md), [input](performance/m14-input.md) and [batch CLI](performance/m14-batch.md)
+- [M15 · Bounded 4-CNF search and phases](performance/m15-four.md)
 
 ## Reproduction
 

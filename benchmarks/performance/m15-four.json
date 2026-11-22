@@ -1,0 +1,330 @@
+{
+  "format": "cnf",
+  "order_seed": 220261138,
+  "cases": [
+    {
+      "id": "random4-686-150131",
+      "family": "random4",
+      "seed": 150131,
+      "variables": 78,
+      "clauses": 686,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-686-150131.cnf",
+          "sha256": "c92d93d4d3fa635c7773df49b7c913ccaa72f94114528b64f61e3ed8f5bad419"
+        }
+      }
+    },
+    {
+      "id": "random4-686-150132",
+      "family": "random4",
+      "seed": 150132,
+      "variables": 78,
+      "clauses": 686,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-686-150132.cnf",
+          "sha256": "b20a6e982d45ae9584369f81dfab555eb81365a9c90bbfd6a18819c96c41e828"
+        }
+      }
+    },
+    {
+      "id": "random4-686-150133",
+      "family": "random4",
+      "seed": 150133,
+      "variables": 78,
+      "clauses": 686,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-686-150133.cnf",
+          "sha256": "09f5591792daa34588fca69197e5f92a1d2a1f82521c6b49fc8325ecd28e690d"
+        }
+      }
+    },
+    {
+      "id": "random4-686-150134",
+      "family": "random4",
+      "seed": 150134,
+      "variables": 78,
+      "clauses": 686,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-686-150134.cnf",
+          "sha256": "59b4307960380f63c0a8e5d125c6e6f71eaf6463bff2f043af03b92f8bb8c4ff"
+        }
+      }
+    },
+    {
+      "id": "random4-725-150143",
+      "family": "random4",
+      "seed": 150143,
+      "variables": 78,
+      "clauses": 725,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-725-150143.cnf",
+          "sha256": "280be13e4fe7c82fb85f82c637c68cec829e66ea8f6a66ebdf0ff79a604e5aad"
+        }
+      }
+    },
+    {
+      "id": "random4-725-150144",
+      "family": "random4",
+      "seed": 150144,
+      "variables": 78,
+      "clauses": 725,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-725-150144.cnf",
+          "sha256": "6ae0711a3a849ffa5c269927c4f563721bdb32efaaaeea9a83afa063e6dcc051"
+        }
+      }
+    },
+    {
+      "id": "random4-725-150145",
+      "family": "random4",
+      "seed": 150145,
+      "variables": 78,
+      "clauses": 725,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-725-150145.cnf",
+          "sha256": "64337aae028313a00894279413b5ea2b8572605560f61abf045599b6a65ce248"
+        }
+      }
+    },
+    {
+      "id": "random4-725-150146",
+      "family": "random4",
+      "seed": 150146,
+      "variables": 78,
+      "clauses": 725,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-725-150146.cnf",
+          "sha256": "756fcfb8e082b1950ca46d0c748ccc4f56ef9ba21f7c87db336aa04dbee23080"
+        }
+      }
+    },
+    {
+      "id": "random4-764-150155",
+      "family": "random4",
+      "seed": 150155,
+      "variables": 78,
+      "clauses": 764,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-764-150155.cnf",
+          "sha256": "beeeacbe57543c2803260f676b346689648647ee9c27d0385635b4895818f0c1"
+        }
+      }
+    },
+    {
+      "id": "random4-764-150156",
+      "family": "random4",
+      "seed": 150156,
+      "variables": 78,
+      "clauses": 764,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-764-150156.cnf",
+          "sha256": "2c281271519afe6436891addf60b9afcc312b08b6fcbe6ad9648a6131c62cc81"
+        }
+      }
+    },
+    {
+      "id": "random4-764-150157",
+      "family": "random4",
+      "seed": 150157,
+      "variables": 78,
+      "clauses": 764,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-764-150157.cnf",
+          "sha256": "db575d074b2d2fc5b90da851dbf9bec329b50177ffde496ee4b907ea1077d3eb"
+        }
+      }
+    },
+    {
+      "id": "random4-764-150158",
+      "family": "random4",
+      "seed": 150158,
+      "variables": 78,
+      "clauses": 764,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/random4-764-150158.cnf",
+          "sha256": "0b31bbe5f685c6ca38a9a455fa00cdc27d024a37ee651f14d46ca2130ca82441"
+        }
+      }
+    },
+    {
+      "id": "mixed-150221",
+      "family": "mixed",
+      "seed": 150221,
+      "variables": 78,
+      "clauses": 648,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/mixed-150221.cnf",
+          "sha256": "9ce93d683bda963a200b838be43d26afa7df3b9dffc555426f1b73d2f93c8521"
+        }
+      }
+    },
+    {
+      "id": "mixed-150223",
+      "family": "mixed",
+      "seed": 150223,
+      "variables": 78,
+      "clauses": 648,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/mixed-150223.cnf",
+          "sha256": "8ba60272e429296b5889e63c710f1b0da19409a990ec40fe552771fffddf8a6f"
+        }
+      }
+    },
+    {
+      "id": "mixed-150227",
+      "family": "mixed",
+      "seed": 150227,
+      "variables": 78,
+      "clauses": 648,
+      "planted": true,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/mixed-150227.cnf",
+          "sha256": "149a39454ef48e691dcaa518a139b78d3c0ddd2f40ff78f38f8f8162bd7ecf08"
+        }
+      }
+    },
+    {
+      "id": "mixed-150229",
+      "family": "mixed",
+      "seed": 150229,
+      "variables": 78,
+      "clauses": 648,
+      "planted": true,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/mixed-150229.cnf",
+          "sha256": "c443a2c3a762e975a4f8a3ed6c01754651fb7889ec039fb54d103255640ecdef"
+        }
+      }
+    },
+    {
+      "id": "planted3",
+      "family": "planted3",
+      "seed": 150233,
+      "variables": 196,
+      "clauses": 891,
+      "planted": true,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/planted3.cnf",
+          "sha256": "a0c185792015b55a5073e2b2716203b59679b30eca0c715c11047d020043436e"
+        }
+      }
+    },
+    {
+      "id": "30-random4-near-threshold",
+      "family": "diagnosis",
+      "seed": 120121,
+      "variables": 78,
+      "clauses": 725,
+      "planted": false,
+      "status": null,
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "inputs/30-random4-near-threshold.cnf",
+          "sha256": "d5a784224be193b12c3e7311f5691ee9c674b84a18706a734a29c17b1b52d2b0"
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "ordinary": {
+      "backend": "adaptive-structured-gated"
+    },
+    "walk": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--local-search=4cnf-walk"
+        ]
+      }
+    },
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--local-search=4cnf-phases"
+        ]
+      }
+    },
+    "kissat": {
+      "backend": "kissat"
+    },
+    "cadical-full": {
+      "backend": "cadical-full"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 35640
+}

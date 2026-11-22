@@ -19,7 +19,7 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_library(xor_adapter STATIC src/algebra/propagator.cpp src/xor_certificate.cpp)
 target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src")
 target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
-add_executable(hybrid-sat src/main.cpp src/batch.cpp src/counting.cpp src/dimacs.cpp src/backend.cpp src/decomposition.cpp src/policy.cpp
+add_executable(hybrid-sat src/main.cpp src/batch.cpp src/counting.cpp src/dimacs.cpp src/backend.cpp src/decomposition.cpp src/policy.cpp src/walk.cpp
     src/circuit/aiger.cpp src/circuit/query.cpp src/circuit/optimize.cpp src/circuit/command.cpp
     src/circuit/recover.cpp src/circuit/packed.cpp src/circuit/cardinality.cpp src/circuit/arithmetic.cpp
     src/algebra/anf.cpp src/algebra/pb.cpp src/algebra/xnf.cpp)

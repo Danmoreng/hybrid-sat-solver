@@ -14,6 +14,7 @@ PROFILES = {
     "candidate": ("candidate", "drat"),
     "cadical": ("cadical", "drat"),
     "cadical-full": ("cadical", "drat"),
+    "cadical-full-stats": ("cadical", "drat"),
     "kissat": ("kissat", "drat"),
     "cms-default": ("cryptominisat", "xlrup"),
     "cms-parity": ("cryptominisat", "xlrup"),
@@ -140,8 +141,9 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
     if extra_flags:
         raise ValueError("extra experiment flags require a hybrid solver profile")
     if tool in {"cadical", "kissat"}:
-        witness = ["--modelalllits=1"] if profile == "cadical-full" or profile in PROBING else []
-        return [exe, "-q", *witness, *PROBING.get(profile, ()), formula, proof]
+        witness = ["--modelalllits=1"] if profile in {"cadical-full", "cadical-full-stats"} or profile in PROBING else []
+        diagnostics = ["--stats=3"] if profile == "cadical-full-stats" else ["-q"]
+        return [exe, *diagnostics, *witness, *PROBING.get(profile, ()), formula, proof]
     options = PARITY if profile in {"cms-parity", "cms-native"} else []
     return [exe, "--threads", "1", "--verb", "2" if diagnostic else "0",
             "--xlrup", "2", *options, formula, proof]
@@ -248,12 +250,16 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     timing = re.search(r"^c timing (.*)$", stderr, re.M) if tool == "candidate" else None
+    counters = cdcl[1].split() if cdcl else ()
+    values = dict(item.split("=") for item in counters)
+    if profile == "cadical-full-stats":
+        values = dict(re.findall(r"^c (conflicts|decisions|propagations|restart):\s+(\d+)", stdout, re.M))
     row = {
         "policy_stats": dict(item.split("=") for item in policy[1].split()) if policy else None,
         "proof_stats": dict(item.split("=") for item in proof_stats[1].split()) if proof_stats else None,
         "component_stats": {k: int(v) for k, v in (item.split("=") for item in part[1].split())}
         if part else None,
-        "cdcl_stats": {k: int(v) for k, v in (item.split("=") for item in cdcl[1].split())} if cdcl else None,
+        "cdcl_stats": {key: int(value) for key, value in values.items()} or None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,

@@ -8,7 +8,7 @@
 #include <vector>
 
 enum class ChronologicalBacktracking { compatible, off, backend };
-enum class LocalSearch { backend, disabled, initial_small, initial_large, adaptive };
+enum class LocalSearch { backend, disabled, initial_small, initial_large, adaptive, four_walk, four_phases, four_resume };
 
 struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
@@ -34,6 +34,8 @@ struct SolveOptions {
 struct SearchStats {
     std::int64_t conflicts = 0, decisions = 0, propagations = 0, ticks = 0;
     int initial_walk_ticks = 0;
+    std::size_t walk_work = 0, walk_initial = 0, walk_best = 0;
+    std::int64_t seed_conflicts = 0;
 };
 
 struct SolveResult {

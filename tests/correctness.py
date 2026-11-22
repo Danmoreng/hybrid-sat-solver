@@ -15,6 +15,7 @@ from build_deps import ARTIFACTS, SOURCES
 from generate import encode, generate_case, pigeonhole
 from process import execute
 from profiles import checker_result, failure_kind, run_case
+from performance_four import generated as four_fixture
 from validate.model import read_formula, read_status, verify
 
 LIMITS = {"solver_wall_seconds": 3, "checker_wall_seconds": 5, "memory_bytes": None, "cpu": None}
@@ -241,6 +242,27 @@ def batch_jobs(directory, paths):
         assert reused["exit_code"] == 2 and "directory must be new" in (directory / reused["stderr"]).read_text()
 
 
+def four_search(directory, paths):
+    source = directory / "four-width.cnf"
+    contradictory = [list(lits) for lits in product(*[(i, -i) for i in range(1, 5)])]
+    fixtures = (
+        ("seeded-cdcl", four_fixture(78, [4] * 725, 150146), "SAT", True),
+        ("contradiction", encode(78, contradictory + [[1, 2, 3, 4]] * 709), "UNSAT", True),
+        ("mixed-width", four_fixture(78, [3, 5] * 363, 150379, True), "SAT", False),
+    )
+    for name, formula, expected, eligible in fixtures:
+        source.write_text(formula)
+        for mode in ("4cnf-walk", "4cnf-phases", "4cnf-resume"):
+            case = directory / f"{name}-{mode}"
+            result = run_case("candidate", paths, source, case, LIMITS, expected=expected,
+                              extra_flags=[f"--local-search={mode}", "--cdcl-chrono=backend"])
+            assert result["event"] == "SOLVED", result
+            counters = result["cdcl_stats"]
+            assert (0 < counters["walk_work"] <= 240_000) == eligible, counters
+            if name == "seeded-cdcl" and mode in ("4cnf-phases", "4cnf-resume"):
+                assert 0 < counters["seed_conflicts"] and counters["walk_best"] < counters["walk_initial"], counters
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -325,6 +347,7 @@ def main():
         recovered_circuit_cases(directory, paths)
         buffered_input(directory, paths)
         batch_jobs(directory, paths)
+        four_search(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")
