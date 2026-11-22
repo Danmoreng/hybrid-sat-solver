@@ -1,0 +1,327 @@
+{
+  "format": "cnf",
+  "order_seed": 220261140,
+  "cases": [
+    {
+      "id": "mixed-xor-plain",
+      "family": "xor",
+      "variants_of": "mixed-xor",
+      "seed": 170019,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-xor-plain.cnf",
+          "sha256": "015a99005dd876e19094da151bd8bd12a757246121b01a18d34071c61d3478fd"
+        }
+      }
+    },
+    {
+      "id": "mixed-xor-signed",
+      "family": "xor",
+      "variants_of": "mixed-xor",
+      "seed": 170019,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-xor-signed.cnf",
+          "sha256": "ca12b900af84828b0aba793baa7b9601333d2d53b468fb72d27d12d41d47a899"
+        }
+      }
+    },
+    {
+      "id": "mixed-mux-plain",
+      "family": "mux",
+      "variants_of": "mixed-mux",
+      "seed": 170029,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-mux-plain.cnf",
+          "sha256": "14f1b2b3c348172d5b82bc1c508fcf3a79b3d365c9612062ac99e6db2cda2003"
+        }
+      }
+    },
+    {
+      "id": "mixed-mux-signed",
+      "family": "mux",
+      "variants_of": "mixed-mux",
+      "seed": 170029,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-mux-signed.cnf",
+          "sha256": "3169dd68f13351702911ee75362ef2a8572a78ed76c5126adf61fc6d21457dca"
+        }
+      }
+    },
+    {
+      "id": "mixed-xor-mux-plain",
+      "family": "mixed",
+      "variants_of": "mixed-xor-mux",
+      "seed": 170033,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-xor-mux-plain.cnf",
+          "sha256": "d27ff83ca9a1ee8eee0a82a19fa59854fad2b7bddf1fa3b36ea307e7ad387a78"
+        }
+      }
+    },
+    {
+      "id": "mixed-xor-mux-signed",
+      "family": "mixed",
+      "variants_of": "mixed-xor-mux",
+      "seed": 170033,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "mixed-xor-mux-signed.cnf",
+          "sha256": "13a83912a216c00f9f04374dacf2ebef7309d760d52d2dc2271e5facb9bfb186"
+        }
+      }
+    },
+    {
+      "id": "partial-residual-plain",
+      "family": "partial",
+      "variants_of": "partial-residual",
+      "seed": 170041,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "partial-residual-plain.cnf",
+          "sha256": "fd7b645561f00cf91d70a814900c8b2b6c038391fe492aefad272522d49fa361"
+        }
+      }
+    },
+    {
+      "id": "partial-residual-signed",
+      "family": "partial",
+      "variants_of": "partial-residual",
+      "seed": 170041,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "partial-residual-signed.cnf",
+          "sha256": "8833d08c9784b4c07ca7b737828d9a453f2b28a2b1f9e5770d964fae51552447"
+        }
+      }
+    },
+    {
+      "id": "partial-contradiction-plain",
+      "family": "control",
+      "variants_of": "partial-contradiction",
+      "seed": 170047,
+      "status": "UNSAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "partial-contradiction-plain.cnf",
+          "sha256": "c9a54295e9eda0e11011a3fde7a75311c1edd234e31ab7088658405de83abe53"
+        }
+      }
+    },
+    {
+      "id": "partial-contradiction-signed",
+      "family": "control",
+      "variants_of": "partial-contradiction",
+      "seed": 170047,
+      "status": "UNSAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "partial-contradiction-signed.cnf",
+          "sha256": "83efd6caedddd63889d5d85096a86e7d0a881f7725aafef8982e5a7ee0c2e87e"
+        }
+      }
+    },
+    {
+      "id": "missing-definition-plain",
+      "family": "control",
+      "variants_of": "missing-definition",
+      "seed": 170057,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "missing-definition-plain.cnf",
+          "sha256": "506e1b3eab96bf9d7c821ac450a957a123d80a4f1a5f48c9af96b5dd5a443c56"
+        }
+      }
+    },
+    {
+      "id": "missing-definition-signed",
+      "family": "control",
+      "variants_of": "missing-definition",
+      "seed": 170057,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "missing-definition-signed.cnf",
+          "sha256": "ffe5fd348b8ea0af00140f2d2f639af0d58548fea1a006ea9c3ccc3979c0149a"
+        }
+      }
+    },
+    {
+      "id": "cyclic-drivers-plain",
+      "family": "control",
+      "variants_of": "cyclic-drivers",
+      "seed": 170071,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "cyclic-drivers-plain.cnf",
+          "sha256": "eae08dbc50a7905ca17a7577c6c3818bc4ff685061775551d029d1889ed7bab4"
+        }
+      }
+    },
+    {
+      "id": "cyclic-drivers-signed",
+      "family": "control",
+      "variants_of": "cyclic-drivers",
+      "seed": 170071,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "cyclic-drivers-signed.cnf",
+          "sha256": "48d35acb105f3bd623a3ffe95f4da8ce2db1311f9f73ae21f6418258ec4564f0"
+        }
+      }
+    },
+    {
+      "id": "optimized-query-3-plain",
+      "family": "optimized",
+      "variants_of": "optimized-query-3",
+      "seed": 170099,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "optimized-query-3-plain.cnf",
+          "sha256": "1e9d4f76ee9f56ff93732bd8776b0d5cdf1911142db826817ab89d784d086c59"
+        }
+      },
+      "profiles": [
+        "frozen",
+        "ordinary",
+        "xor",
+        "mux",
+        "candidate"
+      ]
+    },
+    {
+      "id": "optimized-query-3-signed",
+      "family": "optimized",
+      "variants_of": "optimized-query-3",
+      "seed": 170099,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "optimized-query-3-signed.cnf",
+          "sha256": "aab557957973c75c4bd676b267797321ebdb162886709c61dee28caa763f3d8f"
+        }
+      },
+      "profiles": [
+        "frozen",
+        "ordinary",
+        "xor",
+        "mux",
+        "candidate"
+      ]
+    },
+    {
+      "id": "optimized-query-4-plain",
+      "family": "optimized",
+      "variants_of": "optimized-query-4",
+      "seed": 170111,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "optimized-query-4-plain.cnf",
+          "sha256": "f1c437d4c3383d69280754b68c9cf3ba6a1b9477fd942709c4ff0e4b7c0a8e90"
+        }
+      },
+      "profiles": [
+        "frozen",
+        "ordinary",
+        "xor",
+        "mux",
+        "candidate"
+      ]
+    },
+    {
+      "id": "optimized-query-4-signed",
+      "family": "optimized",
+      "variants_of": "optimized-query-4",
+      "seed": 170111,
+      "status": "SAT",
+      "repeats": 11,
+      "files": {
+        "source": {
+          "path": "optimized-query-4-signed.cnf",
+          "sha256": "6ab0a48bd17375ff77cd5751f7d6326648f4fb2e62a342ca591f245a4696c058"
+        }
+      },
+      "profiles": [
+        "frozen",
+        "ordinary",
+        "xor",
+        "mux",
+        "candidate"
+      ]
+    }
+  ],
+  "profiles": {
+    "frozen": {
+      "backend": "adaptive-structured-gated",
+      "baseline": true
+    },
+    "ordinary": {
+      "backend": "adaptive-structured-gated"
+    },
+    "xor": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--cnf-circuit=xor"
+        ]
+      }
+    },
+    "mux": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--cnf-circuit=mux"
+        ]
+      }
+    },
+    "candidate": {
+      "backend": "adaptive-structured-gated",
+      "options": {
+        "extra_flags": [
+          "--cnf-circuit=cone"
+        ]
+      }
+    },
+    "kissat": {
+      "backend": "kissat"
+    }
+  },
+  "limits": {
+    "solver_wall_seconds": 30,
+    "checker_wall_seconds": 180
+  },
+  "core_seconds": 34320
+}

@@ -20,7 +20,7 @@ PROFILES = {
     "cms-parity": ("cryptominisat", "xlrup"),
     "cms-native": ("cryptominisat", "xlrup"),
 }
-CNF_RECOVERY = {f"cnf-circuit-{mode}": mode for mode in ("off", "word", "wide")}
+CNF_RECOVERY = {f"cnf-circuit-{mode}": mode for mode in ("off", "word", "wide", "xor", "mux", "cone")}
 PROFILES.update({profile: ("candidate", "drat") for profile in CNF_RECOVERY})
 XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail", "pivot",
                                            "pivot-sparse", "pivot-auto")}
@@ -249,6 +249,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     sharing = re.search(r"^c sharing_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    recovery = re.search(r"^c recovered_circuit (.*)$", stderr, re.M) if tool == "candidate" else None
     policy = re.search(r"^c policy_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
@@ -264,6 +265,8 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
         if part else None,
         "sharing_stats": {k: int(v) for k, v in (item.split("=") for item in sharing[1].split())}
         if sharing else None,
+        "recovery_stats": {k: int(v) for k, v in (item.split("=") for item in recovery[1].split())}
+        if recovery else None,
         "cdcl_stats": {key: int(value) for key, value in values.items()} or None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,

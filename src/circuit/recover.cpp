@@ -1,11 +1,15 @@
 #include "circuit/recover.hpp"
+#include "algebra/xor.hpp"
 #include "drat.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
+#include <map>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -65,11 +69,16 @@ bool collect(const Cnf& formula, Encoding& encoding, bool partial = false) {
     return gates && gates < variables && variables - gates <= 17 && binaries == 2 * gates && !encoding.units.empty();
 }
 
-struct Definition { int out = 0, left = 0, right = 0; };
+struct Definition {
+    int out = 0, left = 0, right = 0, third = 0;
+    Op op = Op::conjunction;
+
+    std::array<int, 3> pins() const { return {left, right, third}; }
+};
 
 // For o = (a AND b) the three clauses are (o,-a,-b), (-o,a), (-o,b).
 // Only commit forced orientations. Ambiguous or incomplete covers go to CDCL.
-bool orient(Encoding& encoding, std::vector<Definition>& drivers, bool partial = false) {
+bool orient(Encoding& encoding, std::vector<Definition>& drivers, bool partial = false, bool ascending = false) {
     auto& pending = encoding.triples;
     for (unsigned pass = 0; pass < 16 && !pending.empty(); ++pass) {
         const auto before = pending.size();
@@ -78,6 +87,7 @@ bool orient(Encoding& encoding, std::vector<Definition>& drivers, bool partial =
             for (unsigned j = 0; j < 3; ++j) {
                 const int out = clause[j], a = -clause[(j + 1) % 3], b = -clause[(j + 2) % 3];
                 if (drivers[std::abs(out)].out) continue;
+                if (ascending && std::abs(out) <= std::max(std::abs(a), std::abs(b))) continue;
                 auto left = encoding.pairs.find(key(-out, a)), right = encoding.pairs.find(key(-out, b));
                 if (left == encoding.pairs.end() || right == encoding.pairs.end() || !left->second || !right->second)
                     continue;
@@ -98,6 +108,7 @@ bool orient(Encoding& encoding, std::vector<Definition>& drivers, bool partial =
 struct Recovered {
     Graph graph;
     std::vector<Signal> variables;  // signal giving each original variable's positive value
+    std::vector<int> inputs;
 };
 
 std::vector<int> ordered_variables(const std::vector<Definition>& drivers) {
@@ -108,9 +119,12 @@ std::vector<int> ordered_variables(const std::vector<Definition>& drivers) {
     for (std::size_t var = 1; var < size; ++var) {
         const auto& def = drivers[var];
         if (def.out) {
-            uses[std::abs(def.left)].push_back(var);
-            uses[std::abs(def.right)].push_back(var);
-            waiting[var] = 2;
+            for (const int pin : def.pins()) {
+                if (pin) {
+                    uses[std::abs(pin)].push_back(var);
+                    ++waiting[var];
+                }
+            }
         } else {
             ready.push_back(var);
         }
@@ -129,13 +143,13 @@ std::optional<Recovered> order(const std::vector<Definition>& drivers, const std
     if (ready.size() + 1 != drivers.size()) return std::nullopt;
     const auto first_gate = std::ranges::find_if(ready, [&](int var) { return drivers[var].out; });
     Recovered net{Graph(static_cast<std::size_t>(first_gate - ready.begin())),
-                  std::vector<Signal>(drivers.size())};
+                  std::vector<Signal>(drivers.size()), {ready.begin(), first_gate}};
     const auto signal = [&](int lit) { return net.variables[std::abs(lit)] ^ (lit < 0); };
     for (std::size_t i = 0; i < ready.size(); ++i) {
         const int var = ready[i];
         const auto& def = drivers[var];
         net.variables[var] = def.out
-            ? net.graph.add(Op::conjunction, signal(def.left), signal(def.right)) ^ (def.out < 0)
+            ? net.graph.add(def.op, signal(def.left), signal(def.right), signal(def.third)) ^ (def.out < 0)
             : static_cast<Signal>(2 * (i + 1));
     }
     auto root = signal(units.front());
@@ -163,8 +177,8 @@ std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, c
     for (std::size_t i = 0; i < inputs.size(); ++i) values[i + 1] = inputs[i] > 0;
     const auto read = [&](Signal pin) { return values[pin / 2] ^ (pin & 1); };
     for (std::size_t i = inputs.size() + 1; i < values.size(); ++i) {
-        const auto& args = net.graph.nodes[i].args;
-        values[i] = read(args[0]) & read(args[1]);
+        const auto& [op, args] = net.graph.nodes[i];
+        values[i] = static_cast<unsigned char>(evaluate_gate(op, read(args[0]), read(args[1]), read(args[2])));
     }
     std::vector<int> model;
     for (int i = 1; i <= formula.variables; ++i) model.push_back(read(net.variables[i]) ? i : -i);
@@ -200,6 +214,279 @@ struct TripleHash {
         return key(row[0], row[1]) ^ (std::uint64_t(row[2]) * 0x9e3779b97f4a7c15ULL);
     }
 };
+
+Triple sorted_clause(int a, int b = 0, int c = 0) {
+    Triple row{a, b, c};
+    std::ranges::sort(row);
+    return row;
+}
+
+class DriverScan {
+public:
+    DriverScan(std::vector<Definition>& drivers, bool ascending)
+        : drivers_(drivers), visited_(drivers.size()), ascending_(ascending) {}
+
+    bool add(Definition def) {
+        const auto variable = std::abs(def.out);
+        if (drivers_[variable].out || !remaining_) {
+            return false;
+        }
+        if (ascending_) {
+            // Both recognizers require each input to precede its output.
+            drivers_[variable] = def;
+            return true;
+        }
+        ++epoch_;
+        pending_.clear();
+        for (const int pin : def.pins()) {
+            if (pin) pending_.push_back(std::abs(pin));
+        }
+        while (!pending_.empty()) {
+            const auto pin = pending_.back();
+            pending_.pop_back();
+            if (pin == variable) return false;
+            if (visited_[pin] == epoch_) continue;
+            if (!remaining_) return false;
+            --remaining_;
+            visited_[pin] = epoch_;
+            for (const int operand : drivers_[pin].pins()) {
+                if (operand) pending_.push_back(std::abs(operand));
+            }
+        }
+        drivers_[variable] = def;
+        return true;
+    }
+
+private:
+    std::vector<Definition>& drivers_;
+    std::vector<unsigned> visited_;
+    std::vector<int> pending_;
+    bool ascending_;
+    unsigned epoch_ = 0;
+    std::size_t remaining_ = 300'000;
+};
+
+void mux_definitions(const std::vector<Triple>& rows, DriverScan& scan, bool ascending) {
+    std::unordered_set<Triple, TripleHash> clauses;
+    for (const auto [a, b, c] : rows) {
+        clauses.insert(sorted_clause(a, b, c));
+    }
+    std::map<std::pair<int, int>, std::array<std::vector<int>, 2>> halves;
+    for (const Triple& row : clauses) {
+        for (std::size_t fixed = 0; fixed < row.size(); ++fixed) {
+            const int selector = row[fixed], a = row[(fixed + 1) % 3], b = row[(fixed + 2) % 3];
+            const auto mirror = sorted_clause(selector, -a, -b);
+            if (row >= mirror || !clauses.contains(mirror)) {
+                continue;
+            }
+            // Complete parity tables provide both half pairs on the same
+            // variables. Leave those clauses for the parity recognizer.
+            if ((clauses.contains(sorted_clause(-selector, -a, b)) &&
+                 clauses.contains(sorted_clause(-selector, a, -b))) ||
+                (clauses.contains(sorted_clause(-selector, a, b)) &&
+                 clauses.contains(sorted_clause(-selector, -a, -b)))) {
+                continue;
+            }
+            const auto half = [&](int out, int partner) {
+                auto& branch = halves[{std::abs(selector), std::abs(out)}][selector > 0];
+                if (branch.size() < 8) {
+                    branch.push_back(out > 0 ? -partner : partner);
+                }
+            };
+            half(a, b);
+            half(b, a);
+        }
+    }
+    for (const auto& [roles, branches] : halves) {
+        const auto [selector, out] = roles;
+        bool selected = false;
+        for (const int yes : branches[0]) {
+            for (const int no : branches[1]) {
+                const auto pin_max = std::max({selector, std::abs(yes), std::abs(no)});
+                if (std::abs(yes) != std::abs(no) && (!ascending || pin_max < out) &&
+                    scan.add({out, selector, yes, no, Op::select})) {
+                    selected = true;
+                    break;
+                }
+            }
+            if (selected) break;
+        }
+    }
+}
+
+void xor_definitions(const Cnf& formula, std::span<const int> units, std::vector<Definition>& drivers,
+                     DriverScan& scan, bool ascending) {
+    const auto equations = parity::extract(formula);
+    std::vector<int> usage(drivers.size()), occurrences(drivers.size());
+    std::vector<bool> pinned(drivers.size());
+    for (const int lit : units) pinned[std::abs(lit)] = true;
+    for (const auto& def : drivers) {
+        for (const int lit : def.pins()) {
+            if (lit) ++usage[std::abs(lit)];
+        }
+    }
+    for (const auto& eq : equations) {
+        if (eq.vars.size() == 3) {
+            for (const int var : eq.vars) ++occurrences[var];
+        }
+    }
+    for (const auto& eq : equations) {
+        if (eq.vars.size() != 3) continue;
+        if (ascending) {
+            const int out = eq.vars.back();
+            scan.add({eq.rhs ? -out : out, eq.vars[0], eq.vars[1], 0, Op::parity});
+            continue;
+        }
+        auto choices = eq.vars;
+        std::ranges::sort(choices, std::greater{}, [&](int candidate) {
+            return std::tuple{bool(pinned[candidate]), -occurrences[candidate], usage[candidate], candidate};
+        });
+        for (std::size_t i = 0; i < choices.size(); ++i) {
+            const int out = choices[i], a = choices[(i + 1) % 3], b = choices[(i + 2) % 3];
+            if (scan.add({eq.rhs ? -out : out, a, b, 0, Op::parity})) {
+                ++usage[a];
+                ++usage[b];
+                for (const int var : eq.vars) --occurrences[var];
+                break;
+            }
+        }
+    }
+}
+
+void measure_cover(const Cnf& formula, const std::vector<Definition>& drivers, RecoveryStats& stats) {
+    std::unordered_set<Triple, TripleHash> definitions;
+    for (const auto& [out, a, b, c, op] : drivers) {
+        if (!out) continue;
+        ++stats.gates;
+        if (op == Op::conjunction) {
+            definitions.insert(sorted_clause(-out, a));
+            definitions.insert(sorted_clause(-out, b));
+            definitions.insert(sorted_clause(out, -a, -b));
+        } else if (op == Op::parity) {
+            ++stats.xor_gates;
+            for (unsigned mask = 1; mask < 8; ++mask) {
+                if (!(std::popcount(mask) % 2)) continue;
+                definitions.insert(sorted_clause(mask & 1 ? -out : out, mask & 2 ? -a : a, mask & 4 ? -b : b));
+            }
+        } else {
+            ++stats.mux_gates;
+            definitions.insert(sorted_clause(-a, -b, out));
+            definitions.insert(sorted_clause(-a, b, -out));
+            definitions.insert(sorted_clause(a, -c, out));
+            definitions.insert(sorted_clause(a, c, -out));
+        }
+    }
+    clauses(formula, [&](std::span<const int> row) {
+        ++stats.total;
+        if (row.size() == 1 || (row.size() >= 2 && row.size() <= 3 &&
+                definitions.contains(sorted_clause(row[0], row[1], row.size() == 3 ? row[2] : 0)))) {
+            ++stats.covered;
+        }
+    });
+}
+
+void cone_phases(const Recovered& net, std::span<const int> units, RecoveryStats& stats, std::vector<int>& phases) {
+    const auto& graph = net.graph;
+    const auto original_pin = [&](int literal) { return net.variables[std::abs(literal)] ^ (literal < 0); };
+    std::vector<unsigned> visited(graph.nodes.size());
+    std::vector<Signal> best, stack, chosen;
+    Signal best_root = 0;
+    std::size_t best_inputs = 0, budget = 60'000;
+    unsigned epoch = 0;
+    for (const int lit : units.first(std::min<std::size_t>(units.size(), 24))) {
+        ++epoch;
+        const Signal root = original_pin(lit);
+        if (root / 2 <= graph.inputs) continue;
+        stack.assign(1, root / 2);
+        chosen.clear();
+        std::size_t inputs = 0;
+        while (!stack.empty() && inputs <= 17 && budget) {
+            const auto node = stack.back();
+            stack.pop_back();
+            if (visited[node] == epoch) continue;
+            visited[node] = epoch;
+            --budget;
+            chosen.push_back(node);
+            const auto& gate = graph.nodes[node];
+            if (gate.op == Op::input) {
+                ++inputs;
+            } else {
+                for (std::size_t i = 0; i < num_args(gate.op); ++i) {
+                    stack.push_back(gate.args[i] / 2);
+                }
+            }
+        }
+        if (stack.empty() && inputs <= 17 && chosen.size() >= 8 && chosen.size() > best.size()) {
+            best = chosen;
+            best_root = root;
+            best_inputs = inputs;
+        }
+    }
+    if (!best_root) return;
+    std::ranges::sort(best);
+    Graph cone(best_inputs);
+    std::vector<Signal> aliases(graph.nodes.size());
+    const auto map = [&](Signal signal) { return aliases[signal / 2] ^ (signal & 1); };
+    for (std::size_t i = 0; i < best.size(); ++i) {
+        const auto node = best[i];
+        const auto& [op, pins] = graph.nodes[node];
+        aliases[node] = i < best_inputs ? static_cast<Signal>(2 * (i + 1))
+                                       : cone.add(op, map(pins[0]), map(pins[1]), map(pins[2]));
+    }
+    cone.outputs.push_back(map(best_root));
+    if (const auto answer = packed_witness(cone, {}, stats.batches, true)) {
+        for (std::size_t i = 0; i < answer->size(); ++i) {
+            const int variable = net.inputs[best[i] - 1];
+            phases.push_back((*answer)[i] > 0 ? variable : -variable);
+        }
+    }
+}
+
+std::optional<std::vector<int>> recover_mixed(const Cnf& formula, Recovery mode, RecoveryStats& stats,
+                                               std::vector<int>* phases) {
+    if (formula.variables > 8192 || formula.literals.size() > 120'000) {
+        return std::nullopt;
+    }
+    Encoding encoding;
+    collect(formula, encoding, true);
+    if (encoding.units.empty() || encoding.triples.empty()) return std::nullopt;
+    auto rows = encoding.triples;
+    std::vector<Definition> drivers(formula.variables + 1);
+    orient(encoding, drivers, true);
+    std::size_t count = 0, same_order = 0;
+    for (const auto& def : drivers) {
+        if (def.out) {
+            ++count;
+            same_order += std::abs(def.out) > std::max(std::abs(def.left), std::abs(def.right));
+        }
+    }
+    const bool ascending = count >= 4 && 20 * same_order >= 19 * count;
+    if (ascending && same_order != count) {
+        std::ranges::fill(drivers, Definition{});
+        encoding = {};
+        collect(formula, encoding, true);
+        orient(encoding, drivers, true, true);
+    }
+    DriverScan scan(drivers, ascending);
+    if (mode >= Recovery::mux_gates) {
+        mux_definitions(rows, scan, ascending);
+    }
+    xor_definitions(formula, encoding.units, drivers, scan, ascending);
+    measure_cover(formula, drivers, stats);
+    auto net = order(drivers, encoding.units);
+    if (!net) return std::nullopt;
+    stats.inputs = net->graph.inputs;
+    if (stats.covered == stats.total && stats.inputs <= 17) {
+        if (const auto model = packed_witness(net->graph, {}, stats.batches, true)) {
+            return lift(formula, *net, *model);
+        }
+        return std::nullopt;
+    }
+    if (mode == Recovery::cone && phases) {
+        cone_phases(*net, encoding.units, stats, *phases);
+    }
+    return std::nullopt;
+}
 
 struct UnitConflict {
     int literal;
@@ -276,7 +563,11 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
 }
 }  // namespace
 
-std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats) {
+std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
+                                                std::vector<int>* phases) {
+    if (mode >= Recovery::xor_gates) {
+        return recover_mixed(formula, mode, stats, phases);
+    }
     const auto vars = static_cast<std::size_t>(formula.variables);
     const auto tokens = formula.literals.size();
     if (mode == Recovery::off || vars > 32'768 || tokens > 350'000 || (vars > 17 && tokens < 10 * (vars - 17)))

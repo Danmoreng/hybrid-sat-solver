@@ -16,6 +16,8 @@ from generate import encode, generate_case, pigeonhole
 from process import execute
 from profiles import checker_result, failure_kind, run_case
 from performance_four import generated as four_fixture
+from performance_mixed import circuit as mixed_fixture, cycle as cyclic_fixture
+from performance_gates import shuffled as shuffled_gates
 from validate.model import read_formula, read_status, verify
 
 LIMITS = {"solver_wall_seconds": 3, "checker_wall_seconds": 5, "memory_bytes": None, "cpu": None}
@@ -297,6 +299,32 @@ def gate_sharing(directory, paths):
     assert sat["exit_code"] == 10 and verify(source, directory / sat["stdout"]) == 4
 
 
+def mixed_recovery(directory, paths):
+    fixtures = (
+        ("xor", mixed_fixture(170019, 15, 252, "xor"), "SAT", "xor"),
+        ("mux", mixed_fixture(170029, 14, 224, "mux"), "SAT", "mux"),
+        ("missing", mixed_fixture(170057, 14, 212, "mixed", "missing"), "SAT", None),
+        ("partial", mixed_fixture(170047, 14, 202, "mixed", "contradiction"), "UNSAT", None),
+        ("cycle", cyclic_fixture(), "SAT", None),
+    )
+    for label, (variables, clauses), expected, cell in fixtures:
+        original = directory / f"mixed-{label}.cnf"
+        for variant in ("plain", "signed"):
+            original.write_text(encode(variables, clauses) if variant == "plain" else
+                                shuffled_gates(variables, clauses, 170127))
+            mode = cell if cell else "cone"
+            job = directory / f"recovery-{label}-{variant}"
+            row = run_case(f"cnf-circuit-{mode}", paths, original, job, LIMITS, expected=expected)
+            assert row["event"] == "SOLVED", row
+            counters = row["recovery_stats"] or {}
+            if cell and variant == "plain":
+                assert counters[cell] > 0 and counters["witness"] == 1, counters
+            elif label == "partial" and variant == "plain":
+                assert counters["phases"] > 0 and counters["witness"] == 0, counters
+            elif label in {"missing", "cycle"}:
+                assert counters.get("witness", 0) == 0, counters
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -383,6 +411,7 @@ def main():
         batch_jobs(directory, paths)
         four_search(directory, paths)
         gate_sharing(directory, paths)
+        mixed_recovery(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

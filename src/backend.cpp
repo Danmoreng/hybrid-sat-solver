@@ -214,7 +214,10 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (walk_ticks) {
         solver.limit("localsearch", 1);
     }
-    const bool staged = (seed_phases || resume_only) && walk.best < walk.initial;
+    for (const int lit : options.recovery_phases) {
+        solver.phase(lit);
+    }
+    const bool staged = options.recovery_phases.empty() && (seed_phases || resume_only) && walk.best < walk.initial;
     const auto phases = seed_phases ? std::span<const int>(walk.assignment) : std::span<const int>{};
     std::int64_t seed_conflicts = 0;
     const int status = staged ? solve_in_stages(solver, phases, options.conflict_limit, seed_conflicts) : solver.solve();

@@ -41,7 +41,7 @@ constexpr auto usage =
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
-    "CNF gate recovery: --cnf-circuit=off|word|wide\n"
+    "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
@@ -101,7 +101,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
             if (token.starts_with("--cnf-circuit=")) {
-                constexpr std::array names{"off", "word", "wide"};
+                constexpr std::array names{"off", "word", "wide", "xor", "mux", "cone"};
                 const auto match = std::ranges::find(names, token.substr(14));
                 if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
@@ -466,15 +466,21 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         decomposition::Stats partition;
         SolveResult result{};
+        std::vector<int> recovery_phases;
+        const bool mixed_recovery = recovery >= circuit::Recovery::xor_gates;
         if (recovery != circuit::Recovery::off && !circuit_input.enabled && !scoped_dimacs &&
-            !options.hybrid_proof && decompose == decomposition::Mode::off) {
+            (!options.hybrid_proof || mixed_recovery) && decompose == decomposition::Mode::off) {
             const auto begin = std::chrono::steady_clock::now();
             circuit::RecoveryStats stats;
-            witness = circuit::recover_witness(original, recovery, stats);
+            witness = circuit::recover_witness(original, recovery, stats, &recovery_phases);
+            options.recovery_phases = recovery_phases;
             packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
             if (stats.gates) {
                 std::cerr << "c recovered_circuit gates=" << stats.gates << " inputs=" << stats.inputs
-                          << " batches=" << stats.batches << " witness=" << bool(witness) << '\n';
+                          << " batches=" << stats.batches << " witness=" << bool(witness)
+                          << " xor=" << stats.xor_gates << " mux=" << stats.mux_gates
+                          << " covered=" << stats.covered << " total=" << stats.total
+                          << " phases=" << recovery_phases.size() << '\n';
             }
         }
         const auto counting_start = std::chrono::steady_clock::now();
@@ -503,6 +509,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 share_seconds = std::chrono::duration<double>(Clock::now() - begin).count();
                 if (shared) {
                     options.drat_prefix = shared->proof_prefix;
+                    options.recovery_phases = {};
                     std::cerr << "c sharing_stats merged=" << shared->merged
                               << " original_clauses=" << shared->original_clauses
                               << " loaded_clauses=" << shared->loaded_clauses
