@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from urllib.request import urlopen
 
 from performance import BASE_PROFILES, BASE_SHA256, ORDER_SEED, check_inputs, dump, report
@@ -185,6 +186,9 @@ def run(args):
     cpus = args.cpus
     need(len({physical_core(cpu) for cpu in cpus}) == len(cpus) and len(cpus) <= len(data["cases"]),
          "each shard needs a different physical core")
+    dependencies = {int(cpu): Path(report_path).resolve() for cpu, report_path in args.after}
+    need(len(dependencies) == len(args.after) and set(dependencies) <= set(cpus),
+         "dependency markers must name distinct scheduled CPUs")
     out = args.output.resolve()
     out.mkdir(parents=True)
     paths = []
@@ -200,7 +204,9 @@ def run(args):
         argv = [sys.executable, str(ROOT / "tools/bench/performance.py"), "run", str(shard), str(dest),
                 "--baseline", str(args.baseline.resolve()), "--candidate", str(args.candidate.resolve()), "--cpu", str(cpu)]
         paths.append(dest)
-        jobs.append(dict(cpu=cpu, core_seconds=core, manifest_sha256=sha256(shard), argv=argv))
+        marker = dependencies.get(cpu)
+        jobs.append(dict(cpu=cpu, core_seconds=core, manifest_sha256=sha256(shard), argv=argv,
+                         after=str(marker) if marker else None))
     need(sum(job["core_seconds"] for job in jobs) == data["core_seconds"], "shard budgets do not match the lock")
     dump(out / "schedule.json", dict(manifest_sha256=sha256(manifest), jobs=jobs, lock=data))
     print(f"{len(data['cases'])} instances on {len(jobs)} physical cores, up to {data['core_seconds']} solver core-seconds",
@@ -208,6 +214,15 @@ def run(args):
 
     def worker(job):
         with (out / f"cpu-{job['cpu']}.log").open("w") as log:
+            if job["after"]:
+                marker = Path(job["after"])
+                deadline = time.monotonic() + 1800
+                print(f"waiting for {marker}", file=log, flush=True)
+                while not marker.is_file():
+                    if time.monotonic() >= deadline:
+                        print("separate measurement did not finish", file=log, flush=True)
+                        return 2
+                    time.sleep(1)
             return subprocess.run(job["argv"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
 
     with ThreadPoolExecutor(max_workers=len(jobs)) as executor:
@@ -267,6 +282,8 @@ def main():
     evaluation.add_argument("output", type=Path)
     evaluation.add_argument("--baseline", type=Path, required=True)
     evaluation.add_argument("--cpus", nargs="+", type=int, required=True)
+    evaluation.add_argument("--after", nargs=2, action="append", default=[], metavar=("CPU", "SUMMARY"),
+                            help="start this shard after a separate run writes the given summary file")
     for parser in (confirmation, evaluation, freeze):
         parser.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")
     args = cli.parse_args()
