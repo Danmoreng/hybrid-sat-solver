@@ -17,10 +17,12 @@ public:
     Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
                XorCertificate* certificate = nullptr, std::size_t work_budget = 8'000'000);
     void connect(CaDiCaL::Solver& solver);
+    void enable_algebraic_decisions();
 
     void notify_assignment(const std::vector<int>& literals) override;
     void notify_new_decision_level() override;
     void notify_backtrack(std::size_t level) override;
+    int cb_decide() override;
     int cb_propagate() override;
     int cb_add_reason_clause_lit(int literal) override;
     bool cb_has_external_clause(bool& forgettable) override;
@@ -42,6 +44,10 @@ private:
         Lemma lemma;
         std::size_t cursor = 0;
     };
+    struct DecisionRow {
+        std::size_t component;
+        std::vector<std::size_t> columns;
+    };
 
     void update(int literal, bool undo);
     Reduction current(const State& state) const;
@@ -58,6 +64,8 @@ private:
     std::vector<std::size_t> levels_;
     std::map<int, Reason> reasons_;
     std::optional<Reason> conflict_;
+    std::vector<DecisionRow> decision_rows_;
+    unsigned decision_rounds_ = 0;
 };
 
 }  // namespace parity

@@ -115,6 +115,9 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (trail && std::ranges::any_of(matrices, [](const auto& matrix) { return matrix.vars.size() > 1; })) {
         propagator = std::make_unique<parity::Propagator>(std::move(matrices), options.mode,
                                                           stats, certificate);
+        if (options.algebraic_branching) {
+            propagator->enable_algebraic_decisions();
+        }
         propagator->connect(solver);
     }
 

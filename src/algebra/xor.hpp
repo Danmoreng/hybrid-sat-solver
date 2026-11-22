@@ -54,6 +54,7 @@ struct Stats {
     std::size_t pivot_bases = 0, pivot_assigns = 0, pivot_undos = 0, pivot_scans = 0;
     std::size_t pivot_index_builds = 0, pivot_index_drops = 0, pivot_index_updates = 0;
     std::size_t split_groups = 0, split_blocks = 0, split_skipped_rows = 0;
+    std::size_t decision_suggestions = 0, decision_row_scans = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);

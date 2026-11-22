@@ -43,6 +43,72 @@ void Propagator::connect(CaDiCaL::Solver& solver) {
     }
 }
 
+void Propagator::enable_algebraic_decisions() {
+    std::size_t inspected = 0;
+    for (std::size_t component = 0; component < states_.size() && decision_rows_.size() < 64; ++component) {
+        const auto& state = states_[component];
+        if (state.disabled) {
+            continue;
+        }
+        for (const auto& row : state.matrix.rows) {
+            if (++inspected > 512) {
+                return;
+            }
+            const auto width = weight(row.variables);
+            if (width < 2 || width > 12) {
+                continue;
+            }
+            auto& entry = decision_rows_.emplace_back(component, std::vector<std::size_t>{});
+            entry.columns.reserve(width);
+            for (std::size_t col = 0; col < state.values.size(); ++col) {
+                if (bit(row.variables, col)) {
+                    entry.columns.push_back(col);
+                }
+            }
+            if (decision_rows_.size() == 64) {
+                break;
+            }
+        }
+    }
+}
+
+int Propagator::cb_decide() {
+    if (decision_rows_.empty() || decision_rounds_ >= 128 || stats_.decision_suggestions >= 32) {
+        return 0;
+    }
+    ++decision_rounds_;
+    std::map<int, unsigned> scores;
+    for (const auto& row : decision_rows_) {
+        const auto& state = states_[row.component];
+        if (state.disabled) {
+            continue;
+        }
+        ++stats_.decision_row_scans;
+        std::array<int, 4> free{};
+        std::size_t count = 0;
+        for (const auto col : row.columns) {
+            if (!state.values[col]) {
+                free[count++] = state.matrix.vars[col];
+                if (count == free.size()) {
+                    break;
+                }
+            }
+        }
+        if (count == 2 || count == 3) {
+            const unsigned benefit = count == 2 ? 8 : 1;
+            for (std::size_t i = 0; i < count; ++i) {
+                scores[free[i]] += benefit;
+            }
+        }
+    }
+    const auto best = std::ranges::max_element(scores, {}, &std::pair<const int, unsigned>::second);
+    if (best == scores.end()) {
+        return 0;
+    }
+    ++stats_.decision_suggestions;
+    return best->first;
+}
+
 void Propagator::update(int literal, bool undo) {
     const auto [component, column] = locations_.at(std::abs(literal));
     auto& state = states_[component];

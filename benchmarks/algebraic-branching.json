@@ -1,0 +1,10 @@
+[
+  {"id":"branch-guarded-112-unsat","family":"guarded","kind":"tseitin","vertices":112,"seed":602431,"guarded":true,"sat":false,"expected_status":"UNSAT"},
+  {"id":"branch-guarded-136-unsat","family":"guarded","kind":"tseitin","vertices":136,"seed":602437,"guarded":true,"sat":false,"expected_status":"UNSAT"},
+  {"id":"branch-guarded-110-sat","family":"guarded","kind":"tseitin","vertices":110,"seed":602449,"guarded":true,"sat":true,"expected_status":"SAT"},
+  {"id":"branch-mixed-sat","family":"mixed","kind":"mixed","variables":80,"count":24,"width":4,"clauses":270,"seed":602453,"contradiction":false,"expected_status":"SAT"},
+  {"id":"branch-affine-sat","family":"affine","kind":"tseitin","vertices":96,"seed":602459,"sat":true,"expected_status":"SAT"},
+  {"id":"branch-affine-unsat","family":"affine","kind":"tseitin","vertices":96,"seed":602459,"sat":false,"expected_status":"UNSAT"},
+  {"id":"branch-planted-control","family":"ordinary","kind":"planted","variables":140,"count":530,"seed":602473,"expected_status":"SAT"},
+  {"id":"branch-pigeon-control","family":"ordinary","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"}
+]

@@ -176,6 +176,24 @@ void differential() {
     require(backtracks > 0, "expected to test at least one actual backtrack");
     std::cout << queries << " scoped incremental queries and " << backtracks << " actual backtracks passed\n";
 }
+
+void algebraic_decisions() {
+    const std::vector<Equation> rows{{{1, 2, 3}, true, {}}, {{2, 4, 5}, false, {}}};
+    Stats stats;
+    Propagator actor(partition(rows, stats), Mode::pivot, stats);
+    require(actor.cb_decide() == 0, "inactive decision policy proposed a literal");
+    actor.enable_algebraic_decisions();
+    require(actor.cb_decide() == 2, "missed variable shared by two XOR rows");
+    actor.notify_new_decision_level();
+    actor.notify_assignment({1, 2});
+    require(actor.cb_decide() == 4, "decision policy suggested an assigned variable");
+    actor.notify_backtrack(0);
+    require(actor.cb_decide() == 2, "decision scores failed to follow trail undo");
+    for (int i = 0; i < 40; ++i) {
+        actor.cb_decide();
+    }
+    require(stats.decision_suggestions == 32 && actor.cb_decide() == 0, "decision allowance was exceeded");
+}
 }
 
 int main() {
@@ -183,4 +201,5 @@ int main() {
     trace(Mode::trail);
     trace(Mode::pivot);
     differential();
+    algebraic_decisions();
 }

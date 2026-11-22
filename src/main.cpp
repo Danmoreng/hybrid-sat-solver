@@ -33,7 +33,7 @@ constexpr auto usage =
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
-    "CDCL experiment: --cdcl-chrono=off|backend\n"
+    "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Oversized XOR experiment: --xor-split=root\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
@@ -133,6 +133,8 @@ int main(int argc, char** argv) {
                 options.native = true;
             } else if (token == "--xor-split=root") {
                 options.split_xor_root = true;
+            } else if (token == "--branching=cdcl" || token == "--branching=algebraic") {
+                options.algebraic_branching = token == "--branching=algebraic";
             } else if (token.starts_with("--proof-format=")) {
                 proof_format = token.substr(15);
                 constexpr std::array formats{"drat", "xor", "xor-binary", "auto", "auto-binary"};
@@ -399,7 +401,9 @@ int main(int argc, char** argv) {
                       << " pivot_index_builds=" << stats.pivot_index_builds << " pivot_index_drops=" << stats.pivot_index_drops
                       << " pivot_index_updates=" << stats.pivot_index_updates
                       << " split_groups=" << stats.split_groups << " split_blocks=" << stats.split_blocks
-                      << " split_skipped_rows=" << stats.split_skipped_rows << '\n';
+                      << " split_skipped_rows=" << stats.split_skipped_rows
+                      << " decision_suggestions=" << stats.decision_suggestions
+                      << " decision_row_scans=" << stats.decision_row_scans << '\n';
         }
         std::cout.flush();
         if (!std::cout) {

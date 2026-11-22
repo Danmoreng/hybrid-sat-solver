@@ -15,6 +15,7 @@ struct SolveOptions {
     bool hybrid_proof = false;
     bool binary_xor_proof = false;
     bool split_xor_root = false;
+    bool algebraic_branching = false;
     std::int64_t conflict_limit = 0;
     const char* proof = nullptr;
     std::string_view digest;

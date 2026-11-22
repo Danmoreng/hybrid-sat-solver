@@ -40,6 +40,8 @@ SYMMETRY = {"symmetry-flat": "off", "symmetry-swaps": "symmetry"}
 ABSTRACTION = {"abstraction-flat": "off", "abstraction-symbolic": "symbolic", "abstraction-refine": "abstraction"}
 STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
+BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
+PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
 PROFILES.update({profile: ("candidate", "component") for profile in POLICY})
 PROOF_POLICY = {"adaptive-xor-chrono": ("xor", "backend"),
@@ -59,6 +61,7 @@ CONFIGS = {
     "frontier": tuple(FRONTIER),
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),
+    "algebraic-branching": tuple(BRANCHING),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
     "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
@@ -104,6 +107,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in STRUCTURAL:
             flags.extend([f"--decompose={STRUCTURAL[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
+        if profile in BRANCHING:
+            flags.extend([f"--branching={BRANCHING[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
         if profile in POLICY:
             flags.extend([f"--policy={POLICY[profile]}", "--proof-format=xor"])
         if profile in PROOF_POLICY:
