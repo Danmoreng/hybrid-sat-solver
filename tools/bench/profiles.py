@@ -38,7 +38,8 @@ CACHED = {"cache-flat": "off", "cache-symbolic": "symbolic", "cache-model": "cac
 FRONTIER = {"frontier-flat": "off", "frontier-symbolic": "symbolic", "frontier-dp": "frontier"}
 SYMMETRY = {"symmetry-flat": "off", "symmetry-swaps": "symmetry"}
 ABSTRACTION = {"abstraction-flat": "off", "abstraction-symbolic": "symbolic", "abstraction-refine": "abstraction"}
-STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION}
+CUBES = {"cubes-flat": "off", "cubes-separator": "separator", "cubes-lookahead": "cubes"}
+STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION, **CUBES}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
@@ -63,6 +64,7 @@ CONFIGS = {
     "frontier": tuple(FRONTIER),
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),
+    "cube-and-conquer": tuple(CUBES),
     "algebraic-branching": tuple(BRANCHING),
     "local-search": ("walk-backend", "walk-disabled", "walk-initial-small", "walk-initial-large"),
     "local-search-gate": ("walk-backend", "walk-initial-small", "walk-adaptive"),

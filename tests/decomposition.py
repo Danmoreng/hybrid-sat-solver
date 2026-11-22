@@ -220,6 +220,32 @@ def abstraction(exe, directory):
     assert valid(rows, [], read_model(outcome.stdout.splitlines(), 11))
 
 
+def cubes(exe, directory):
+    source, proof, bad = (directory / name for name in ("cubes.xnf", "cubes.proof", "bad-cubes.proof"))
+    rows = [(True, [-7])]
+    for mask in range(4):
+        guards = [-var if mask & (1 << (var - 1)) else var for var in (1, 2)]
+        rows.extend([(False, [*guards, 3 + mask]), (False, [*guards, -3 - mask])] * 4)
+    query(source, 7, rows)
+    scope = ["--assume", "-7"]
+    args = [exe, "--native-xor", "--decompose=cubes", "--proof-format=auto-binary",
+            *scope, "--proof", proof, source]
+    outcome = run(args, {20})
+    assert "cube_leaves=4 " in outcome.stderr
+    payload = proof.read_bytes().split(b"\n", 4)
+    assert payload[0].startswith(b"hybrid-branches ") and payload[2] != payload[3]
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
+    run([*check, proof, *scope], {0})
+    payload[3] = payload[2]
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, bad, *scope], {1})
+    rows = [row for row in rows if row[1] != [-1, -2, -6]]
+    query(source, 7, rows)
+    outcome = run(args, {10})
+    assert "cube_leaves=4 " in outcome.stderr
+    assert valid(rows, [-7], read_model(outcome.stdout.splitlines(), 7))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--candidate", type=Path, required=True)
@@ -233,4 +259,5 @@ if __name__ == "__main__":
         frontier_components(args.candidate, directory)
         symmetry(args.candidate, directory)
         abstraction(args.candidate, directory)
-        print("64 exhaustive component systems, width, cache, conditioning, symmetry, refinement and proof mutations passed.")
+        cubes(args.candidate, directory)
+        print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

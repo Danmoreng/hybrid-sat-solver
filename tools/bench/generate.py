@@ -239,6 +239,20 @@ def padded_3cnf(spec):
     return variables, clauses
 
 
+def cube_guarded(spec):
+    variables = 2
+    clauses = []
+    for mask in range(4):
+        guards = [-var if mask & (1 << (var - 1)) else var for var in (1, 2)]
+        size, _, equations = tseitin(dict(vertices=spec["vertices"], seed=spec["seed"] + mask,
+                                         sat=mask == spec["sat_cube"]))
+        for ids, rhs in equations:
+            clauses.extend([*guards, *[-(variables + var) if bit else variables + var for var, bit in zip(ids, bits)]]
+                           for bits in product((0, 1), repeat=len(ids)) if sum(bits) % 2 != rhs)
+        variables += size
+    return variables, clauses
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -278,6 +292,8 @@ def generate_case(spec):
         variables, clauses, xors = abstraction_noise(spec)
     elif kind == "padded-3cnf":
         variables, clauses = padded_3cnf(spec)
+    elif kind == "cube-guarded":
+        variables, clauses = cube_guarded(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -313,7 +329,7 @@ def materialize(output):
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
                for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split",
                              "separator", "component-cache", "frontier", "symmetry", "abstraction",
-                             "algebraic-branching", "local-search", "local-search-gate")}
+                             "algebraic-branching", "local-search", "local-search-gate", "cube-and-conquer")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

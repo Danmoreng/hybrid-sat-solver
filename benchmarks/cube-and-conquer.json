@@ -1,0 +1,8 @@
+[
+  {"id":"cube-two-switch-42-early-sat","family":"two-switch","kind":"cube-guarded","vertices":42,"seed":742519,"sat_cube":0,"expected_status":"SAT"},
+  {"id":"cube-two-switch-42-late-sat","family":"two-switch","kind":"cube-guarded","vertices":42,"seed":742519,"sat_cube":3,"expected_status":"SAT"},
+  {"id":"cube-two-switch-42-unsat","family":"two-switch","kind":"cube-guarded","vertices":42,"seed":742519,"sat_cube":-1,"expected_status":"UNSAT"},
+  {"id":"cube-two-switch-70-unsat","family":"two-switch","kind":"cube-guarded","vertices":70,"seed":742531,"sat_cube":-1,"expected_status":"UNSAT"},
+  {"id":"cube-one-switch-48","family":"one-switch-control","kind":"gated-components","vertices":48,"seed":742537,"sat_branch":"none","expected_status":"UNSAT"},
+  {"id":"cube-pigeon-control","family":"ordinary-control","kind":"pigeonhole","holes":7,"expected_status":"UNSAT"}
+]

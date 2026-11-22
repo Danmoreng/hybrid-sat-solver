@@ -131,6 +131,8 @@ python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 38
 
 `--decompose=abstraction` tries a source-row relaxation, checks lifted SAT candidates against the complete query and adds violated original rows. Any final UNSAT subset proof uses the existing component checker.
 
+`--decompose=cubes` uses bounded lookahead to select two Boolean cut variables and solves their four conditioned assignments on one core. For UNSAT the component checker verifies the complete tree and all residual proofs.
+
 For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
 
 ```sh

@@ -642,8 +642,8 @@ void bundle(const SolveOptions& options, const Part& part, std::span<const std::
     out.close();
 }
 
-void branch_bundle(const SolveOptions& options, int variable,
-                   const std::array<std::unique_ptr<Temporary>, 2>& proofs) {
+void branch_bundle(const SolveOptions& options, std::span<const int> variables,
+                   std::span<const std::unique_ptr<Temporary>> proofs) {
     if (options.digest.empty()) {
         throw std::logic_error("branch certificate requires an original input digest");
     }
@@ -654,11 +654,20 @@ void branch_bundle(const SolveOptions& options, int variable,
     for (const int lit : options.assumptions) {
         out << ' ' << lit;
     }
-    out << "\nsplit " << variable << '\n';
-    for (const auto& proof : proofs) {
-        out << "leaf " << std::filesystem::file_size(proof->path) << '\n';
-        copy_body(out, proof->path);
-    }
+    out << '\n';
+    std::size_t leaf = 0;
+    const auto write = [&](const auto& recurse, std::size_t depth) -> void {
+        if (depth == variables.size()) {
+            const auto& path = proofs[leaf++]->path;
+            out << "leaf " << std::filesystem::file_size(path) << '\n';
+            copy_body(out, path);
+            return;
+        }
+        out << "split " << variables[depth] << '\n';
+        recurse(recurse, depth + 1);
+        recurse(recurse, depth + 1);
+    };
+    write(write, 0);
     out.close();
 }
 
@@ -899,13 +908,102 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
     return result;
 }
 
-std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<SourceRow>& source,
-                                           const SolveOptions& options, Stats& stats, Clock::time_point start) {
-    if (input.variables > 24'000) {
-        return std::nullopt;
+std::size_t lookahead(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
+                      int decision, std::size_t& work) {
+    std::vector<std::int8_t> values(fixed.begin(), fixed.end());
+    values[std::abs(decision)] = decision > 0 ? 1 : -1;
+    std::size_t forced = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const auto before = forced;
+        for (const auto& row : source) {
+            const auto cost = row.literals.size() + 1;
+            if (cost > work) {
+                work = 0;
+                return forced;
+            }
+            work -= cost;
+            bool truth = false;
+            int open = 0;
+            bool several = false;
+            for (const int lit : row.literals) {
+                const auto value = values[std::abs(lit)];
+                if (!value) {
+                    several |= open != 0;
+                    open = lit;
+                } else {
+                    const bool holds = (lit > 0) == (value > 0);
+                    truth = row.parity ? (truth != holds) : (truth || holds);
+                }
+            }
+            if (several || (!row.parity && truth)) {
+                continue;
+            }
+            if (!open) {
+                if (!truth) {
+                    return forced + values.size();
+                }
+                continue;
+            }
+            const bool positive = (open > 0) != truth;
+            values[std::abs(open)] = positive ? 1 : -1;
+            ++forced;
+        }
+        if (forced == before) {
+            break;
+        }
     }
-    std::vector<std::int8_t> fixed(input.variables + 1, 0);
-    for (const int lit : options.assumptions) {
+    return forced;
+}
+
+std::array<int, 2> cube_variables(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
+                                  Stats& stats) {
+    std::vector<std::array<std::size_t, 2>> incidence(fixed.size());
+    std::size_t cells = 0;
+    for (const auto& row : source) {
+        cells += row.literals.size();
+        if (cells > 120'000) {
+            return {};
+        }
+        for (const int lit : row.literals) {
+            const int var = std::abs(lit);
+            if (!fixed[var]) {
+                ++incidence[var][lit < 0];
+            }
+        }
+    }
+    std::vector<std::pair<std::size_t, int>> candidates;
+    for (std::size_t var = 1; var < incidence.size(); ++var) {
+        const auto [positive, negative] = incidence[var];
+        const auto balanced = std::min(positive, negative);
+        if (balanced >= 2 && balanced * 20 >= source.size()) {
+            candidates.emplace_back(balanced, static_cast<int>(var));
+        }
+    }
+    const auto count = std::min<std::size_t>(8, candidates.size());
+    if (count < 2) {
+        return {};
+    }
+    std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end(), std::greater{});
+    std::vector<std::tuple<std::size_t, std::size_t, int>> scores;
+    std::size_t work = 300'000;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto [balanced, var] = candidates[i];
+        std::size_t benefit = 0;
+        if (work) {
+            const auto negative = lookahead(source, fixed, -var, work);
+            const auto positive = lookahead(source, fixed, var, work);
+            benefit = std::min(negative, positive);
+            stats.cube_probes += 2;
+        }
+        scores.emplace_back(benefit, balanced, var);
+    }
+    std::ranges::sort(scores, std::greater{});
+    return {std::get<2>(scores[0]), std::get<2>(scores[1])};
+}
+
+std::optional<std::vector<std::int8_t>> scoped_values(int variables, std::span<const int> assumptions) {
+    std::vector<std::int8_t> fixed(variables + 1);
+    for (const int lit : assumptions) {
         const int var = std::abs(lit);
         const std::int8_t value = lit > 0 ? 1 : -1;
         if (fixed[var] == -value) {
@@ -913,6 +1011,105 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
         }
         fixed[var] = value;
     }
+    return fixed;
+}
+
+void lift_conditioned(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
+                      std::vector<int>& model) {
+    if (fixed.size() != model.size() + 1) {
+        throw std::logic_error("conditioned solver returned an incomplete model");
+    }
+    std::vector<std::int8_t> assignment(fixed.begin(), fixed.end());
+    for (auto& lit : model) {
+        const int var = std::abs(lit);
+        if (fixed[var]) {
+            lit = fixed[var] > 0 ? var : -var;
+        } else {
+            assignment[var] = lit > 0 ? 1 : -1;
+        }
+    }
+    if (evaluate(source, assignment) != State::satisfied) {
+        throw std::logic_error("conditioned SAT model violates the scoped original");
+    }
+}
+
+SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
+                       const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    std::optional<Clock::time_point> branch_start;
+    if (input.variables <= 24'000 && source.size() >= 24 && source.size() <= 20'000) {
+        auto scoped_assignment = scoped_values(input.variables, options.assumptions);
+        if (scoped_assignment) {
+            auto& fixed = *scoped_assignment;
+            const auto cuts = cube_variables(source, fixed, stats);
+            if (cuts.front()) {
+                stats.cube_first = cuts[0];
+                stats.cube_second = cuts[1];
+                const auto partitioned = Clock::now();
+                branch_start = partitioned;
+                auto scoped = options;
+                scoped.assumptions.clear();
+                constexpr std::int64_t budget = 12'000;
+                scoped.conflict_limit = scoped.conflict_limit > 0 ? std::min(scoped.conflict_limit, budget) : budget;
+                std::array<std::unique_ptr<Temporary>, 4> proofs;
+                for (unsigned leaf = 0; leaf < proofs.size(); ++leaf) {
+                    fixed[cuts[0]] = leaf & 2 ? 1 : -1;
+                    fixed[cuts[1]] = leaf & 1 ? 1 : -1;
+                    const auto residual = condition(input.variables, source, fixed);
+                    std::string digest;
+                    if (options.proof) {
+                        proofs[leaf] = std::make_unique<Temporary>();
+                        scoped.proof = proofs[leaf]->path.c_str();
+                        if (scoped.hybrid_proof) {
+                            digest = input_digest(serialize(residual));
+                            scoped.digest = digest;
+                        }
+                    }
+                    ++stats.cube_leaves;
+                    auto result = solve_cnf(residual, scoped);
+                    const auto setup = std::chrono::duration<double>(partitioned - start).count();
+                    if (result.status == 10) {
+                        lift_conditioned(source, fixed, result.model);
+                        if (options.proof) {
+                            std::ofstream out(options.proof, std::ios::binary);
+                            out.exceptions(std::ios::badbit | std::ios::failbit);
+                            out.close();
+                        }
+                        return {10, std::move(result.model), setup, 0,
+                                std::chrono::duration<double>(Clock::now() - partitioned).count(), 0, result.xor_stats};
+                    }
+                    if (result.status == 20 && leaf + 1 == proofs.size()) {
+                        if (options.proof) {
+                            branch_bundle(options, cuts, proofs);
+                        }
+                        return {20, {}, setup, 0, std::chrono::duration<double>(Clock::now() - partitioned).count(),
+                                0, result.xor_stats};
+                    }
+                    if (result.status != 20) {
+                        ++stats.cube_fallbacks;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    const auto prepared = Clock::now();
+    auto result = solve_cnf(input, options);
+    const auto partitioned = branch_start.value_or(prepared);
+    result.algebra_seconds += std::chrono::duration<double>(partitioned - start).count();
+    result.solve_seconds += std::chrono::duration<double>(prepared - partitioned).count();
+    return result;
+}
+
+std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<SourceRow>& source,
+                                           const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    if (input.variables > 24'000) {
+        return std::nullopt;
+    }
+    auto scoped_assignment = scoped_values(input.variables, options.assumptions);
+    if (!scoped_assignment) {
+        return std::nullopt;
+    }
+    auto& fixed = *scoped_assignment;
     const int split = find_separator(source, fixed, stats);
     if (!split) {
         return std::nullopt;
@@ -938,20 +1135,9 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
         ++stats.conditioned_branches;
         auto branch = solve(residual, scoped, Mode::symbolic, stats);
         if (branch.status == 10) {
-            for (const auto lit : branch.model) {
-                const int var = std::abs(lit);
-                if (!fixed[var]) {
-                    fixed[var] = lit > 0 ? 1 : -1;
-                }
-            }
-            if (evaluate(source, fixed) != State::satisfied) {
-                throw std::logic_error("conditioned SAT model violates the scoped original");
-            }
+            lift_conditioned(source, fixed, branch.model);
             result.status = 10;
-            result.model.reserve(input.variables);
-            for (int var = 1; var <= input.variables; ++var) {
-                result.model.push_back(fixed[var] > 0 ? var : -var);
-            }
+            result.model = std::move(branch.model);
             if (options.proof) {
                 std::ofstream out(options.proof, std::ios::binary);
                 out.exceptions(std::ios::badbit | std::ios::failbit);
@@ -964,7 +1150,7 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
     if (result.status != 10 && all_unsat) {
         result.status = 20;
         if (options.proof) {
-            branch_bundle(options, split, proofs);
+            branch_bundle(options, std::array{split}, proofs);
         }
     }
     result.solve_seconds = std::chrono::duration<double>(Clock::now() - partitioned).count();
@@ -981,6 +1167,9 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     }
     if (mode == Mode::abstraction) {
         return solve_abstraction(input, source, options, stats, start);
+    }
+    if (mode == Mode::cubes) {
+        return solve_cubes(input, source, options, stats, start);
     }
     const auto groups = components(source);
     if (mode == Mode::separator) {
@@ -1117,6 +1306,8 @@ void log(std::ostream& out, const Stats& s) {
         << " symmetry_candidates=" << s.symmetry_candidates << " symmetry_pairs=" << s.symmetry_pairs
         << " abstraction_rounds=" << s.abstraction_rounds << " abstraction_rows=" << s.abstraction_rows
         << " refinement_rows=" << s.refinement_rows << " abstraction_fallbacks=" << s.abstraction_fallbacks
+        << " cube_first=" << s.cube_first << " cube_second=" << s.cube_second << " cube_probes=" << s.cube_probes
+        << " cube_leaves=" << s.cube_leaves << " cube_fallbacks=" << s.cube_fallbacks
         << '\n';
 }
 
