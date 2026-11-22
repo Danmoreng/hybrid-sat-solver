@@ -1,6 +1,6 @@
 # Public development baseline
 
-The unchanged M12 candidate ran with SHA-256 `0a856171d82eee26a97e0aa1e982567c9b29a5f87afb43d142df67449d21f395`. The benchmark tooling and corpus lock were frozen at tree `e290a2bb964c2b96d3215546494cc599f92f1fc7`. The run compared five profiles on the same 24 original CNFs with a 30-second solver limit. The [protocol](public-benchmark-protocol.md) records selection, pinned tool identities, proof policy and CPU assignment. The 24 confirmation cases have no measured outcomes.
+The M12 candidate ran with SHA-256 `0a856171d82eee26a97e0aa1e982567c9b29a5f87afb43d142df67449d21f395`. The benchmark tooling and corpus lock were frozen at tree `e290a2bb964c2b96d3215546494cc599f92f1fc7`. The run compared five profiles on the same 24 original CNFs with a 30-second solver limit. The [protocol](public-benchmark-protocol.md) records selection, pinned tool identities, proof policy and CPU assignment. The separate [held-out evaluation](public-confirmation-results.md) covers the other 24 cases.
 
 | Profile | Verified SAT | Verified UNSAT | Solver timeouts | Checker timeouts | Validated PAR-2 sum |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -1,0 +1,122 @@
+{
+  "compiler": {
+    "cmake": "cmake version 4.2.3",
+    "g++": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "ninja": "1.13.2"
+  },
+  "corpus_lock_sha256": "f5e0dd76989ead504f4dc8d8e3b141b77cba2ecdb60ade0671bbe94c4ab9407a",
+  "dependency_lock_sha256": "2347c920c9c9c31df7df2b1b961b601b4ff42d7989b733339986d3cebc83cf11",
+  "hosts": [
+    {
+      "cpu": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+      "frequency_governor": "powersave",
+      "frequency_max_khz": "4100000",
+      "frequency_min_khz": "800000",
+      "kernel": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "memory": "MemTotal:       32714404 kB",
+      "os_release": "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04.1 LTS (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=resolute\nLOGO=ubuntu-logo",
+      "selected_core_id": "3",
+      "selected_cpu": 3,
+      "smt_siblings": "3,9"
+    },
+    {
+      "cpu": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+      "frequency_governor": "powersave",
+      "frequency_max_khz": "4100000",
+      "frequency_min_khz": "800000",
+      "kernel": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "memory": "MemTotal:       32714404 kB",
+      "os_release": "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04.1 LTS (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=resolute\nLOGO=ubuntu-logo",
+      "selected_core_id": "4",
+      "selected_cpu": 4,
+      "smt_siblings": "4,10"
+    },
+    {
+      "cpu": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+      "frequency_governor": "powersave",
+      "frequency_max_khz": "4100000",
+      "frequency_min_khz": "800000",
+      "kernel": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "memory": "MemTotal:       32714404 kB",
+      "os_release": "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04.1 LTS (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=resolute\nLOGO=ubuntu-logo",
+      "selected_core_id": "5",
+      "selected_cpu": 5,
+      "smt_siblings": "5,11"
+    }
+  ],
+  "input_manifest_sha256": "e0c8e5b9c03926fc8bcd652949cfa038954c6303e89a3bd0387f3e7b6a9874c3",
+  "limits": {
+    "cake_heap_mib": 3072,
+    "cake_stack_mib": 256,
+    "checker_wall_seconds": 180.0,
+    "cpu": [
+      3,
+      4,
+      5
+    ],
+    "extended_checker": true,
+    "file_bytes": 1073741824,
+    "memory_bytes": 8589934592,
+    "solver_wall_seconds": 45.0
+  },
+  "original_manifest_sha256": "5a98ef1ca8825c0899c1e1b87b53aa0fc1cd2787f73d9cf2175b1bcc351da79a",
+  "profiles": [
+    "policy-adaptive",
+    "adaptive-structured-gated",
+    "candidate",
+    "cadical-full",
+    "kissat",
+    "cms-parity"
+  ],
+  "raw_run_metadata_sha256": "ac1f48283f2f3a4e677b354dcb6302ae1a1424b3a92ad07b23b9c03e19dddcc1",
+  "raw_trials_sha256": "d450f90952eed4b3006e46b6e9447cbfd19dd7ed8b2fcc94e193dac64d139343",
+  "repetitions": 1,
+  "run_id": "public45-confirmation",
+  "separate_checker_upper_bound_seconds": 25920.0,
+  "solver_budget_core_seconds": 6480,
+  "source_commit": "d5bcbf26b260858a3bdedfd7bcafc3facb98c69f",
+  "started_utc": "2026-11-22T13:47:23.331041+00:00",
+  "suite": "public-confirmation",
+  "timing_regime": "identical_cnf_end_to_end",
+  "tools": {
+    "cadical": {
+      "commit": "6b3d70b9ce00ecbce3f829bab76d185f0e92618c",
+      "sha256": "a01fa73a3de7d496a72fd6401c8b9eef28e5c2a6890499ff64d7c0ff6e2f53d8"
+    },
+    "cake_xlrup": {
+      "commit": "18cd6bc17af10a9891c10a846ce966166f9fe0dc",
+      "sha256": "6f99eb7a7469ea94e837b3781bc2131bd309c566bb69d231951abbff2e6b79b2"
+    },
+    "candidate": {
+      "compile_commands_sha256": "5380354fb9683a3c1f9bc30f0ba3c3a58b472620de4e7874a33675bf846848ae",
+      "sha256": "984b7bfdeed3d85402191b732e6b381eddf9e945be3cbe047203506350bd75b6",
+      "source_commit": "d5bcbf26b260858a3bdedfd7bcafc3facb98c69f"
+    },
+    "component_checker": {
+      "sha256": "468834dc55cf68445636c1d0db48257f6971d3d69b93ff50314d1fcda81d7028",
+      "source_commit": "d5bcbf26b260858a3bdedfd7bcafc3facb98c69f"
+    },
+    "cryptominisat": {
+      "commit": "97c6efeae45d93c45d2ebc3e4e83c2014c79513d",
+      "sha256": "cc64c233425bcd9be0a03cb48fec884767e3462c03440ff7d774fd81d3dadd2f"
+    },
+    "drat-trim": {
+      "commit": "2e3b2dc0ecf938addbd779d42877b6ed69d9a985",
+      "sha256": "13a0f824e9b0a48951a9aff79bcd4eaf6c3d45c37a366d00d4bea8629e67626d"
+    },
+    "kissat": {
+      "commit": "8af8e56f174b778aef3aa45af9f739b2a5f492c2",
+      "sha256": "e658ce25335648bf48f86cea7bedea27652c1182f2409b882204e0de2f96111a"
+    },
+    "model_checker": {
+      "sha256": "90c8f7ae0ef0cd8707a115ca03808b757d601ce528674a5935aa9a93dd7dceff",
+      "source_commit": "d5bcbf26b260858a3bdedfd7bcafc3facb98c69f"
+    },
+    "xor_checker": {
+      "sha256": "14d0118bd14e3f089a69c8e2df804e252c9875396ace5a4cef14bdccfd7acebc",
+      "source_commit": "d5bcbf26b260858a3bdedfd7bcafc3facb98c69f"
+    }
+  },
+  "worst_case_solver_core_seconds": 6480
+}
