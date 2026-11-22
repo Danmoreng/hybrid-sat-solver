@@ -1,3 +1,4 @@
+#include "algebra/anf.hpp"
 #include "backend.hpp"
 #include "circuit/command.hpp"
 #include "dimacs.hpp"
@@ -22,6 +23,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n"
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "ANF: --anf-input [--anf=off|elimlin] [--emit-anf-trace FILE]\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -70,11 +72,20 @@ int main(int argc, char** argv) {
     try {
         SolveOptions options;
         circuit::Command circuit_input;
+        bool native_anf = false, eliminate_anf = false;
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
             if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
+            } else if (token == "--anf-input") {
+                native_anf = true;
+            } else if (token.starts_with("--anf=")) {
+                const auto mode = token.substr(6);
+                if (mode != "off" && mode != "elimlin") {
+                    throw std::runtime_error("unknown ANF mode");
+                }
+                eliminate_anf = mode == "elimlin";
             } else if (token == "--native-xor") {
                 options.native = true;
             } else if (token.starts_with("--proof-format=")) {
@@ -92,6 +103,14 @@ int main(int argc, char** argv) {
             } else if (!circuit_input.parse(token, index, argc, argv)) {
                 throw std::runtime_error(std::string("invalid option: ") + argv[index]);
             }
+        }
+        if (native_anf && (circuit_input.enabled || !circuit_input.miter.empty() ||
+                           !circuit_input.expected.empty() || circuit_input.mode != circuit::Mode::off)) {
+            throw std::runtime_error("native ANF equations define their own query");
+        }
+        circuit_input.enabled |= native_anf;
+        if ((eliminate_anf && !circuit_input.enabled) || (!eliminate_anf && !circuit_input.anf_trace.empty())) {
+            throw std::runtime_error("ANF elimination uses structured input and an optional trace");
         }
         circuit_input.validate(argv[argc - 1], options.proof);
         if (circuit_input.enabled && options.native) {
@@ -119,9 +138,44 @@ int main(int argc, char** argv) {
         circuit::Stats circuit_stats;
         std::size_t primary_inputs = 0;
         if (circuit_input.enabled) {
-            const auto query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
+            anf::System equations;
+            circuit::Graph query_graph;
+            if (native_anf) {
+                equations = anf::read(input);
+                anf::require_assumptions(equations, options.assumptions);
+                query_graph = anf::encode(equations);
+                circuit_stats.source_nodes = circuit_stats.live_nodes =
+                    query_graph.nodes.size() - query_graph.inputs - 1;
+            } else {
+                query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
+            }
             primary_inputs = query_graph.inputs;
             options.assumptions.clear();
+            if (eliminate_anf) {
+                const auto anf_start = std::chrono::steady_clock::now();
+                anf::Trace trace;
+                const anf::Limits limits;
+                if (!native_anf && query_graph.nodes.size() - query_graph.inputs > limits.rows) {
+                    trace.exhausted = true;
+                } else {
+                    if (!native_anf) {
+                        equations = anf::from_circuit(query_graph);
+                    }
+                    trace = anf::elimlin(equations, limits);
+                }
+                if (!circuit_input.anf_trace.empty()) {
+                    std::ofstream out(circuit_input.anf_trace, std::ios::binary);
+                    out.exceptions(std::ios::badbit | std::ios::failbit);
+                    anf::write_trace(trace, query_graph.nodes.size(), query_graph.outputs.at(0), out);
+                    out.close();
+                }
+                anf::append_facts(query_graph, trace);
+                const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - anf_start).count();
+                std::cerr << "c anf_stats seconds=" << elapsed << " rows=" << trace.rows.size()
+                          << " terms=" << trace.stored_terms << " substitutions=" << trace.substitutions
+                          << " facts=" << trace.facts.size() << " passes=" << trace.passes
+                          << " exhausted=" << trace.exhausted << '\n';
+            }
             original = circuit::encode(query_graph, true);
             circuit_input.emit(query_graph, original);
             circuit::log_stats(std::cerr, circuit_stats, original);

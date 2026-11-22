@@ -241,25 +241,36 @@ def check_drat(checker, cnf, proof):
 
 
 def check_unsat(args, left, right, expected, work):
+    def source(equivalence):
+        left_out = equivalence.append(left)
+        if right:
+            right_out = equivalence.append(right)
+            agreements = [equivalence.gate("xor", [a, b]) ^ 1
+                          for a, b in zip(left_out, right_out, strict=True)]
+            required = [equivalence.conjunction(agreements) ^ 1]
+        else:
+            required = [left_out[index] ^ (not value) for index, value in expected]
+        required.extend(2 * abs(lit) + (lit < 0) for lit in args.assume)
+        return equivalence.conjunction(required)
+    check_compiled(args, len(left.inputs), source, work)
+
+
+def check_encoding(args, inputs):
     target = read_view(args.view)
-    target_cnf = CNF(len(left.inputs))
-    target_cnf.clause(target_cnf.append(target)[0])
+    target_cnf = CNF(inputs)
+    target_cnf.clause(target.outputs[0] if target.outputs[0] < 2 else target_cnf.append(target)[0])
     actual_n, actual = read_formula(args.cnf)
     counts = lambda clauses: Counter(tuple(sorted(row)) for row in clauses)
     if actual_n != target_cnf.variables or counts(target_cnf.clauses) != counts(lits for _, lits in actual):
         raise ValueError("emitted CNF does not encode the transformed query view")
 
-    equivalence = CNF(len(left.inputs))
-    left_out = equivalence.append(left)
-    if right:
-        right_out = equivalence.append(right)
-        agreements = [equivalence.gate("xor", [a, b]) ^ 1
-                      for a, b in zip(left_out, right_out, strict=True)]
-        required = [equivalence.conjunction(agreements) ^ 1]
-    else:
-        required = [left_out[index] ^ (not value) for index, value in expected]
-    required.extend(2 * abs(lit) + (lit < 0) for lit in args.assume)
-    source_query = equivalence.conjunction(required)
+    return target
+
+
+def check_compiled(args, inputs, source, work):
+    target = check_encoding(args, inputs)
+    equivalence = CNF(inputs)
+    source_query = source(equivalence)
     transformed = equivalence.append(target)[0]
     equivalence.clause(source_query, transformed)
     equivalence.clause(source_query ^ 1, transformed ^ 1)
@@ -274,6 +285,10 @@ def check_unsat(args, left, right, expected, work):
     if proc.returncode != 20:
         raise RuntimeError(f"equivalence solver exited {proc.returncode}")
     check_drat(args.drat, miter, bridge)
+    check_terminal(args)
+
+
+def check_terminal(args):
     with args.proof.open("rb") as proof:
         hybrid = proof.read(13) == b"hybrid-xlrup "
     if hybrid:

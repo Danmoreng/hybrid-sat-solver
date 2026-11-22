@@ -81,3 +81,18 @@ python3 tools/bench/circuit_run.py --cpu 3 --repetitions 4 --core-seconds 320 --
 ```
 
 SAT validation takes the original query and `--witness FILE`. For UNSAT the checker reconstructs the exact gate clauses and verifies a separate proof of equivalence between the emitted query and the original source query. It also checks the solver certificate against the emitted CNF. ABC is built from the same dependency lockfile and participates in the source-pipeline comparison.
+
+## Boolean polynomials
+
+`--anf-input` reads a native ANF system with one polynomial equal to zero per line. Variables `x0` and `x(0)` both map to primary input 1 in solver output and `--assume`. Multiplication, addition and the constants 0 and 1 are supported. The solver shares identical products and keeps every equation in the complete encoding.
+
+Use `--anf=elimlin` with native ANF or AIGER. The optional pass derives short affine consequences from bounded row addition, product implications and substitution. A native ANF certificate validator independently replays these operations. When solving AIGER, the original-circuit validator can instead check the full emitted query with its semantic bridge.
+
+```sh
+build/release/hybrid-sat --anf-input --anf=elimlin --xor=root --emit-view build/query.hc \
+    --emit-anf-trace build/query.trace --emit-cnf build/query.cnf --proof build/query.proof input.anf
+python3 tools/validate/anf.py input.anf --view build/query.hc --trace build/query.trace \
+    --cnf build/query.cnf --proof build/query.proof --drat .deps/src/drat-trim/drat-trim \
+    --cake .deps/src/frat-xor/cake_xlrup/cake_xlrup
+python3 tools/bench/anf_run.py --experiment m6 --cpu 3 --repetitions 4 --core-seconds 320 --output results/m6-anf
+```

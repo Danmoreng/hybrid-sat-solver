@@ -84,6 +84,11 @@ Graph query(const Graph& left, const Graph* right,
 }
 
 Cnf encode(const Graph& graph, bool assert_output) {
+    if (assert_output && graph.outputs.size() == 1 && graph.outputs.front() < 2) {
+        Encoder encoder{{static_cast<int>(graph.inputs), {}, {}}};
+        encoder.clause({graph.outputs.front()});
+        return std::move(encoder.cnf);
+    }
     Encoder encoder{{static_cast<int>(graph.nodes.size() - 1), {}, {}}};
     for (std::size_t index = graph.inputs + 1; index < graph.nodes.size(); ++index) {
         const auto output = static_cast<Signal>(2 * index);

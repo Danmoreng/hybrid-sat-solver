@@ -1,0 +1,9 @@
+{
+  "bosphorus": {
+    "version": "4.1.0",
+    "commit": "fc05ad6e50cc4dafa847ae68a8363f60e8156963",
+    "url": "https://github.com/meelgroup/bosphorus/releases/download/release/v4.1.0/bosphorus-v4.1.0-linux-amd64.tar.gz",
+    "archive_sha256": "35a770a042c9c942ca1475495c53c8c709c3fc9a87f536ee6221aa0db2554f2c",
+    "binary_sha256": "65cf7f22f484d58baa245a7368845753ec8749dc7bcb51fa33262594fef7b981"
+  }
+}

@@ -1,0 +1,98 @@
+"""Original ANF oracles, scoped certificates and inference trace rejection."""
+import argparse
+from itertools import product
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/validate"))
+from anf import read_anf, satisfies, scoped, verify_trace
+from model import read_model
+
+CHECKER = ROOT / "tools/validate/anf.py"
+DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
+CAKE = ROOT / ".deps/src/frat-xor/cake_xlrup/cake_xlrup"
+
+
+def run(argv, expected):
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+    assert result.returncode in expected, (argv, result.stdout, result.stderr)
+    assert "Sanitizer" not in result.stderr and "runtime error:" not in result.stderr
+    return result
+
+
+def regression(exe, folder):
+    source = folder / "regression.anf"
+    source.write_text("c ElimLin fixture\nx(0) + x1 + x2\nx0*x1 + x1*x2 + 1\n")
+    view, trace, cnf, proof = (folder / f"result.{suffix}" for suffix in ("hc", "trace", "cnf", "proof"))
+    options = [exe, "--anf-input", "--anf=elimlin", "--xor=root", "--emit-view", view,
+               "--emit-anf-trace", trace, "--emit-cnf", cnf, "--proof", proof]
+    a = run([*options, source], {10})
+    variables, rows = read_anf(source)
+    assert read_model(a.stdout.splitlines(), variables)[2]
+    assert "substitutions=1" in a.stderr, a.stderr
+    assert verify_trace(trace, view, (variables, rows)) >= 1
+    run([*options, "--assume", "-2", source], {20})
+    certificate = [sys.executable, CHECKER, source, "--view", view, "--trace", trace,
+                   "--cnf", cnf, "--proof", proof, "--drat", DRAT, "--cake", CAKE]
+    run([*certificate, "--assume", "-2"], {0})
+    run(certificate, {1})
+    original = trace.read_text().splitlines()
+    line = next(index for index, row in enumerate(original[1:], 1) if row.startswith("2 "))
+    text = original[line].split()
+    text[3] = "2" if text[3] != "2" else "3"
+    original[line] = " ".join(text)
+    trace.write_text("\n".join(original) + "\n")
+    run([*certificate, "--assume", "-2"], {1})
+
+    source.write_text("x0*x1*x2*x3*x4 + 1\n")
+    result = run([*options, source], {10})
+    assert "exhausted=1" in result.stderr
+    assert verify_trace(trace, view, read_anf(source)) == 0
+    assert all(read_model(result.stdout.splitlines(), 5).values())
+
+
+def oracles(exe, folder):
+    rng = random.Random(976112)
+    source = folder / "generated.anf"
+    view, trace = folder / "generated.hc", folder / "generated.trace"
+    for index in range(48):
+        terms = []
+        for row in range(2 + index % 5):
+            row_terms = ["*".join(f"x{rng.randrange(4)}" for _ in range(1 + rng.randrange(3)))
+                         for _ in range(1 + rng.randrange(4))]
+            if rng.randrange(2):
+                row_terms.append("1")
+            terms.append(" + ".join(row_terms))
+        source.write_text("\n".join(terms) + "\n")
+        variables, equations = read_anf(source)
+        assumptions = [-1] if index % 3 == 0 else []
+        rows = scoped(variables, equations, assumptions)
+        expected = 20
+        for bits in product((False, True), repeat=variables):
+            if satisfies(rows, dict(enumerate(bits, 1))):
+                expected = 10
+                break
+        scope = ["--assume", "-1"] if assumptions else []
+        for mode in ("off", "elimlin"):
+            extra = ["--emit-anf-trace", trace] if mode != "off" else []
+            result = run([exe, "--anf-input", f"--anf={mode}", "--emit-view", view,
+                          *extra, *scope, source], {expected})
+            if expected == 10:
+                assert satisfies(rows, read_model(result.stdout.splitlines(), variables))
+            if mode == "elimlin":
+                verify_trace(trace, view, (variables, rows))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--candidate", type=Path, required=True)
+    args = cli.parse_args()
+    with tempfile.TemporaryDirectory(prefix="sat-anf-test-") as directory:
+        folder = Path(directory)
+        regression(args.candidate, folder)
+        oracles(args.candidate, folder)
+        print("48 ANF oracle systems, ElimLin regression, scoped certificates, trace mutation and limit fallback passed.")
