@@ -2,6 +2,7 @@
 #include "algebra/pb.hpp"
 #include "algebra/xnf.hpp"
 #include "backend.hpp"
+#include "batch.hpp"
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
 #include "circuit/recover.hpp"
@@ -27,9 +28,11 @@
 #include <string_view>
 
 namespace {
+using Clock = std::chrono::steady_clock;
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
+    "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
     "Circuit input: --aiger [--packed=auto|off] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
@@ -65,11 +68,7 @@ int parse_literal(std::string_view text) {
     return literal;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
-    using Clock = std::chrono::steady_clock;
-    const auto entry = Clock::now();
+int solve_command(int argc, char** argv, Clock::time_point entry) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << usage;
         return 0;
@@ -256,7 +255,6 @@ int main(int argc, char** argv) {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
 
-        std::ios::sync_with_stdio(false);
         const auto start = Clock::now();
         std::ifstream input(argv[argc - 1], std::ios::binary);
         if (!input) {
@@ -553,4 +551,18 @@ int main(int argc, char** argv) {
         std::cerr << "c error " << error.what() << '\n';
         return 2;
     }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    const auto entry = Clock::now();
+    std::ios::sync_with_stdio(false);
+    if (argc > 1 && std::string_view(argv[1]) == "--batch") {
+        if (argc != 4) {
+            std::cerr << usage;
+            return 2;
+        }
+        return solve_batch(argv[0], argv[2], argv[3], solve_command);
+    }
+    return solve_command(argc, argv, entry);
 }

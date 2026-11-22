@@ -195,6 +195,52 @@ def buffered_input(directory, paths):
     assert execute([*validate, "--native-xor"], directory, "buffered-native-check", 5, None)["exit_code"] == 0
 
 
+def batch_jobs(directory, paths):
+    exe = paths["candidate"]["path"]
+    source, contradiction, malformed = (directory / name for name in ("batch formula.cnf", "batch-unsat.cnf",
+                                                                       "batch-invalid.cnf"))
+    source.write_text(encode(3, [[1, 2], [-1, 3], [-2, 3]]))
+    contradiction.write_text(encode(2, [[1, 2], [-1, 2], [1, -2], [-1, -2]]))
+    malformed.write_text("p cnf 1 2\n1 0\n")
+    items = [(source, [-3], 20), (malformed, [], 2), (source, [1], 10),
+             (contradiction, [], 20), (source, [-1], 10)]
+
+    def flags(assumptions):
+        return [part for lit in assumptions for part in ("--assume", str(lit))]
+
+    def check(path, assumptions, status, output, witness, proof):
+        if status == 10:
+            assert verify(path, witness, assumptions=assumptions) == 3
+        elif status == 20 and assumptions:
+            argv = [sys.executable, ROOT / "tools/validate/xor_certificate.py",
+                    "--cake", paths["cake_xlrup"]["path"], *flags(assumptions), path, proof]
+            assert execute(argv, output, "scope-check", 5, None)["exit_code"] == 0
+        elif status == 20:
+            assert checker_result("UNSAT", "drat", paths, path, proof, output, LIMITS, False)["status"] == "VERIFIED"
+        else:
+            assert not proof.exists()
+
+    for repeat, order in enumerate((items, list(reversed(items)))):
+        manifest, output = (directory / f"batch-{repeat}{suffix}" for suffix in (".tsv", "-output"))
+        manifest.write_text("".join("\t".join([str(path), *flags(assumptions)]) + "\n"
+                                    for path, assumptions, _ in order))
+        proc = execute([exe, "--batch", manifest, output], directory, f"batch-{repeat}", 5, None)
+        assert proc["exit_code"] == 2 and not proc["timed_out"]
+        summaries = (directory / proc["stdout"]).read_text().splitlines()
+        assert len(summaries) == len(order)
+        for i, (path, assumptions, status) in enumerate(order, 1):
+            assert summaries[i - 1].startswith(f"c batch item={i} exit={status} ")
+            job = output / str(i)
+            single_proof = job / "single.proof"
+            single = execute([exe, *flags(assumptions), "--proof", single_proof, path], job, "single", 3, None)
+            assert single["exit_code"] == status
+            assert (job / single["stdout"]).read_text() == (job / "solver.stdout").read_text()
+            check(path, assumptions, status, job, job / "solver.stdout", job / "proof")
+            check(path, assumptions, status, job, job / single["stdout"], single_proof)
+        reused = execute([exe, "--batch", manifest, output], directory, f"repeat-{repeat}", 3, None)
+        assert reused["exit_code"] == 2 and "directory must be new" in (directory / reused["stderr"]).read_text()
+
+
 def counting_cases(directory, paths):
     rng = random.Random(51731)
     for holes in (2, 4, 6):
@@ -278,6 +324,7 @@ def main():
         counting_cases(directory, paths)
         recovered_circuit_cases(directory, paths)
         buffered_input(directory, paths)
+        batch_jobs(directory, paths)
         process_checks(directory)
     print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
           "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")

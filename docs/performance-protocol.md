@@ -10,6 +10,12 @@ M13 locks [the exact AIGER pairs and query interfaces](../benchmarks/performance
 
 The [reserved public inventory](../benchmarks/performance/public-reserved.json) fixes 24 distinct, previously unused competition IDs from 24 named families by filename and size. Its archive and decoded input hashes will be recorded when the final solver configuration is frozen and the instances are first opened. The 300-second ceiling is 36,000 solver core-seconds for five profiles plus 7,200 for the additional documented CryptoMiniSat configuration. Checker time is budgeted separately.
 
+## Completed measurements
+
+- [Frozen baseline](performance/baseline-results.md)
+- [M13 · Arithmetic proofs](performance/m13-arithmetic.md)
+- [M14 · Startup](performance/m14-startup.md), [input](performance/m14-input.md) and [batch CLI](performance/m14-batch.md)
+
 ## Reproduction
 
 Preserve the reference binary before rebuilding and use a fresh results directory. The runner verifies its executable hash.
