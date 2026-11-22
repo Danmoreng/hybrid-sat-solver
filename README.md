@@ -4,7 +4,7 @@ The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standar
 
 ## Build and test
 
-The local reference environment is Linux x86-64 with a recent kernel supporting pidfds. It uses a C/C++20 toolchain, Git, CMake, Ninja, Make, Python 3.10 or later, pkg-config, zlib development files, and GMP development files. The bootstrap can fetch and extract the GMP development archive locally on Debian/Ubuntu when pkg-config cannot find GMP. Source downloads and builds use the pinned commits in [dependencies.lock.json](dependencies.lock.json).
+The local reference environment is Linux x86-64 with a recent kernel supporting pidfds. It uses a C/C++20 toolchain, Git, CMake, Ninja, Make, Python 3.10 or later, pkg-config, and the OpenSSL, zlib, and GMP development files. The bootstrap can fetch and extract the GMP development archive locally on Debian/Ubuntu when pkg-config cannot find GMP. Source downloads and builds use the pinned commits in [dependencies.lock.json](dependencies.lock.json).
 
 ```sh
 python3 tools/build_deps.py --jobs 6
@@ -41,3 +41,26 @@ The solver budget covers a maximum of 654 core-seconds across these four command
 The identical-CNF comparison starts each solver on identical bytes and includes process launch, I/O, parsing, solving, proof generation, and witness output. Validation runs afterward. The native lane uses the matching parity sources in CNF-XOR format and has its own report. The Gauss diagnostics use verbose CryptoMiniSat logs and require at least one recorded elimination call.
 
 [The development plan](SAT_SOLVER_DEVELOPMENT_PLAN.md) defines the research milestones. [The first-session prompt](prompts/START_HERE.txt) and [benchmark templates](benchmarks/) preserve the starter specifications. Exact tweet reproduction is disabled while the original executable artifacts are unavailable. The smoke instances are independently generated.
+
+## Optional XOR reasoning
+
+The default mode is `--xor=off`. Use `extract` for detection alone, `root` for decision-level-zero Gaussian elimination, `rebuild` for search-time rebuilding, or `trail` for incrementally projected rows with rollback. Search-time propagation uses CaDiCaL's external interface. Native CNF-XOR input is enabled with `--native-xor`. Its `x` lines assert odd parity of the signed literals. The CLI supports repeated `--assume LIT` options for a single scoped query.
+
+For a CNF with no algebra or assumptions, `--proof` continues to write binary DRAT by default. XOR modes, native input and scoped queries write an input-bound XLRUP certificate when `--proof` is supplied. Plain CNF can opt into that format with `--proof-format=xor`. Give the verifier the original input and the same `--native-xor` and `--assume` arguments as the solver.
+
+```sh
+python3 tools/bench/generate.py
+build/release/hybrid-sat --xor=root --proof build/affine.xor build/benchmarks/affine72-unsat.cnf
+python3 tools/validate/xor_certificate.py --cake .deps/src/frat-xor/cake_xlrup/cake_xlrup build/benchmarks/affine72-unsat.cnf build/affine.xor
+```
+
+On the measurement host, the following two runs have a combined solver bound of 854 core-seconds. Choose an available CPU and new output directories when rerunning.
+
+```sh
+python3 tools/bench/run.py --suite xor --config xor --cpu 3 --repetitions 5 --core-seconds 630 --output results/m35-cnf
+python3 tools/bench/run.py --suite xor-native --config xor-native --cpu 3 --repetitions 4 --core-seconds 224 --output results/m35-native
+python3 tools/bench/report.py --run-dir results/m35-cnf
+python3 tools/bench/report.py --run-dir results/m35-native
+```
+
+[The XOR experiment specification](docs/m3-m5-experiment.md) defines the hypotheses, controls and promotion criteria.

@@ -1,0 +1,11 @@
+[
+  {"id": "affine48-sat", "family": "affine", "kind": "tseitin", "vertices": 48, "seed": 62391, "sat": true},
+  {"id": "affine48-unsat", "family": "affine", "kind": "tseitin", "vertices": 48, "seed": 62391, "sat": false},
+  {"id": "affine72-unsat", "family": "affine", "kind": "tseitin", "vertices": 72, "seed": 62393, "sat": false},
+  {"id": "guarded48-sat", "family": "mixed", "kind": "tseitin", "vertices": 48, "seed": 62397, "guarded": true, "sat": true},
+  {"id": "guarded48-unsat", "family": "mixed", "kind": "tseitin", "vertices": 48, "seed": 62397, "guarded": true, "sat": false},
+  {"id": "guarded72-unsat", "family": "mixed", "kind": "tseitin", "vertices": 72, "seed": 62401, "guarded": true, "sat": false},
+  {"id": "random-mixed42", "family": "mixed", "kind": "mixed", "variables": 42, "count": 25, "width": 4, "clauses": 95, "seed": 62407, "contradiction": false},
+  {"id": "xor-pigeonhole7", "family": "control", "kind": "pigeonhole", "holes": 7},
+  {"id": "xor-planted140", "family": "control", "kind": "planted", "variables": 140, "count": 625, "seed": 62411}
+]

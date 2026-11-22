@@ -1,0 +1,344 @@
+#include "algebra/xor.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstdlib>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <stdexcept>
+#include <unordered_map>
+
+namespace parity {
+
+Equation normalize(std::span<const int> literals, bool rhs) {
+    std::vector<int> vars;
+    for (const int literal : literals) {
+        vars.push_back(std::abs(literal));
+        rhs ^= literal < 0;
+    }
+    std::ranges::sort(vars);
+    std::vector<int> canonical;
+    for (const int var : vars) {
+        if (!canonical.empty() && canonical.back() == var) {
+            canonical.pop_back();
+        } else {
+            canonical.push_back(var);
+        }
+    }
+    return {std::move(canonical), rhs, {}};
+}
+
+std::vector<Equation> native_equations(const Cnf& cnf) {
+    std::vector<Equation> rows;
+    for (const auto& literals : cnf.xors) {
+        rows.push_back(normalize(literals));
+    }
+    return rows;
+}
+
+std::vector<Equation> extract(const Cnf& cnf) {
+    // Each sign mask is exactly the assignment falsifying that clause.
+    // Bound the indexed prefix and keep every input clause in the SAT backend.
+    constexpr std::size_t index_limit = 100000;
+    using Masks = std::map<unsigned, std::size_t>;
+    std::map<std::vector<int>, Masks> patterns;
+    std::vector<Equation> equations;
+    std::size_t start = 0, id = 0;
+    for (std::size_t end = 0; end < cnf.literals.size() && id < index_limit; ++end) {
+        if (cnf.literals[end]) {
+            continue;
+        }
+        ++id;
+        const auto clause = std::span(cnf.literals).subspan(start, end - start);
+        start = end + 1;
+        if (clause.empty() || clause.size() > pattern_width) {
+            continue;
+        }
+        std::vector<int> literals(clause.begin(), clause.end());
+        std::ranges::sort(literals, {}, [](int lit) { return std::abs(lit); });
+        std::vector<int> vars;
+        unsigned mask = 0;
+        for (const int lit : literals) {
+            if (!vars.empty() && vars.back() == std::abs(lit)) {
+                break;
+            }
+            mask |= unsigned(lit < 0) << vars.size();
+            vars.push_back(std::abs(lit));
+        }
+        if (vars.size() != literals.size()) {
+            continue;
+        }
+        if (vars.size() == 1) {
+            equations.push_back({std::move(vars), mask == 0, {id}});
+        } else {
+            patterns[vars].try_emplace(mask, id);
+        }
+    }
+    for (const auto& [vars, masks] : patterns) {
+        if (masks.size() < (1U << (vars.size() - 1))) {
+            continue;
+        }
+        for (unsigned forbidden = 0; forbidden < 2; ++forbidden) {
+            Equation row{vars, !forbidden, {}};
+            for (unsigned mask = 0; mask < (1U << vars.size()); ++mask) {
+                if (unsigned(std::popcount(mask) % 2) != forbidden) {
+                    continue;
+                }
+                const auto found = masks.find(mask);
+                if (found == masks.end()) {
+                    break;
+                }
+                row.clauses.push_back(found->second);
+            }
+            if (row.clauses.size() == (1U << (vars.size() - 1))) {
+                equations.push_back(std::move(row));
+            }
+        }
+    }
+    return equations;
+}
+
+namespace {
+void encode_small(std::span<const int> vars, bool rhs, std::vector<int>& clauses) {
+    for (unsigned mask = 0; mask < (1U << vars.size()); ++mask) {
+        if (bool(std::popcount(mask) % 2) == rhs) {
+            continue;
+        }
+        for (std::size_t col = 0; col < vars.size(); ++col) {
+            clauses.push_back((mask & (1U << col)) ? -vars[col] : vars[col]);
+        }
+        clauses.push_back(0);
+    }
+}
+}
+
+void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses) {
+    for (const auto& row : native) {
+        if (row.vars.size() < 3) {
+            encode_small(row.vars, row.rhs, clauses);
+            continue;
+        }
+        int accumulator = row.vars.front();
+        for (std::size_t index = 1; index + 1 < row.vars.size(); ++index) {
+            if (variables == std::numeric_limits<int>::max() - 1) {
+                throw std::runtime_error("too many XOR encoding variables");
+            }
+            const std::array gate{accumulator, row.vars[index], ++variables};
+            encode_small(gate, false, clauses);
+            accumulator = variables;
+        }
+        const std::array tail{accumulator, row.vars.back()};
+        encode_small(tail, row.rhs, clauses);
+    }
+}
+
+bool bit(const Bits& bits, std::size_t index) {
+    return (bits[index / 64] >> (index % 64)) & 1U;
+}
+
+void toggle(Bits& bits, std::size_t index) {
+    bits[index / 64] ^= std::uint64_t{1} << (index % 64);
+}
+
+std::size_t weight(const Bits& bits) {
+    std::size_t result = 0;
+    for (auto word : bits) {
+        result += std::popcount(word);
+    }
+    return result;
+}
+
+std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats) {
+    std::vector<std::size_t> parent(equations.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto root = [&parent](std::size_t id) {
+        while (id != parent[id]) {
+            id = parent[id] = parent[parent[id]];
+        }
+        return id;
+    };
+    std::unordered_map<int, std::size_t> first;
+    for (std::size_t id = 0; id < equations.size(); ++id) {
+        for (const int var : equations[id].vars) {
+            const auto [entry, inserted] = first.try_emplace(var, id);
+            if (!inserted) {
+                parent[root(id)] = root(entry->second);
+            }
+        }
+    }
+    std::map<std::size_t, std::vector<std::size_t>> groups;
+    for (std::size_t id = 0; id < equations.size(); ++id) {
+        groups[root(id)].push_back(id);
+    }
+    std::vector<Matrix> matrices;
+    for (auto& [_, ids] : groups) {
+        if (ids.size() > matrix_limit) {
+            ++stats.omitted;
+            continue;
+        }
+        std::vector<int> vars;
+        for (const auto id : ids) {
+            const auto& row = equations[id];
+            vars.insert(vars.end(), row.vars.begin(), row.vars.end());
+        }
+        std::ranges::sort(vars);
+        const auto duplicate = std::ranges::unique(vars);
+        vars.erase(duplicate.begin(), duplicate.end());
+        if (vars.size() > matrix_limit) {
+            ++stats.omitted;
+            continue;
+        }
+        Matrix matrix{std::move(vars), std::move(ids), {}};
+        for (std::size_t local = 0; local < matrix.origins.size(); ++local) {
+            const auto& equation = equations[matrix.origins[local]];
+            Row row{{}, {}, equation.rhs};
+            toggle(row.origins, local);
+            for (int var : equation.vars) {
+                toggle(row.variables, std::ranges::lower_bound(matrix.vars, var) - matrix.vars.begin());
+            }
+            matrix.rows.push_back(row);
+        }
+        matrices.push_back(std::move(matrix));
+    }
+    stats.components = matrices.size();
+    return matrices;
+}
+
+void substitute(std::vector<Row>& rows, std::span<const Row> original,
+                std::size_t col, bool value) {
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        if (bit(original[index].variables, col)) {
+            toggle(rows[index].variables, col);
+            rows[index].rhs ^= value;
+        }
+    }
+}
+
+Reduction reduce(std::span<const Row> input, std::size_t columns) {
+    Reduction result{{input.begin(), input.end()}, 0, false};
+    auto& rows = result.rows;
+    for (std::size_t col = 0; col < columns && result.rank < rows.size(); ++col) {
+        const auto pivot = std::find_if(rows.begin() + result.rank, rows.end(),
+                                       [col](const Row& row) { return bit(row.variables, col); });
+        if (pivot == rows.end()) {
+            continue;
+        }
+        std::iter_swap(rows.begin() + result.rank, pivot);
+        const auto& base = rows[result.rank];
+        for (auto& row : rows) {
+            if (&row == &base || !bit(row.variables, col)) {
+                continue;
+            }
+            for (std::size_t word = 0; word < row.variables.size(); ++word) {
+                row.variables[word] ^= base.variables[word];
+                row.origins[word] ^= base.origins[word];
+            }
+            row.rhs ^= base.rhs;
+        }
+        ++result.rank;
+    }
+    for (std::size_t index = result.rank; index < rows.size(); ++index) {
+        result.inconsistent |= rows[index].rhs;
+    }
+    return result;
+}
+
+namespace {
+std::vector<std::size_t> sources(const Matrix& matrix, const Row& row) {
+    std::vector<std::size_t> ids;
+    for (std::size_t index = 0; index < matrix.origins.size(); ++index) {
+        if (bit(row.origins, index)) {
+            ids.push_back(matrix.origins[index]);
+        }
+    }
+    return ids;
+}
+}
+
+Lemma explain(const Matrix& matrix, const Row& row, std::span<const std::int8_t> values) {
+    Bits support{};
+    for (std::size_t index = 0; index < matrix.rows.size(); ++index) {
+        if (!bit(row.origins, index)) {
+            continue;
+        }
+        for (std::size_t word = 0; word < support.size(); ++word) {
+            support[word] ^= matrix.rows[index].variables[word];
+        }
+    }
+    Lemma lemma{{}, sources(matrix, row)};
+    for (std::size_t col = 0; col < matrix.vars.size(); ++col) {
+        if (!bit(support, col)) {
+            continue;
+        }
+        const int var = matrix.vars[col];
+        const int value = values[col];
+        lemma.clause.push_back((value == 1 || (value == 0 && !row.rhs)) ? -var : var);
+    }
+    return lemma;
+}
+
+std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats) {
+    const auto reduced = reduce(matrix.rows, matrix.vars.size());
+    stats.rank += reduced.rank;
+    const auto nonzeros = [](const auto& rows) {
+        std::size_t count = 0;
+        for (const auto& row : rows) {
+            count += weight(row.variables);
+        }
+        return count;
+    };
+    const auto before = nonzeros(matrix.rows);
+    const auto after = nonzeros(reduced.rows);
+    stats.fill_in += after > before ? after - before : 0;
+    std::vector<Lemma> result;
+    const std::vector<std::int8_t> unassigned(matrix.vars.size());
+    const auto emit_binary = [&](const Row& row) {
+        std::array<int, 2> variables{};
+        std::size_t count = 0;
+        for (std::size_t col = 0; col < matrix.vars.size(); ++col) {
+            if (bit(row.variables, col)) {
+                variables[count++] = matrix.vars[col];
+            }
+        }
+        const int right = row.rhs ? variables[1] : -variables[1];
+        result.push_back({{variables[0], right}, sources(matrix, row)});
+        result.push_back({{-variables[0], -right}, sources(matrix, row)});
+    };
+    std::map<Bits, std::size_t> expressions;
+    for (std::size_t index = 0; index < reduced.rows.size(); ++index) {
+        const auto& row = reduced.rows[index];
+        const auto width = weight(row.variables);
+        if (!width && row.rhs) {
+            return {{{}, sources(matrix, row)}};
+        }
+        if (width == 1 && matrix.vars.size() > 1) {
+            result.push_back(explain(matrix, row, unassigned));
+        }
+        if (width < 2) {
+            continue;
+        }
+        if (width == 2 && matrix.vars.size() > 2) {
+            emit_binary(row);
+        }
+        // RREF expressions with identical free-variable support differ only by a constant.
+        Bits free = row.variables;
+        std::size_t pivot = 0;
+        while (!bit(free, pivot)) {
+            ++pivot;
+        }
+        toggle(free, pivot);
+        const auto [entry, inserted] = expressions.try_emplace(free, index);
+        if (!inserted && width > 2) {
+            const auto& other = reduced.rows[entry->second];
+            Row pair{{}, {}, row.rhs != other.rhs};
+            for (std::size_t word = 0; word < free.size(); ++word) {
+                pair.variables[word] = row.variables[word] ^ other.variables[word];
+                pair.origins[word] = row.origins[word] ^ other.origins[word];
+            }
+            emit_binary(pair);
+        }
+    }
+    return result;
+}
+}  // namespace parity

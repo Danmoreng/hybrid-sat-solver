@@ -1,0 +1,110 @@
+"""Integration and adversarial checks for the original-input XOR proof route."""
+import argparse
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
+from build_deps import SOURCES
+from generate import encode, generate_case
+from process import execute
+from validate.model import verify
+
+CAKE = SOURCES / "frat-xor/cake_xlrup/cake_xlrup"
+CHECKER = ROOT / "tools/validate/xor_certificate.py"
+
+
+def run(argv, directory, name, code):
+    proc = execute(argv, directory, name, 10, None)
+    logs = [(directory / proc[stream]).read_text() for stream in ("stdout", "stderr")]
+    assert not proc["timed_out"] and proc["exit_code"] == code, (argv, proc, logs)
+    assert "Sanitizer:" not in logs[1] and "runtime error:" not in logs[1], logs[1]
+    return logs
+
+
+def check(directory, formula, proof, code, *flags):
+    return run([sys.executable, CHECKER, "--cake", CAKE, *flags, formula, proof],
+               directory, "check", code)[0]
+
+
+def checks(exe, directory):
+    spec = dict(kind="parity", variables=10, count=7, width=4, seed=814, contradiction=True)
+    cnf, native = generate_case(spec)
+    formula, xnf = directory / "input.cnf", directory / "input.xnf"
+    formula.write_text(cnf)
+    xnf.write_text(native)
+    proof = directory / "proof.xor"
+    for mode in ("off", "extract", "root", "rebuild", "trail"):
+        run([exe, f"--xor={mode}", "--proof-format=xor", "--proof", proof, formula],
+            directory, mode, 20)
+        assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+    original = proof.read_text()
+    assert re.search(r"^i x ", original, re.M), original
+    assert re.search(r"^i cx \d+ 0 [1-9]", original, re.M), original
+    bad_proof = directory / "bad.xor"
+    mutations = [
+        re.sub(r"^(i x \d+ )(-?)(\d+)", lambda m: m[1] + ("" if m[2] else "-") + m[3],
+               original, count=1, flags=re.M),
+        re.sub(r"^i cx \d+ 0 .*\n", "", original, count=1, flags=re.M),
+        re.sub(r"^(hybrid-xlrup 1 )[0-9a-f]", lambda m: m[1] + ("1" if m[0][-1] == "0" else "0"),
+               original, count=1),
+    ]
+    for mutation in mutations:
+        assert mutation != original
+        bad_proof.write_text(mutation)
+        assert "s REJECTED" in check(directory, formula, bad_proof, 1)
+    wrong = directory / "changed.cnf"
+    wrong.write_text("c same constraints with different input bytes\n" + cnf)
+    assert "mismatch" in check(directory, wrong, proof, 1)
+
+    for mode in ("off", "root", "trail"):
+        run([exe, f"--xor={mode}", "--native-xor", "--proof", proof, xnf], directory, mode, 20)
+        assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor")
+
+    # These equations imply -5 only under the actual assumptions 1 and 4.
+    xnf.write_text("p cnf 5 2\nx 1 2 3 0\nx 2 3 4 5 0\n")
+    assumptions = ["--assume", "1", "--assume", "4", "--assume", "5"]
+    run([exe, "--xor=trail", "--native-xor", *assumptions, "--proof", proof, xnf], directory, "scoped", 20)
+    assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor", *assumptions)
+    assert "scope mismatch" in check(directory, xnf, proof, 1, "--native-xor", *assumptions[:-2])
+    assert "scope mismatch" in check(directory, xnf, proof, 1, "--native-xor", *assumptions[:-1], "-5")
+    run([exe, "--xor=trail", "--native-xor", *assumptions[:-1], "-5", xnf], directory, "scoped-sat", 10)
+    assert verify(xnf, directory / "scoped-sat.stdout", native=True, assumptions=[1, 4, -5]) == 5
+
+    xnf.write_text("p cnf 4 3\nx 1 -1 0\nx 1 1 2 2 -3 4 0\nx -4 0\n")
+    run([exe, "--xor=trail", "--native-xor", xnf], directory, "signed", 10)
+    assert verify(xnf, directory / "signed.stdout", native=True) == 4
+    xnf.write_text("p cnf 3 1\nx 0\n")
+    run([exe, "--xor=root", "--native-xor", "--proof", proof, xnf], directory, "zero", 20)
+    assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor")
+
+    spec = dict(kind="tseitin", vertices=34, seed=33461, guarded=True, sat=False)
+    mixed, _ = generate_case(spec)
+    formula.write_text(mixed)
+    _, stats = run([exe, "--xor=trail", "--proof", proof, formula], directory, "trail-conflict", 20)
+    assert re.search(r" reasons=[1-9]| conflicts=[1-9]", stats), stats
+    assert re.search(r"^i cx \d+ -?[1-9]", proof.read_text(), re.M)
+    assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+
+    # A component over the matrix cap remains enforced through the full CNF.
+    size = 258
+    clauses = [[i, -(i + 1)] for i in range(1, size)] + [[-i, i + 1] for i in range(1, size)]
+    formula.write_text(encode(size, clauses))
+    _, stats = run([exe, "--xor=trail", formula], directory, "fallback", 10)
+    assert "omitted=1" in stats
+    assert verify(formula, directory / "fallback.stdout") == size
+    formula.write_text(encode(size, [*clauses, [1], [-size]]))
+    _, stats = run([exe, "--xor=trail", "--proof", proof, formula], directory, "fallback-unsat", 20)
+    assert "omitted=1" in stats
+    assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+    print("Original-CNF extraction and trail proofs, native XOR, scope and mutation checks passed.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", required=True, type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="cert-tests-") as temporary:
+        checks(args.candidate.resolve(), Path(temporary))

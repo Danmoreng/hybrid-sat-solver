@@ -19,7 +19,8 @@ from profiles import CONFIGS, PARITY, read_log, run_case
 
 SCREENING_CORE_SECONDS = 15 * 60
 SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
-                 "gauss": "gauss", "gauss-native": "gauss"}
+                 "gauss": "gauss", "gauss-native": "gauss",
+                 "xor": "xor", "xor-native": "xor-native"}
 GAUSS_CALLS = re.compile(r"^c \[g (\d+)\]\s+elim called\s*:\s*([0-9]+)", re.M)
 GAUSS_MATRIX = re.compile(r"^c \[matrix\] Good\s+matrix\s+(\d+)\s+(\d+) x\s+(\d+)", re.M)
 
@@ -43,7 +44,6 @@ def artifacts(candidate):
         need(sha256(path) == metadata["sha256"], f"baseline artifact changed: {path}")
         metadata["path"] = str(path)
 
-    model = ROOT / "tools/validate/model.py"
     need(candidate.is_file() and os.access(candidate, os.X_OK), f"candidate unavailable: {candidate}")
     build_record = candidate.with_name("candidate-build.json")
     need(build_record.is_file(), "candidate build record unavailable: run cmake --build --preset release")
@@ -56,8 +56,13 @@ def artifacts(candidate):
     need(candidate_build["binary_sha256"] == sha256(candidate), "candidate binary changed since building")
     tools["candidate"] = {"path": str(candidate), "sha256": candidate_build["binary_sha256"],
                           "build": candidate_build}
-    tools["model_checker"] = {"path": str(model), "sha256": sha256(model),
-                              "interpreter": sys.executable, "interpreter_sha256": sha256(Path(sys.executable))}
+    crypto = candidate_build["openssl_library"]
+    need(sha256(Path(crypto["path"])) == crypto["sha256"], "OpenSSL library changed since candidate build")
+    for name, filename in (("model_checker", "model.py"), ("xor_checker", "xor_certificate.py")):
+        checker = ROOT / "tools/validate" / filename
+        tools[name] = {"path": str(checker), "sha256": sha256(checker), "interpreter": sys.executable,
+                       "interpreter_sha256": sha256(Path(sys.executable))}
+    tools["xor_checker"]["cake_xlrup"] = tools["cake_xlrup"]
     return tools, recorded
 
 
@@ -134,7 +139,8 @@ def source_identity(tools, candidate):
     files = sorted(set(capture(["git", "ls-files", "-c", "-o", "--exclude-standard", "-z"]).split("\0")))
     flags = candidate.parent / "compile_commands.json"
     tools["candidate"].update(source_commit=head, compile_commands_sha256=sha256(flags) if flags.is_file() else None)
-    tools["model_checker"]["source_commit"] = head
+    for checker in ("model_checker", "xor_checker"):
+        tools[checker]["source_commit"] = head
     return {"commit": head, "working_tree": capture(["git", "status", "--porcelain"]),
             "files": {name: sha256(ROOT / name) for name in files if name and (ROOT / name).is_file()}}
 
@@ -185,7 +191,7 @@ def run(args):
         "command": [sys.executable, *sys.argv], "working_directory": str(Path.cwd()),
         "suite": args.suite, "profiles": profiles, "repetitions": args.repetitions, "order_seed": args.order_seed,
         "timing_regime": suite["timing_regime"], "diagnostic_only": diagnostic,
-        "proof_mode": "certified, binary DRAT and binary XLRUP",
+        "proof_mode": "certified, binary DRAT, binary XLRUP or input-bound hybrid text XLRUP",
         "solver_defaults_seed": 0, "parity_flags": PARITY, "limits": limits,
         "environment": environment(args.cpu), "source": source,
         "artifacts": tools, "dependency_build": build,
@@ -221,7 +227,7 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", required=True, choices=SUITE_CONFIGS)
-    parser.add_argument("--config", required=True, choices=("baselines", "native", "gauss"))
+    parser.add_argument("--config", required=True, choices=(*CONFIGS, "gauss"))
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")

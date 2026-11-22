@@ -72,6 +72,21 @@ def report(directory):
             cells.append(f"{nominal(times)} ({len(times)}/{len(subset)})")
         print("| " + " | ".join([name, *cells]) + " |")
 
+    if run["suite"] in {"xor", "xor-native"}:
+        families = sorted({row["source_family"] for row in rows})
+        print("\n## Per-family median PAR-2 in seconds and verified trial count\n")
+        print("| Family | " + " | ".join(run["profiles"]) + " |")
+        print("|---|" + "---:|" * len(run["profiles"]))
+        for family in families:
+            cells = []
+            for profile in run["profiles"]:
+                subset = [row for row in grouped[profile] if row["source_family"] == family]
+                scores = [sum(solver_time(row) if verified(row) else 2 * limit for row in subset
+                              if row["repetition"] == repeat) for repeat in range(1, run["repetitions"] + 1)]
+                solved = sum(verified(row) for row in subset)
+                cells.append(f"{median(scores):.4f} ({solved}/{len(subset)})" if subset else "—")
+            print("| " + " | ".join([family, *cells]) + " |")
+
     timings = ("wall_seconds", "cpu_seconds")
     for label, processes in (("Solvers", [row["process"] for row in rows]),
                              ("Checkers", [row["validation"]["process"] for row in rows

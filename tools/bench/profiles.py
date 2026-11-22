@@ -18,19 +18,29 @@ PROFILES = {
     "cms-parity": ("cryptominisat", "xlrup"),
     "cms-native": ("cryptominisat", "xlrup"),
 }
+XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail")}
+XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail")})
+PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
 CONFIGS = {
     "baselines": ("candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "native": ("cms-native",),
+    "xor": ("xor-off", "xor-extract", "xor-root", "xor-rebuild", "xor-trail", "kissat", "cms-parity"),
+    "xor-native": ("xor-native-off", "xor-native-root", "xor-native-trail", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
 
 
-def solver_argv(profile, artifacts, formula, proof, diagnostic=False):
+def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=False):
     tool, _ = PROFILES[profile]
     exe = artifacts[tool]["path"]
     if tool == "candidate":
-        return [exe, "--proof", proof, formula]
+        flags = []
+        if profile in XOR_MODES:
+            flags.extend([f"--xor={XOR_MODES[profile]}", "--proof-format=xor"])
+        if native:
+            flags.append("--native-xor")
+        return [exe, *flags, "--proof", proof, formula]
     if tool in {"cadical", "kissat"}:
         return [exe, "-q", formula, proof]
     options = PARITY if profile in {"cms-parity", "cms-native"} else []
@@ -70,6 +80,14 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
         argv = [checker["path"], formula, proof]
         accept = "s VERIFIED"
         reject = "s NOT VERIFIED"
+    elif proof_format == "xor":
+        checker = artifacts["xor_checker"]
+        argv = [sys.executable, checker["path"], "--cake", artifacts["cake_xlrup"]["path"]]
+        if native:
+            argv.append("--native-xor")
+        argv.extend([formula, proof])
+        accept = "s VERIFIED UNSAT"
+        reject = "s REJECTED"
     else:
         checker = artifacts["cake_xlrup"]
         argv = [checker["path"], "--CML_HEAP_SIZE=512", "--CML_STACK_SIZE=128", formula, proof]
@@ -104,12 +122,15 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     directory.mkdir(parents=True)
     tool, proof_format = PROFILES[profile]
     proof = directory / f"proof.{proof_format}"
-    proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic), directory, "solver",
+    proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic, native), directory, "solver",
                    limits["solver_wall_seconds"], limits["memory_bytes"], limits["cpu"])
     stdout = read_log(directory, proc["stdout"])
     stderr = read_log(directory, proc["stderr"])
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
+    xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     row = {
+        "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
+        if xor else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,
         "status": "UNKNOWN", "event": failure_kind(proc, stdout, stderr), "process": proc,
         "phase_seconds": {k: float(v) for k, v in (item.split("=") for item in phases[1].split())}

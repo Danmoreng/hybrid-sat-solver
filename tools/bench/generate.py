@@ -1,4 +1,4 @@
-"""Materialize the smoke CNF and paired native XOR inputs with reproducible hashes."""
+"""Materialize benchmark CNF and paired native XOR inputs with reproducible hashes."""
 import argparse
 from itertools import combinations, product
 import json
@@ -25,6 +25,57 @@ def encode(variables, clauses, xors=()):
             + "".join("x " + row(values if rhs else [-values[0], *values[1:]]) for values, rhs in xors))
 
 
+def tseitin(spec):
+    size = spec["vertices"]
+    if size < 6 or size % 2:
+        raise ValueError("Tseitin fixture needs an even cycle of at least six vertices")
+    rng = random.Random(spec["seed"])
+    cycle = {tuple(sorted((index, (index + 1) % size))) for index in range(size)}
+    order = list(range(size))
+    while True:
+        rng.shuffle(order)
+        matching = {tuple(sorted(pair)) for pair in zip(order[::2], order[1::2])}
+        if not cycle & matching:
+            break
+    edges = sorted(cycle | matching)
+    rows = [[] for _ in range(size)]
+    for var, (left, right) in enumerate(edges, 1):
+        rows[left].append(var)
+        rows[right].append(var)
+    variables = len(edges)
+    guarded = spec.get("guarded", False)
+    target = int(guarded or not spec["sat"])
+    charges = [rng.randrange(2) for _ in rows]
+    charges[-1] ^= (sum(charges) % 2) ^ target
+    clauses = []
+    if guarded:
+        guards = list(range(variables + 1, variables + 4))
+        variables += len(guards)
+        rows[0].extend(guards)
+        # CNF selects one of the assignments with the opposite guard parity.
+        # The SAT variant also admits one compatible guard assignment.
+        assignments = [bits for bits in product((0, 1), repeat=len(guards)) if sum(bits) % 2 != target]
+        if spec["sat"]:
+            assignments.append((1, 0, 0))
+        selectors = []
+        for values in assignments:
+            variables += 1
+            selectors.append(variables)
+            clauses.extend([-variables, var if value else -var] for var, value in zip(guards, values))
+        clauses.append(selectors)
+    return variables, clauses, list(zip(rows, charges))
+
+
+def planted_clauses(rng, available, witness, count):
+    clauses = []
+    while len(clauses) < count:
+        ids = rng.sample(available, 3)
+        literals = [value if rng.randrange(2) else -value for value in ids]
+        if any(witness[abs(literal)] == (literal > 0) for literal in literals):
+            clauses.append(literals)
+    return clauses
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -36,16 +87,14 @@ def generate_case(spec):
         holes = spec["holes"]
         variables = holes * (holes + 1)
         clauses = pigeonhole(holes)
-    elif kind in {"planted", "parity"}:
+    elif kind == "tseitin":
+        variables, clauses, xors = tseitin(spec)
+    elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
         available = range(1, variables + 1)
         if kind == "planted":
-            while len(clauses) < spec["count"]:
-                ids = rng.sample(available, 3)
-                literals = [value if rng.randrange(2) else -value for value in ids]
-                if any(witness[abs(literal)] == (literal > 0) for literal in literals):
-                    clauses.append(literals)
+            clauses = planted_clauses(rng, available, witness, spec["count"])
         else:
             # Each pair of these three rows shares one variable. Their XOR has width six.
             core = rng.sample(available, 9)
@@ -56,6 +105,8 @@ def generate_case(spec):
                 if ids not in xor_ids:
                     xor_ids.append(ids)
             xors = [(list(ids), sum(witness[index] for index in ids) % 2) for ids in xor_ids]
+            if kind == "mixed":
+                clauses = planted_clauses(rng, available, witness, spec["clauses"])
             if spec["contradiction"]:
                 support = sorted(set(xor_ids[0]) ^ set(xor_ids[1]) ^ set(xor_ids[2]))
                 xors.append((support, 1 ^ xors[0][1] ^ xors[1][1] ^ xors[2][1]))
@@ -70,11 +121,11 @@ def generate_case(spec):
 def materialize(output):
     output.mkdir(parents=True, exist_ok=True)
     commit = capture(["git", "rev-parse", "HEAD"])
-    rows = {"smoke": [], "smoke-native": [], "gauss": [], "gauss-native": []}
-    smoke = json.loads((ROOT / "benchmarks/smoke.json").read_text())
-    diagnostic = json.loads((ROOT / "benchmarks/gauss.json").read_text())
-    for spec in [*smoke, diagnostic]:
-        suite_name = "gauss" if spec is diagnostic else "smoke"
+    sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
+               for suite in ("smoke", "gauss", "xor")}
+    sources["gauss"] = [sources["gauss"]]
+    rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
+    for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):
         instance = spec["id"]
         source = output / f"{instance}.source.json"
         source.write_text(json.dumps(spec, sort_keys=True, indent=2) + "\n", encoding="ascii")
@@ -87,7 +138,7 @@ def materialize(output):
             rows[suite].append({
                 "instance_id": instance, "sha256": sha256(path), "source_family": spec["family"],
                 "format": kind, "path": path.name, "semantic_parameters": spec,
-                "source_url": None, "split": suite_name,
+                "source_url": None, "split": "development_holdout" if suite_name == "xor" else suite_name,
                 "encoding_commit": commit, "original_source_path": source.name,
                 "original_source_sha256": sha256(source), "generator_commit": commit,
                 "generator_sha256": sha256(Path(__file__)), "generator_seed": spec.get("seed"),

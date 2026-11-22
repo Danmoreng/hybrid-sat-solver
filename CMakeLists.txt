@@ -10,25 +10,46 @@ if(NOT EXISTS "${CADICAL_BUILD_DIR}/libcadical.a")
     message(FATAL_ERROR "Build the pinned dependencies with tools/build_deps.py first")
 endif()
 
+add_library(xor_kernel STATIC src/algebra/xor.cpp)
+target_compile_features(xor_kernel PUBLIC cxx_std_20)
+target_include_directories(xor_kernel PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+add_library(xor_adapter STATIC src/algebra/propagator.cpp src/xor_certificate.cpp)
+target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src")
+target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
 add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp)
 target_compile_features(hybrid-sat PRIVATE cxx_std_20)
-target_compile_options(hybrid-sat PRIVATE -Wall -Wextra -Wpedantic)
-target_include_directories(hybrid-sat SYSTEM PRIVATE "${CADICAL_SOURCE_DIR}/src")
-target_link_libraries(hybrid-sat PRIVATE "${CADICAL_BUILD_DIR}/libcadical.a")
-if(SAT_SANITIZE)
-    target_compile_options(hybrid-sat PRIVATE
-        -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie)
-    target_link_options(hybrid-sat PRIVATE -fsanitize=address,undefined -no-pie)
-endif()
+target_link_libraries(hybrid-sat PRIVATE xor_adapter OpenSSL::Crypto)
+
+add_executable(xor-kernel-test tests/xor_kernel.cpp)
+target_link_libraries(xor-kernel-test PRIVATE xor_kernel)
+add_executable(xor-trail-test tests/xor_trail.cpp)
+target_link_libraries(xor-trail-test PRIVATE xor_adapter)
+foreach(target hybrid-sat xor_kernel xor_adapter xor-kernel-test xor-trail-test)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    if(SAT_SANITIZE)
+        target_compile_options(${target} PRIVATE
+            -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie)
+        target_link_options(${target} PRIVATE -fsanitize=address,undefined -no-pie)
+    endif()
+endforeach()
 
 enable_testing()
+add_test(NAME xor-kernel COMMAND xor-kernel-test)
+add_test(NAME xor-trail COMMAND xor-trail-test)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_custom_target(candidate_build_record ALL
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/record_candidate_build.py"
             "$<TARGET_FILE:hybrid-sat>" "${CADICAL_BUILD_DIR}/libcadical.a" "${CMAKE_BUILD_TYPE}"
+            "$<TARGET_FILE:OpenSSL::Crypto>"
     DEPENDS hybrid-sat
     VERBATIM)
 add_test(NAME correctness
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/correctness.py"
             --candidate "$<TARGET_FILE:hybrid-sat>")
 set_tests_properties(correctness PROPERTIES TIMEOUT 120)
+add_test(NAME xor-certificate
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xor_certificate.py"
+            --candidate "$<TARGET_FILE:hybrid-sat>")
+set_tests_properties(xor-certificate PROPERTIES TIMEOUT 120)

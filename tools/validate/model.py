@@ -1,5 +1,6 @@
 """Independently verify a SAT witness against the original DIMACS or CNF-XOR."""
 import argparse
+from collections import Counter
 from pathlib import Path
 import re
 
@@ -46,6 +47,13 @@ def read_formula(path, native=False):
     return header[0], clauses
 
 
+def normalize_xor(literals):
+    counts = Counter(map(abs, literals))
+    support = sorted(var for var, count in counts.items() if count % 2)
+    rhs = sum(literal < 0 for literal in literals) % 2 == 0
+    return support, rhs
+
+
 def read_status(lines):
     status_lines = [line.strip() for line in lines if line.split()[:1] == ["s"]]
     if len(status_lines) != 1 or status_lines[0] not in STATUSES:
@@ -83,30 +91,34 @@ def read_model(lines, variables, allow_omitted=False):
     return model
 
 
-def verify(formula, witness, native=False):
+def verify(formula, witness, native=False, assumptions=()):
     variables, clauses = read_formula(formula, native)
     model = read_model(witness.read_text(encoding="utf-8", errors="replace").splitlines(),
                        variables, allow_omitted=not clauses)
     for index, (xor_row, clause) in enumerate(clauses, 1):
-        values = [model.get(abs(literal)) for literal in clause]
         if xor_row:
-            satisfied = None not in values and sum(value == (literal > 0)
-                                                   for value, literal in zip(values, clause)) % 2 == 1
+            support, rhs = normalize_xor(clause)
+            values = [model.get(var) for var in support]
+            satisfied = None not in values and bool(sum(values) % 2) == rhs
         else:
-            satisfied = any(value == (literal > 0) for value, literal in zip(values, clause))
+            satisfied = any(model.get(abs(literal)) == (literal > 0) for literal in clause)
         if not satisfied:
             raise ValueError(f"model does not satisfy original constraint {index}")
+    for literal in assumptions:
+        if not literal or abs(literal) > variables or model.get(abs(literal)) != (literal > 0):
+            raise ValueError(f"model does not satisfy assumption {literal}")
     return len(model)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-xor", action="store_true")
+    parser.add_argument("--assume", action="append", default=[], type=int)
     parser.add_argument("formula", type=Path)
     parser.add_argument("witness", type=Path)
     args = parser.parse_args()
     try:
-        assigned = verify(args.formula, args.witness, args.native_xor)
+        assigned = verify(args.formula, args.witness, args.native_xor, args.assume)
     except ValueError as error:
         print(f"s REJECTED\nc {error}")
         return 1

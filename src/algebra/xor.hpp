@@ -1,0 +1,70 @@
+#pragma once
+
+#include "dimacs.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <span>
+#include <vector>
+
+namespace parity {
+
+enum class Mode { off, extract, root, rebuild, trail };
+constexpr std::size_t matrix_limit = 256;
+constexpr std::size_t pattern_width = 8;
+using Bits = std::array<std::uint64_t, matrix_limit / 64>;
+
+struct Equation {
+    std::vector<int> vars;
+    bool rhs;
+    // Source clause IDs in one-based original CNF order. Native rows have no IDs here.
+    std::vector<std::size_t> clauses;
+};
+
+struct Lemma {
+    std::vector<int> clause;
+    std::vector<std::size_t> origins;
+};
+
+struct Row {
+    Bits variables{};
+    Bits origins{};
+    bool rhs = false;
+};
+
+struct Matrix {
+    std::vector<int> vars;
+    std::vector<std::size_t> origins;
+    std::vector<Row> rows;
+};
+
+struct Reduction {
+    std::vector<Row> rows;
+    std::size_t rank;
+    bool inconsistent;
+};
+
+struct Stats {
+    std::size_t recovered = 0, components = 0, omitted = 0, rank = 0, fill_in = 0;
+    std::size_t root_skipped = 0, root_clauses = 0, propagations = 0, reasons = 0, conflicts = 0;
+    std::size_t backtracks = 0, rebuilds = 0, disabled = 0;
+};
+
+Equation normalize(std::span<const int> literals, bool rhs = true);
+std::vector<Equation> native_equations(const Cnf& cnf);
+std::vector<Equation> extract(const Cnf& cnf);
+void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);
+std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats);
+
+bool bit(const Bits& bits, std::size_t index);
+void toggle(Bits& bits, std::size_t index);
+std::size_t weight(const Bits& bits);
+void substitute(std::vector<Row>& rows, std::span<const Row> original,
+                std::size_t col, bool value);
+Reduction reduce(std::span<const Row> input, std::size_t columns);
+std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats);
+Lemma explain(const Matrix& matrix, const Row& row, std::span<const std::int8_t> values);
+
+}  // namespace parity

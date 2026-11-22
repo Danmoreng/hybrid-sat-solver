@@ -18,10 +18,12 @@ int integer(std::string_view token) {
 }
 }
 
-Cnf read_dimacs(std::istream& input) {
+Cnf read_dimacs(std::istream& input, bool native) {
     Cnf cnf;
     int declared_clauses = -1;
     int clauses = 0;
+    bool xor_row = false;
+    bool pending = false;
     std::string line;
     while (std::getline(input, line)) {
         std::istringstream row(line);
@@ -41,18 +43,33 @@ Cnf read_dimacs(std::istream& input) {
             }
             continue;
         }
+        if (native && token == "x" && !pending && !xor_row) {
+            xor_row = true;
+            cnf.xors.emplace_back();
+            if (!(row >> token)) {
+                continue;
+            }
+        }
         do {
             const int literal = integer(token);
             if (clauses == declared_clauses || literal < -cnf.variables || literal > cnf.variables) {
                 throw std::runtime_error("clause count or literal exceeds DIMACS header");
             }
-            cnf.literals.push_back(literal);
-            if (literal == 0) {
+            if (xor_row) {
+                if (literal) {
+                    cnf.xors.back().push_back(literal);
+                }
+            } else {
+                cnf.literals.push_back(literal);
+            }
+            pending = literal != 0;
+            if (!pending) {
+                xor_row = false;
                 ++clauses;
             }
         } while (row >> token);
     }
-    if (!input.eof() || declared_clauses < 0 || clauses != declared_clauses) {
+    if (!input.eof() || declared_clauses < 0 || clauses != declared_clauses || pending || xor_row) {
         throw std::runtime_error("incomplete DIMACS input or clause count mismatch");
     }
     return cnf;
