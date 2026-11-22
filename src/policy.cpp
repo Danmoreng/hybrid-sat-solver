@@ -15,8 +15,10 @@ Decision select(Mode mode, const Cnf& original) {
     case Mode::always:
         return {Xor::trail, Components::symbolic, "always_enabled"};
     case Mode::adaptive:
+    case Mode::adaptive_pivot:
         break;
     }
+    const auto search = mode == Mode::adaptive_pivot ? Xor::pivot : Xor::trail;
 
     constexpr std::size_t token_limit = 8192;
     constexpr std::size_t clause_limit = 1024;
@@ -37,7 +39,7 @@ Decision select(Mode mode, const Cnf& original) {
         if (complete && units_only) {
             return {Xor::root, Components::exact, "native_affine", clauses, original.xors.size()};
         }
-        return {Xor::trail, Components::off, "native_mixed", clauses, original.xors.size()};
+        return {search, Components::off, "native_mixed", clauses, original.xors.size()};
     }
 
     Decision decision{Xor::off, Components::off, "no_substantial_parity", clauses};
@@ -61,7 +63,7 @@ Decision select(Mode mode, const Cnf& original) {
             decision.algebra = Xor::root;
             decision.reason = "clausal_affine";
         } else {
-            decision.algebra = Xor::trail;
+            decision.algebra = search;
             decision.reason = "clausal_mixed";
         }
     }

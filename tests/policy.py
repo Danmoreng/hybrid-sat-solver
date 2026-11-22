@@ -70,6 +70,12 @@ def main():
         assert "reason=clausal_mixed xor=trail" in result.stderr
         assert "format=hybrid requested=1 chrono_disabled=1" in result.stderr
         run(check, {0})
+        combined = [exe, "--policy=adaptive-pivot", "--proof-format=auto-binary", "--xor-split=root",
+                    "--proof", proof, source]
+        result = run(combined, {20})
+        assert "reason=clausal_mixed xor=pivot" in result.stderr
+        assert "format=hybrid-binary requested=1 chrono_disabled=1" in result.stderr
+        run(check, {0})
 
         query(source, 6, [(True, [1, 2, 3]), (True, [-1, 2, 3]), (False, [4])])
         result = run([*auto_binary, "--native-xor", source], {20})

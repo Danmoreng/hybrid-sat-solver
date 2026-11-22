@@ -151,3 +151,5 @@ The [M12 report](docs/m12-results.md) compares the standard release, adaptive pr
 With root or trail XOR reasoning, `--xor-split=root` tries bounded overlapping root blocks on oversized connected components. All original rows keep their complete encoding.
 
 Use `--proof-format=xor-binary` for the compact hybrid XLRUP codec or `--proof-format=auto-binary` to combine that codec with automatic DRAT selection. The same checker accepts both hybrid versions.
+
+The measured combined structured profile is `--policy=adaptive-pivot --proof-format=auto-binary --xor-split=root --cdcl-chrono=backend`.

@@ -30,6 +30,7 @@ BINARY_XOR = {f"{name}-binary": XOR_MODES[name] for name in
               ("xor-trail", "xor-pivot", "xor-native-trail", "xor-native-pivot")}
 PROFILES.update({profile: ("candidate", "xor") for profile in BINARY_XOR})
 PROFILES["adaptive-xor-binary"] = ("candidate", "component")
+PROFILES["adaptive-structured"] = ("candidate", "component")
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
@@ -64,6 +65,8 @@ CONFIGS = {
     "proof-encoding-native": ("xor-native-trail", "xor-native-trail-binary",
                               "xor-native-pivot", "xor-native-pivot-binary"),
     "proof-encoding-public": ("policy-adaptive", "adaptive-xor-binary"),
+    "structured": ("adaptive-auto", "adaptive-structured", "xor-pivot-split", "cms-parity"),
+    "structured-native": ("adaptive-auto", "adaptive-structured", "xor-native-pivot-split", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -82,6 +85,9 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--xor={BINARY_XOR[profile]}", "--proof-format=xor-binary"])
         if profile == "adaptive-xor-binary":
             flags.extend(["--policy=adaptive", "--proof-format=xor-binary"])
+        if profile == "adaptive-structured":
+            flags.extend(["--policy=adaptive-pivot", "--proof-format=auto-binary", "--xor-split=root",
+                          "--cdcl-chrono=backend"])
         if profile in DECOMPOSE:
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in POLICY:

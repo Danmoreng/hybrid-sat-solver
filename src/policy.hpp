@@ -3,7 +3,7 @@
 #include "decomposition.hpp"
 
 namespace policy {
-enum class Mode { off, fixed, always, adaptive };
+enum class Mode { off, fixed, always, adaptive, adaptive_pivot };
 
 struct Decision {
     parity::Mode algebra = parity::Mode::off;

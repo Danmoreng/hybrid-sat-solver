@@ -30,7 +30,7 @@ constexpr auto usage =
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Decomposition: --decompose=off|exact|symbolic\n"
-    "Selection: --policy=off|fixed|always|adaptive\n"
+    "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
     "Oversized XOR experiment: --xor-split=root\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
                 decompose = static_cast<decomposition::Mode>(match - names.begin());
                 explicit_decomposition = true;
             } else if (token.starts_with("--policy=")) {
-                constexpr std::array names{"off", "fixed", "always", "adaptive"};
+                constexpr std::array names{"off", "fixed", "always", "adaptive", "adaptive-pivot"};
                 const auto match = std::ranges::find(names, token.substr(9));
                 if (match == names.end()) {
                     throw std::runtime_error("unknown policy mode");

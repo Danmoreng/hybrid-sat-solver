@@ -175,6 +175,8 @@ def run(args):
     elif args.suite in {"pivot", "pivot-native"}:
         choices.add(args.suite.replace("pivot", "pivot-index"))
         choices.add(args.suite.replace("pivot", "proof-encoding"))
+    if args.suite in {"pivot", "pivot-native", "xor-split", "xor-split-native"}:
+        choices.add("structured-native" if native else "structured")
     need(args.config in choices, "configuration is incompatible with suite")
     need(args.cpu in os.sched_getaffinity(0), "selected CPU is outside allowed affinity")
     need(not diagnostic or args.repetitions == 1, "a capability diagnostic needs exactly one repetition")
