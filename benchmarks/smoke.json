@@ -1,0 +1,11 @@
+[
+  {"id": "empty", "family": "dimacs_edges", "kind": "literal", "variables": 0, "clauses": []},
+  {"id": "empty-clause", "family": "dimacs_edges", "kind": "literal", "variables": 0, "clauses": [[]]},
+  {"id": "units", "family": "dimacs_edges", "kind": "literal", "variables": 1, "clauses": [[1], [-1]]},
+  {"id": "sparse-ids", "family": "dimacs_edges", "kind": "literal", "variables": 300, "clauses": [[1, 1, -2], [3, -3], [-1, 290], [-290, 299]]},
+  {"id": "pigeonhole-5", "family": "cardinality", "kind": "pigeonhole", "holes": 5},
+  {"id": "pigeonhole-7", "family": "cardinality", "kind": "pigeonhole", "holes": 7},
+  {"id": "planted-3sat-120", "family": "general_cnf", "kind": "planted", "variables": 120, "count": 550, "seed": 6143},
+  {"id": "parity-sat", "family": "affine_xor", "kind": "parity", "variables": 18, "count": 17, "width": 4, "seed": 9830, "contradiction": false},
+  {"id": "parity-unsat", "family": "affine_xor", "kind": "parity", "variables": 18, "count": 17, "width": 4, "seed": 9830, "contradiction": true}
+]

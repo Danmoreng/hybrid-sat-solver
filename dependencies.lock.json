@@ -1,0 +1,33 @@
+{
+  "cadical": {
+    "url": "https://github.com/arminbiere/cadical.git",
+    "tag": "rel-3.1.0",
+    "commit": "6b3d70b9ce00ecbce3f829bab76d185f0e92618c"
+  },
+  "kissat": {
+    "url": "https://github.com/arminbiere/kissat.git",
+    "tag": "rel-4.0.4",
+    "commit": "8af8e56f174b778aef3aa45af9f739b2a5f492c2"
+  },
+  "cryptominisat": {
+    "url": "https://github.com/msoos/cryptominisat.git",
+    "tag": "release/v5.18.0",
+    "commit": "97c6efeae45d93c45d2ebc3e4e83c2014c79513d"
+  },
+  "cms-cadical": {
+    "url": "https://github.com/meelgroup/cadical.git",
+    "commit": "818c9562f114b315a9246ced943b66b60b38e8fb"
+  },
+  "cadiback": {
+    "url": "https://github.com/meelgroup/cadiback.git",
+    "commit": "802e1f6d34b6e613828e591a8359298cd99e6429"
+  },
+  "drat-trim": {
+    "url": "https://github.com/marijnheule/drat-trim.git",
+    "commit": "2e3b2dc0ecf938addbd779d42877b6ed69d9a985"
+  },
+  "frat-xor": {
+    "url": "https://github.com/meelgroup/frat-xor.git",
+    "commit": "18cd6bc17af10a9891c10a846ce966166f9fe0dc"
+  }
+}

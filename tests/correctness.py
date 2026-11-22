@@ -1,0 +1,173 @@
+"""Bounded oracle, differential, certification and runner regression checks."""
+import argparse
+from itertools import product
+import os
+from pathlib import Path
+import random
+import signal
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/bench")]
+
+from build_deps import ARTIFACTS, SOURCES
+from generate import encode, generate_case
+from process import execute
+from profiles import checker_result, failure_kind, run_case
+from validate.model import read_status, verify
+
+LIMITS = {"solver_wall_seconds": 3, "checker_wall_seconds": 5, "memory_bytes": None, "cpu": None}
+EDGE = [
+    (0, [], "p cnf 0 0\n"),
+    (0, [[]], "p cnf 0 1\n0\n"),
+    (3, [[3], [-3]], "p cnf 3 2\n3 0\n-3 0\n"),
+    (5, [[2, 2, -3], [2, -2], [-5]], "p cnf 5 3\n2 2 -3 0\n2 -2 0\n-5 0\n"),
+    (4, [[1, -3], [4]], "c wrapped input\r\np cnf 4 2\r\n1\r\n-3 0 4 0\r\n"),
+    (9, [[9], [-7, 2]], "p cnf 9 2\n9 0\n-7 2 0\n"),
+]
+MALFORMED = [
+    "", "p sat 1 0\n", "p cnf 1 0 extra\n", "p cnf 1 1\n1\n",
+    "p cnf 1 0\n0\n", "p cnf 1 1\n2 0\n", "p cnf 1 1\n-2147483648 0\n",
+    "p cnf 1 1\n-00\n", "p cnf 1 2\n1 0\n", "p cnf 1 1\n1 0 1\n",
+    "p cnf 1 1\np cnf 1 1\n", "p cnf 2147483648 0\n", "1 0\n",
+]
+
+
+def brute_force(variables, clauses):
+    for assignment in product((False, True), repeat=variables):
+        if all(any(assignment[abs(lit) - 1] == (lit > 0) for lit in clause) for clause in clauses):
+            return "SAT"
+    return "UNSAT"
+
+
+def oracle_cases():
+    yield from EDGE
+    rng = random.Random(384401)
+    for index in range(100):
+        variables = 16 if index >= 96 else rng.randint(1, 8)
+        clauses = [[rng.choice((-1, 1)) * rng.randint(1, variables)
+                    for _ in range(rng.randint(1, 5))]
+                   for _ in range(rng.randint(0, 5 * variables))]
+        yield variables, clauses, encode(variables, clauses)
+    # The only decision about variables 1 and 2 requires search or a derived clause.
+    unsat = [(1, 2), (-1, 2), (1, -2), (-1, -2)]
+    yield 16, unsat, encode(16, unsat)
+
+
+def expect_status(argv, folder, label, expected, formula):
+    proc = execute(argv, folder, label, 3, None)
+    assert not proc["timed_out"] and not proc["launch_error"], f"{argv}: {proc}"
+    stdout = folder / proc["stdout"]
+    text = stdout.read_text()
+    assert read_status(text.splitlines()) == expected, (label, expected, text)
+    assert proc["exit_code"] == (10 if expected == "SAT" else 20), proc
+    errors = (folder / proc["stderr"]).read_text()
+    assert "runtime error:" not in errors and "Sanitizer:" not in errors, errors
+    if expected == "SAT":
+        assigned = verify(formula, stdout)
+        if label == "candidate":
+            assert assigned == int(formula.read_text().split("p cnf ")[1].split()[0])
+    return stdout
+
+
+def checks(directory, paths):
+    for index, (variables, clauses, contents) in enumerate(oracle_cases()):
+        formula = directory / f"{index}.cnf"
+        formula.write_text(contents, encoding="ascii", newline="")
+        expected = brute_force(variables, clauses)
+        expect_status([paths["candidate"]["path"], formula], directory, "candidate", expected, formula)
+        # Preserve the exact bytes for candidate checking. Upstreams have different whitespace rules.
+        canonical = directory / "canonical.cnf"
+        canonical.write_text(encode(variables, clauses))
+        for solver in ("cadical", "kissat"):
+            expect_status([paths[solver]["path"], "-q", canonical], directory, solver, expected, canonical)
+    for text in MALFORMED:
+        formula = directory / "malformed.cnf"
+        formula.write_text(text)
+        proc = execute([paths["candidate"]["path"], formula], directory, "invalid", 3, None)
+        assert proc["exit_code"] == 2 and not proc["timed_out"], (text, proc)
+
+    # An alias for the original input must never be opened as a writable proof.
+    formula = directory / "identity.cnf"
+    formula.write_text(encode(1, [[1]]))
+    alias = directory / "alias.drat"
+    os.link(formula, alias)
+    proc = execute([paths["candidate"]["path"], "--proof", alias, formula], directory, "identity", 3, None)
+    assert proc["exit_code"] == 2 and formula.read_text() == encode(1, [[1]])
+
+    bad_model = directory / "solver.stdout"
+    bad_model.write_text("s SATISFIABLE\nv -1 0\n")
+    result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
+    assert result["status"] == "REJECTED", result
+    bad_model.write_text("s SATISFIABLE\nv 1 0\n")
+    result = checker_result("SAT", "drat", paths, formula, None, directory, LIMITS, False)
+    assert result["status"] == "VERIFIED", result
+
+    # Corrupt actual emitted proofs for a formula that is UNSAT without an input unit conflict.
+    hard = directory / "nontrivial.cnf"
+    hard.write_text(encode(2, [[1, 2], [-1, 2], [1, -2], [-1, -2]]))
+    for profile in ("candidate", "cadical", "kissat", "cms-default", "cms-parity"):
+        folder = directory / profile
+        row = run_case(profile, paths, hard, folder, LIMITS, expected="UNSAT")
+        assert row["event"] == "SOLVED" and row["proof"]["bytes"] > 0, row
+        corrupted = folder / f"truncated.{row['proof']['format']}"
+        corrupted.write_bytes(b"")
+        result = checker_result("UNSAT", row["proof"]["format"], paths, hard, corrupted, folder, LIMITS, False)
+        assert result["status"] == "REJECTED", (profile, result, (folder / "checker.stderr").read_text())
+
+    spec = {"kind": "parity", "variables": 10, "count": 5, "width": 3, "seed": 19}
+    for contradiction in (False, True):
+        _, native = generate_case(dict(spec, contradiction=contradiction))
+        formula = directory / "native.xnf"
+        formula.write_text(native)
+        row = run_case("cms-native", paths, formula, directory / f"native-{contradiction}",
+                       LIMITS, native=True, expected="UNSAT" if contradiction else "SAT")
+        assert row["event"] == "SOLVED", row
+
+
+def process_checks(directory):
+    script = ("import subprocess, sys, time; "
+              "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+              "print(child.pid, flush=True); time.sleep(60)")
+    proc = execute([sys.executable, "-c", script], directory, "timeout", 0.35, None)
+    assert proc["timed_out"] and proc["exit_code"] == -signal.SIGKILL and proc["wall_seconds"] < 2, proc
+    child = int((directory / proc["stdout"]).read_text())
+    stat = Path(f"/proc/{child}/stat")
+    # A killed descendant can briefly remain a zombie awaiting adoption/reaping.
+    if stat.exists():
+        try:
+            assert stat.read_text().rsplit(") ", 1)[1][0] in "ZX"
+        except FileNotFoundError:
+            pass
+
+    crash = execute([sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"],
+                    directory, "crash", 2, None)
+    assert crash["exit_code"] == -signal.SIGKILL and failure_kind(crash, "", "") == "CRASH", crash
+    memory = execute([sys.executable, "-c", "bytearray(128 * 1024**2)"],
+                     directory, "memory", 2, 64 * 1024**2)
+    errors = (directory / memory["stderr"]).read_text()
+    assert failure_kind(memory, "", errors) == "MEMORY_FAILURE", (memory, errors)
+    missing = execute([directory / "unavailable"], directory, "missing", 2, None)
+    assert missing["launch_error"] and missing["exit_code"] is None, missing
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=Path, required=True)
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("run correctness tests without python -O")
+    paths = {name: {"path": SOURCES / dep / filename} for name, (dep, filename) in ARTIFACTS.items()}
+    paths["candidate"] = {"path": args.candidate.resolve()}
+    paths["model_checker"] = {"path": ROOT / "tools/validate/model.py"}
+    with tempfile.TemporaryDirectory(prefix="sat-correctness-") as tmp:
+        directory = Path(tmp)
+        checks(directory, paths)
+        process_checks(directory)
+    print("107 exhaustive-oracle cases, 214 differential runs, 13 malformed inputs, "
+          "model and proof corruption, native XOR, timeout group, crash, memory limit and missing binary checks passed.")
+
+
+if __name__ == "__main__":
+    main()

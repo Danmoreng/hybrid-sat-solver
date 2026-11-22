@@ -1,0 +1,62 @@
+"""Bounded Linux subprocesses with wall time, wait4 metrics and raw logs."""
+import math
+import os
+from pathlib import Path
+import resource
+import select
+import signal
+import subprocess
+import time
+
+LOG_AND_PROOF_LIMIT_BYTES = 128 * 1024**2
+
+
+def execute(argv, directory, stem, timeout, memory_bytes, cpu=None):
+    def configure_child():
+        if cpu is not None:
+            os.sched_setaffinity(0, {cpu})
+        if memory_bytes is not None:
+            resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (LOG_AND_PROOF_LIMIT_BYTES, LOG_AND_PROOF_LIMIT_BYTES))
+        cpu_seconds = math.ceil(timeout)
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+    def kill_group(pid):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    stdout = Path(directory) / f"{stem}.stdout"
+    stderr = Path(directory) / f"{stem}.stderr"
+    result = {"argv": [str(arg) for arg in argv], "stdout": stdout.name, "stderr": stderr.name,
+              "wall_seconds": None, "cpu_seconds": None, "peak_rss_kib": None,
+              "exit_code": None, "timed_out": False, "launch_error": None}
+    with stdout.open("wb") as output, stderr.open("wb") as errors:
+        start = time.monotonic()
+        try:
+            proc = subprocess.Popen(result["argv"], stdin=subprocess.DEVNULL, stdout=output,
+                                    stderr=errors, start_new_session=True, preexec_fn=configure_child)
+        except (OSError, subprocess.SubprocessError) as error:
+            result.update(launch_error=str(error), wall_seconds=time.monotonic() - start)
+            return result
+
+        try:
+            pidfd = os.pidfd_open(proc.pid)
+            try:
+                poll = select.poll()
+                poll.register(pidfd, select.POLLIN)
+                remaining_ms = max(0, math.ceil((start + timeout - time.monotonic()) * 1000))
+                finished = bool(poll.poll(remaining_ms))
+                result["timed_out"] = not finished or time.monotonic() - start > timeout
+            finally:
+                os.close(pidfd)
+        finally:
+            # Keep the leader unreaped until cleanup so its process-group ID cannot be reused.
+            kill_group(proc.pid)
+            _, status, usage = os.wait4(proc.pid, 0)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            result.update(exit_code=proc.returncode, wall_seconds=time.monotonic() - start,
+                          cpu_seconds=usage.ru_utime + usage.ru_stime, peak_rss_kib=usage.ru_maxrss)
+    return result

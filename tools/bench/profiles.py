@@ -1,0 +1,146 @@
+"""Exact argument vectors and validation policy for the pinned solver builds."""
+import re
+import signal
+import sys
+
+from build_deps import sha256
+from process import execute
+from validate.model import read_status
+
+PARITY = ["--autodisablegauss", "0", "--presimp", "1", "--maxmatrixrows", "100000",
+          "--maxmatrixcols", "100000", "--maxnummatrices", "1000000", "--minmatrixrows", "1",
+          "--maxxorsize", "12"]
+PROFILES = {
+    "candidate": ("candidate", "drat"),
+    "cadical": ("cadical", "drat"),
+    "kissat": ("kissat", "drat"),
+    "cms-default": ("cryptominisat", "xlrup"),
+    "cms-parity": ("cryptominisat", "xlrup"),
+    "cms-native": ("cryptominisat", "xlrup"),
+}
+CONFIGS = {
+    "baselines": ("candidate", "cadical", "kissat", "cms-default", "cms-parity"),
+    "native": ("cms-native",),
+}
+MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
+                          r"cannot allocate memory|memory exhausted|memory limit", re.I)
+
+
+def solver_argv(profile, artifacts, formula, proof, diagnostic=False):
+    tool, _ = PROFILES[profile]
+    exe = artifacts[tool]["path"]
+    if tool == "candidate":
+        return [exe, "--proof", proof, formula]
+    if tool in {"cadical", "kissat"}:
+        return [exe, "-q", formula, proof]
+    options = PARITY if profile in {"cms-parity", "cms-native"} else []
+    return [exe, "--threads", "1", "--verb", "2" if diagnostic else "0",
+            "--xlrup", "2", *options, formula, proof]
+
+
+def read_log(directory, name):
+    return (directory / name).read_text(encoding="utf-8", errors="replace")
+
+
+def failure_kind(proc, stdout, stderr):
+    if proc["launch_error"]:
+        return "LAUNCH_ERROR"
+    if proc["timed_out"] or proc["exit_code"] == -signal.SIGXCPU:
+        return "TIMEOUT"
+    if proc["exit_code"] == -signal.SIGXFSZ:
+        return "FILE_LIMIT"
+    if MEMORY_ERROR.search(stderr + "\n" + stdout):
+        return "MEMORY_FAILURE"
+    if proc["exit_code"] < 0:
+        return "CRASH"
+    return None
+
+
+def checker_result(answer, proof_format, artifacts, formula, proof, directory, limits, native):
+    if answer == "SAT":
+        checker = artifacts["model_checker"]
+        argv = [sys.executable, checker["path"]]
+        if native:
+            argv.append("--native-xor")
+        argv.extend([formula, directory / "solver.stdout"])
+        accept = "s VERIFIED SAT"
+        reject = "s REJECTED"
+    elif proof_format == "drat":
+        checker = artifacts["drat-trim"]
+        argv = [checker["path"], formula, proof]
+        accept = "s VERIFIED"
+        reject = "s NOT VERIFIED"
+    else:
+        checker = artifacts["cake_xlrup"]
+        argv = [checker["path"], "--CML_HEAP_SIZE=512", "--CML_STACK_SIZE=128", formula, proof]
+        accept = "s VERIFIED UNSAT"
+        reject = None
+    if answer == "UNSAT" and not proof.is_file():
+        return {"status": "UNVERIFIED", "detail": "MISSING_PROOF", "checker": checker, "process": None}
+
+    proc = execute(argv, directory, "checker", limits["checker_wall_seconds"],
+                   limits["memory_bytes"], limits["cpu"])
+    output = read_log(directory, proc["stdout"])
+    errors = read_log(directory, proc["stderr"])
+    lines = {line.strip() for line in output.splitlines()}
+    failed = failure_kind(proc, output, errors)
+    validation = {"status": "UNVERIFIED", "detail": failed or "CHECKER_ERROR",
+                  "checker": checker, "process": proc}
+    if failed:
+        return validation
+    # On input-unit propagation DRAT-trim prints VERIFIED but exits 1 at this pin.
+    trivial_drat = (answer == "UNSAT" and proof_format == "drat"
+                    and proc["exit_code"] == 1 and "c trivial UNSAT" in lines)
+    if accept in lines and (proc["exit_code"] == 0 or trivial_drat) and reject not in lines:
+        validation.update(status="VERIFIED", detail=None)
+    elif reject in lines or (answer == "UNSAT" and proof_format == "xlrup"
+                             and "empty clause not derived" in output + errors):
+        validation.update(status="REJECTED", detail="INVALID_MODEL" if answer == "SAT" else "INVALID_PROOF")
+    return validation
+
+
+def run_case(profile, artifacts, formula, directory, limits, native=False, diagnostic=False,
+             expected=None):
+    directory.mkdir(parents=True)
+    tool, proof_format = PROFILES[profile]
+    proof = directory / f"proof.{proof_format}"
+    proc = execute(solver_argv(profile, artifacts, formula, proof, diagnostic), directory, "solver",
+                   limits["solver_wall_seconds"], limits["memory_bytes"], limits["cpu"])
+    stdout = read_log(directory, proc["stdout"])
+    stderr = read_log(directory, proc["stderr"])
+    phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
+    row = {
+        "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,
+        "status": "UNKNOWN", "event": failure_kind(proc, stdout, stderr), "process": proc,
+        "phase_seconds": {k: float(v) for k, v in (item.split("=") for item in phases[1].split())}
+        if phases else None,
+        "phase_seconds_unavailable_reason": None if phases else "no comparable phase instrumentation",
+        "proof": {"format": proof_format, "path": proof.name, "bytes": proof.stat().st_size,
+                  "sha256": sha256(proof)} if proof.is_file() else None,
+        "validation": {"status": "UNVERIFIED", "detail": "NO_SOLVER_ANSWER", "checker": None, "process": None},
+    }
+    if row["event"]:
+        return row
+    try:
+        status = read_status(stdout.splitlines())
+    except ValueError:
+        row["event"] = "SOLVER_ERROR" if proc["exit_code"] not in (0, 10, 20) else "MALFORMED_OUTPUT"
+        return row
+    if proc["exit_code"] != {"SAT": 10, "UNSAT": 20, "UNKNOWN": 0}[status]:
+        row["event"] = "STATUS_EXIT_MISMATCH"
+        return row
+    row["status"] = status
+    if status == "UNKNOWN":
+        row["event"] = "INCONCLUSIVE"
+        return row
+    row["validation"] = checker_result(status, proof_format, artifacts, formula, proof, directory,
+                                       limits, native)
+    if expected is not None and status != expected:
+        row["event"] = "WRONG_ANSWER"
+    elif row["validation"]["detail"] == "INVALID_MODEL":
+        row["event"] = "WRONG_ANSWER"
+    elif row["validation"]["status"] != "VERIFIED":
+        row["event"] = "VALIDATION_FAILURE"
+    else:
+        row["event"] = "SOLVED"
+    return row
