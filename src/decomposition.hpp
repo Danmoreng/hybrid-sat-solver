@@ -1,0 +1,27 @@
+#pragma once
+
+#include "backend.hpp"
+
+#include <cstddef>
+#include <iosfwd>
+
+namespace decomposition {
+
+enum class Mode { off, exact, symbolic };
+
+struct Stats {
+    std::size_t parts = 0;
+    std::size_t two_sat = 0;
+    std::size_t horn = 0;
+    std::size_t affine = 0;
+    std::size_t bdd = 0;
+    std::size_t bdd_nodes = 0;
+    std::size_t bdd_budget_stops = 0;
+    std::size_t backend = 0;
+    std::size_t certified_by_backend = 0;
+};
+
+SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats);
+void log(std::ostream& output, const Stats& stats);
+
+}  // namespace decomposition

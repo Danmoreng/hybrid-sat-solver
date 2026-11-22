@@ -114,3 +114,18 @@ python3 tools/validate/cardinality.py query.card --view build/card.hc --cnf buil
     --proof build/card.drat --cadical .deps/src/cadical/build/cadical --drat .deps/src/drat-trim/drat-trim
 python3 tools/bench/cardinality_run.py --cpu 3 --repetitions 4 --core-seconds 384 --output results/m8-cardinality
 ```
+
+## Exact components
+
+`--decompose=exact` forms connected components from every clause, native XOR row and assumption. Pure 2-SAT, Horn and affine components use specialized algorithms. `--decompose=symbolic` also tries a bounded ordered BDD for eligible small mixed components. Other components use the complete backend. SAT models are reconstructed on the original variable IDs.
+
+For certified UNSAT with decomposition, the proof may be a component bundle. It binds the original bytes and assumption list and identifies the selected original rows and their variable map. The component checker also accepts ordinary monolithic DRAT or hybrid XLRUP output in its matching source scope.
+
+```sh
+build/release/hybrid-sat --native-xor --decompose=exact --proof build/component.proof query.xnf
+python3 tools/validate/component.py query.xnf --native-xor --proof build/component.proof \
+    --drat .deps/src/drat-trim/drat-trim --cake .deps/src/frat-xor/cake_xlrup/cake_xlrup
+python3 tools/bench/generate.py
+python3 tools/bench/run.py --suite components --config components --cpu 3 --repetitions 4 --core-seconds 336 --output results/m9-components
+python3 tools/bench/run.py --suite components-native --config components-native --cpu 3 --repetitions 4 --core-seconds 120 --output results/m9-components-native
+```

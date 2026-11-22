@@ -1,0 +1,120 @@
+"""Independent models, decomposition certificates and entangled regressions."""
+import argparse
+from itertools import product
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/validate"))
+from model import read_formula, read_model
+
+VERIFY = ROOT / "tools/validate/component.py"
+DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
+CAKE = ROOT / ".deps/src/frat-xor/cake_xlrup/cake_xlrup"
+
+
+def run(args, codes):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=12)
+    assert p.returncode in codes and "Sanitizer" not in p.stderr and "runtime error:" not in p.stderr, (
+        args, p.returncode, p.stdout, p.stderr)
+    return p
+
+
+def query(path, variables, rows):
+    text = [f"p cnf {variables} {len(rows)}"]
+    for xor, clause in rows:
+        text.append(("x " if xor else "") + "".join(f"{literal} " for literal in clause) + "0")
+    path.write_text("\n".join(text) + "\n")
+
+
+def valid(rows, assumptions, values):
+    value = lambda literal: values[abs(literal)] == (literal > 0)
+    return all(value(i) for i in assumptions) and all(
+        bool(sum(value(i) for i in clause) % 2) if parity else any(value(i) for i in clause)
+        for parity, clause in rows)
+
+
+def random_queries(exe, directory):
+    rng = random.Random(774231)
+    source = directory / "random.xnf"
+    for index in range(64):
+        n = 1 + index % 7
+        rows = []
+        for j in range(1 + index % 11):
+            candidates = list(range(1, n + 1))
+            if index % 2 == 0 and n > 2:
+                candidates = candidates[::2] if j % 2 else candidates[1::2]
+            width = rng.randrange(1, min(len(candidates), 4) + 1)
+            if index % 4 == 0:
+                width = min(width, 2)
+            literals = [rng.choice((-1, 1)) * var for var in rng.sample(candidates, width)]
+            parity = index % 4 == 1 or (index % 4 == 3 and rng.randrange(3) == 0)
+            rows.append((parity, literals))
+        scope = [-1] if index % 4 == 0 else []
+        query(source, n, rows)
+        _, independent = read_formula(source, True)
+        assert independent == [(p, tuple(r)) for p, r in rows]
+        witnesses = [bits for bits in product((False, True), repeat=n)
+                     if valid(independent, scope, dict(enumerate(bits, 1)))]
+        for mode in ("off", "exact", "symbolic"):
+            result = run([exe, "--native-xor", f"--decompose={mode}",
+                          *(["--assume", "-1"] if scope else []), source], {10 if witnesses else 20})
+            if witnesses:
+                assert valid(independent, scope, read_model(result.stdout.splitlines(), n))
+
+
+def certificates(exe, directory):
+    source, proof, bad = (directory / name for name in ("scoped.xnf", "query.proof", "bad.proof"))
+    query(source, 8, [(True, [1, 2]), (False, [3, -3]), (False, [-6, 7, -8])])
+    result = run([exe, "--native-xor", "--decompose=symbolic", "--assume", "1", "--assume", "2",
+                  "--proof", proof, source], {20})
+    assert "parts=3 " in result.stderr and b"hybrid-component " in proof.read_bytes()
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE]
+    scope = ["--assume", "1", "--assume", "2"]
+    run([*check, *scope, "--proof", proof], {0})
+    run([*check, "--assume", "1", "--proof", proof], {1})
+    payload = proof.read_bytes().split(b"\n", 4)
+    payload[2] = b"rows 1 99"
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, *scope, "--proof", bad], {1})
+    payload = proof.read_bytes().split(b"\n", 4)
+    payload[3] = b"variables 2 1 1"
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, *scope, "--proof", bad], {1})
+
+    # A binary implication cycle needs its RUP unit before the empty clause.
+    source = directory / "binary.cnf"
+    query(source, 9, [(False, row) for row in ([1, 2], [1, -2], [-1, 2], [-1, -2], [6, -7, 8])])
+    run([exe, "--decompose=exact", "--proof", proof, source], {20})
+    check = [sys.executable, VERIFY, source, "--drat", DRAT, "--proof"]
+    run([*check, proof], {0})
+    payload = proof.read_bytes().split(b"\n", 4)
+    assert payload[4].count(b"\n") == 2, payload
+    payload[4] = b"0\n"
+    bad.write_bytes(b"\n".join(payload))
+    run([*check, bad], {1})
+
+    query(source, 8, [(False, [1, 2, 3]), (False, [4]), (False, [-4, -5, 6]), (False, [5])])
+    result = run([exe, "--decompose=symbolic", source], {10})
+    assert "horn=1 " in result.stderr and "bdd=1 " in result.stderr
+    assert valid(read_formula(source)[1], [], read_model(result.stdout.splitlines(), 8))
+
+    query(source, 8, [(False, [1]), (False, [2]), (False, [-1, -2, 3]),
+                      (False, [-1, -3]), (False, [7, 8])])
+    result = run([exe, "--decompose=exact", "--proof", proof, source], {20})
+    assert "horn=1 " in result.stderr
+    run([*check, proof], {0})
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--candidate", type=Path, required=True)
+    args = cli.parse_args()
+    with tempfile.TemporaryDirectory(prefix="sat-decomp-test-") as tmp:
+        directory = Path(tmp)
+        random_queries(args.candidate, directory)
+        certificates(args.candidate, directory)
+        print("64 exhaustive component systems, entangled XOR and certificate mutations passed.")

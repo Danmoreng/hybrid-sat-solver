@@ -1,9 +1,11 @@
 #include "circuit/circuit.hpp"
+#include "graph/scc.hpp"
 
 #include <cadical.hpp>
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -256,7 +258,7 @@ std::vector<Signal> components(const Graph& graph, Stats& stats) {
     }
     const Cnf definition = encode(graph, false);
     const auto size = 2 * graph.nodes.size();
-    std::vector<std::vector<Signal>> forward(size), backward(size);
+    ::graph::Edges forward(size), backward(size);
     const auto literal = [](int lit) { return Signal(2 * std::abs(lit) + (lit < 0)); };
     const auto edge = [&](Signal from, Signal to) {
         forward[from].push_back(to);
@@ -273,49 +275,11 @@ std::vector<Signal> components(const Graph& graph, Stats& stats) {
             start = i + 1;
         }
     }
-    std::vector<bool> seen(size);
-    std::vector<Signal> postorder;
-    for (Signal node = 2; node < size; ++node) {
-        if (seen[node]) {
-            continue;
-        }
-        std::vector<std::pair<Signal, std::size_t>> stack{{node, 0}};
-        seen[node] = true;
-        while (!stack.empty()) {
-            auto& [at, next] = stack.back();
-            if (next == forward[at].size()) {
-                postorder.push_back(at);
-                stack.pop_back();
-                continue;
-            }
-            const auto to = forward[at][next++];
-            if (!seen[to]) {
-                seen[to] = true;
-                stack.emplace_back(to, 0);
-            }
-        }
-    }
-    std::vector<Signal> group(size);
-    std::vector<Signal> representative{0};
-    for (auto it = postorder.rbegin(); it != postorder.rend(); ++it) {
-        if (group[*it]) {
-            continue;
-        }
-        const auto id = static_cast<Signal>(representative.size());
-        representative.push_back(*it);
-        std::vector<Signal> stack{*it};
-        group[*it] = id;
-        while (!stack.empty()) {
-            const auto at = stack.back();
-            stack.pop_back();
-            representative[id] = std::min(representative[id], at);
-            for (const auto to : backward[at]) {
-                if (!group[to]) {
-                    group[to] = id;
-                    stack.push_back(to);
-                }
-            }
-        }
+    const auto group = ::graph::strongly_connected(forward, backward);
+    std::vector<Signal> representative(size + 1, std::numeric_limits<Signal>::max());
+    for (Signal lit = 2; lit < size; ++lit) {
+        const auto id = group[lit];
+        representative[id] = std::min(representative[id], lit);
     }
     std::vector<Signal> aliases(graph.nodes.size());
     for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {

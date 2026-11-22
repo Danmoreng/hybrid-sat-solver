@@ -21,11 +21,15 @@ PROFILES = {
 XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail")}
 XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail")})
 PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
+DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
+PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 CONFIGS = {
     "baselines": ("candidate", "cadical", "kissat", "cms-default", "cms-parity"),
     "native": ("cms-native",),
     "xor": ("xor-off", "xor-extract", "xor-root", "xor-rebuild", "xor-trail", "kissat", "cms-parity"),
     "xor-native": ("xor-native-off", "xor-native-root", "xor-native-trail", "cms-native"),
+    "components": ("xor-off", "xor-root", "decomp-exact", "decomp-symbolic", "kissat", "cms-parity"),
+    "components-native": ("xor-native-off", "xor-native-root", "decomp-exact", "decomp-symbolic", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -38,6 +42,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
         flags = []
         if profile in XOR_MODES:
             flags.extend([f"--xor={XOR_MODES[profile]}", "--proof-format=xor"])
+        if profile in DECOMPOSE:
+            flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if native:
             flags.append("--native-xor")
         return [exe, *flags, "--proof", proof, formula]
@@ -80,6 +86,14 @@ def checker_result(answer, proof_format, artifacts, formula, proof, directory, l
         argv = [checker["path"], formula, proof]
         accept = "s VERIFIED"
         reject = "s NOT VERIFIED"
+    elif proof_format == "component":
+        checker = artifacts["component_checker"]
+        argv = [sys.executable, checker["path"], formula, "--proof", proof,
+                "--drat", artifacts["drat-trim"]["path"], "--cake", artifacts["cake_xlrup"]["path"]]
+        if native:
+            argv.append("--native-xor")
+        accept = "s VERIFIED UNSAT"
+        reject = "s REJECTED"
     elif proof_format == "xor":
         checker = artifacts["xor_checker"]
         argv = [sys.executable, checker["path"], "--cake", artifacts["cake_xlrup"]["path"]]
@@ -128,7 +142,10 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     stderr = read_log(directory, proc["stderr"])
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
     xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    part = re.search(r"^c component_stats (.*)$", stderr, re.M) if profile in DECOMPOSE else None
     row = {
+        "component_stats": {k: int(v) for k, v in (item.split("=") for item in part[1].split())}
+        if part else None,
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,

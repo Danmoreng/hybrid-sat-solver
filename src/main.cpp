@@ -2,9 +2,9 @@
 #include "backend.hpp"
 #include "circuit/cardinality.hpp"
 #include "circuit/command.hpp"
+#include "decomposition.hpp"
 #include "dimacs.hpp"
-
-#include <openssl/sha.h>
+#include "input_digest.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,6 +27,7 @@ constexpr auto usage =
     "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
+    "Decomposition: --decompose=off|exact|symbolic\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -48,19 +49,6 @@ int parse_literal(std::string_view text) {
     return literal;
 }
 
-std::string hash(std::string_view input) {
-    std::array<unsigned char, SHA256_DIGEST_LENGTH> digest;
-    if (!SHA256(reinterpret_cast<const unsigned char*>(input.data()), input.size(), digest.data())) {
-        throw std::runtime_error("could not hash certificate input");
-    }
-    constexpr std::string_view hex = "0123456789abcdef";
-    std::string result;
-    for (const unsigned char byte : digest) {
-        result += hex[byte >> 4];
-        result += hex[byte & 0xf];
-    }
-    return result;
-}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -74,6 +62,7 @@ int main(int argc, char** argv) {
     }
     try {
         SolveOptions options;
+        auto decompose = decomposition::Mode::off;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
         auto card_method = cardinality::Encoding::sequential;
@@ -83,6 +72,13 @@ int main(int argc, char** argv) {
             const std::string_view token(argv[index]);
             if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
+            } else if (token.starts_with("--decompose=")) {
+                constexpr std::array names{"off", "exact", "symbolic"};
+                const auto match = std::ranges::find(names, token.substr(12));
+                if (match == names.end()) {
+                    throw std::runtime_error("unknown decomposition mode");
+                }
+                decompose = static_cast<decomposition::Mode>(match - names.begin());
             } else if (token == "--card-input") {
                 native_card = true;
             } else if (token.starts_with("--card=")) {
@@ -155,6 +151,8 @@ int main(int argc, char** argv) {
             std::filesystem::equivalent(options.proof, argv[argc - 1])) {
             throw std::runtime_error("proof output refers to the input file");
         }
+        const bool bind_certificate = options.proof &&
+            (options.hybrid_proof || decompose != decomposition::Mode::off);
         std::string digest;
         Cnf original;
         circuit::Stats circuit_stats;
@@ -208,15 +206,15 @@ int main(int argc, char** argv) {
             if (circuit_input.compile_only) {
                 return 0;
             }
-            if (options.proof && options.hybrid_proof) {
+            if (bind_certificate) {
                 std::ostringstream encoded;
                 circuit::write_cnf(original, encoded);
-                digest = hash(encoded.str());
+                digest = input_digest(encoded.str());
                 options.digest = digest;
             }
-        } else if (options.proof && options.hybrid_proof) {
+        } else if (bind_certificate) {
             std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-            digest = hash(contents);
+            digest = input_digest(contents);
             options.digest = digest;
             std::istringstream snapshot(std::move(contents));
             original = read_dimacs(snapshot, options.native);
@@ -230,7 +228,12 @@ int main(int argc, char** argv) {
         }
         const double parse_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        SolveResult result = solve_cnf(original, options);
+        decomposition::Stats partition;
+        SolveResult result = decompose == decomposition::Mode::off
+            ? solve_cnf(original, options) : decomposition::solve(original, options, decompose, partition);
+        if (decompose != decomposition::Mode::off) {
+            decomposition::log(std::cerr, partition);
+        }
         if (circuit_input.enabled && result.status == 10) {
             result.model.resize(primary_inputs);
         }

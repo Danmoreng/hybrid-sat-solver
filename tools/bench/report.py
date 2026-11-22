@@ -72,7 +72,7 @@ def report(directory):
             cells.append(f"{nominal(times)} ({len(times)}/{len(subset)})")
         print("| " + " | ".join([name, *cells]) + " |")
 
-    if run["suite"] in {"xor", "xor-native"}:
+    if run["suite"] in {"xor", "xor-native", "components", "components-native"}:
         families = sorted({row["source_family"] for row in rows})
         print("\n## Per-family median PAR-2 in seconds and verified trial count\n")
         print("| Family | " + " | ".join(run["profiles"]) + " |")

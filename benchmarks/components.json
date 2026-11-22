@@ -1,0 +1,9 @@
+[
+  {"id": "parts-two-sat", "family": "specialized", "kind": "parts", "style": "two-sat", "count": 180},
+  {"id": "parts-horn", "family": "specialized", "kind": "parts", "style": "horn", "count": 180},
+  {"id": "parts-bdd", "family": "symbolic", "kind": "parts", "style": "mixed", "count": 88},
+  {"id": "parts-affine-sat", "family": "affine", "kind": "affine-parts", "count": 10, "variables": 56, "rows": 43, "seed": 903233, "contradiction": false},
+  {"id": "parts-affine-unsat", "family": "affine", "kind": "affine-parts", "count": 10, "variables": 56, "rows": 43, "seed": 903239, "contradiction": true},
+  {"id": "parts-connected-pigeon", "family": "connected-control", "kind": "pigeonhole", "holes": 6},
+  {"id": "parts-entangled", "family": "entangled", "kind": "entangled", "count": 30}
+]

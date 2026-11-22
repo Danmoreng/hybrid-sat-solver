@@ -7,8 +7,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from certificates import check_drat, check_unsat_proof
 from model import read_formula, read_model
-from xor_certificate import verify as verify_xor
 
 
 @dataclass
@@ -232,13 +232,6 @@ def parsed_assertion(text):
     return integer(parts[0]), parts[1] == "1"
 
 
-def check_drat(checker, cnf, proof):
-    result = subprocess.run([str(checker), str(cnf), str(proof)], capture_output=True, text=True, timeout=30)
-    messages = {line.strip() for line in result.stdout.splitlines()}
-    trivial = result.returncode == 1 and "c trivial UNSAT" in messages
-    if "s VERIFIED" not in messages or "s NOT VERIFIED" in messages or (result.returncode and not trivial):
-        raise ValueError("DRAT checker rejected certificate. " + result.stdout.strip())
-
 
 def check_unsat(args, left, right, expected, work):
     def source(equivalence):
@@ -289,14 +282,7 @@ def check_compiled(args, inputs, source, work):
 
 
 def check_terminal(args):
-    with args.proof.open("rb") as proof:
-        hybrid = proof.read(13) == b"hybrid-xlrup "
-    if hybrid:
-        if not args.cake:
-            raise ValueError("hybrid certificates require --cake")
-        verify_xor(args.cnf, args.proof, args.cake, False, [])
-    else:
-        check_drat(args.drat, args.cnf, args.proof)
+    check_unsat_proof(args.cnf, args.proof, args.drat, args.cake)
 
 
 def main():

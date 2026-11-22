@@ -76,6 +76,45 @@ def planted_clauses(rng, available, witness, count):
     return clauses
 
 
+def component_case(spec):
+    kind = spec["kind"]
+    count = spec["count"]
+    clauses, xors = [], []
+    if kind == "parts":
+        if spec["style"] == "two-sat":
+            width = 14
+            block = [[-i, i + 1] for i in range(1, width)] + [[width, 1]]
+        elif spec["style"] == "horn":
+            width = 10
+            block = [[1], [2]] + [[-i, -(i + 1), i + 2] for i in range(1, width - 1)]
+        else:
+            width = 8
+            block = [[1, 2, 3], [-1, -2, 4], [-3, 5, 6], [-4, -6, 7], [-5, 8, -6]]
+        for part in range(count):
+            clauses.extend([part * width + abs(lit) if lit > 0 else -(part * width + abs(lit))
+                            for lit in clause] for clause in block)
+    elif kind == "affine-parts":
+        width = spec["variables"]
+        rng = random.Random(spec["seed"])
+        for part in range(count):
+            support = range(part * width + 1, (part + 1) * width + 1)
+            planted = {var: rng.randrange(2) for var in support}
+            block = []
+            for _ in range(spec["rows"]):
+                selected = sorted(rng.sample(support, 5))
+                block.append((selected, sum(planted[var] for var in selected) % 2))
+            if spec["contradiction"] and part == count - 1:
+                lhs, rhs = block[-1]
+                block.append((lhs, rhs ^ 1))
+            xors.extend(block)
+    else:
+        width = 3
+        for i in range(0, count * width, width):
+            xors.append(([i + 1, i + 2, i + 3], 1))
+            clauses.extend([[i + 1], [i + 2], [i + 3 if i % 6 == 0 else -(i + 3)]])
+    return count * width, clauses, xors
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -89,6 +128,8 @@ def generate_case(spec):
         clauses = pigeonhole(holes)
     elif kind == "tseitin":
         variables, clauses, xors = tseitin(spec)
+    elif kind in {"parts", "affine-parts", "entangled"}:
+        variables, clauses, xors = component_case(spec)
     elif kind in {"planted", "parity", "mixed"}:
         rng = random.Random(spec["seed"])
         witness = [None] + [rng.randrange(2) for _ in range(variables)]
@@ -122,7 +163,7 @@ def materialize(output):
     output.mkdir(parents=True, exist_ok=True)
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
-               for suite in ("smoke", "gauss", "xor")}
+               for suite in ("smoke", "gauss", "xor", "components")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

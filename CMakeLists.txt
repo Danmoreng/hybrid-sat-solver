@@ -18,7 +18,7 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_library(xor_adapter STATIC src/algebra/propagator.cpp src/xor_certificate.cpp)
 target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src")
 target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
-add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp
+add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp src/decomposition.cpp
     src/circuit/aiger.cpp src/circuit/query.cpp src/circuit/optimize.cpp src/circuit/command.cpp
     src/circuit/cardinality.cpp
     src/algebra/anf.cpp)
@@ -68,3 +68,7 @@ add_test(NAME cardinality
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cardinality.py"
             --candidate "$<TARGET_FILE:hybrid-sat>")
 set_tests_properties(cardinality PROPERTIES TIMEOUT 120)
+add_test(NAME decomposition
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/decomposition.py"
+            --candidate "$<TARGET_FILE:hybrid-sat>")
+set_tests_properties(decomposition PROPERTIES TIMEOUT 120)
