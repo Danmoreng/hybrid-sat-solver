@@ -128,6 +128,18 @@ def generate_case(spec):
         clauses = pigeonhole(holes)
     elif kind == "tseitin":
         variables, clauses, xors = tseitin(spec)
+    elif kind == "oversized-parity":
+        variables, clauses, xors = tseitin(spec)
+        rng = random.Random(spec["seed"] + 1)
+        previous = 1
+        for _ in range(spec["attachment"]):
+            variables += 1
+            xors.append(([previous, variables], rng.randrange(2)))
+            previous = variables
+    elif kind == "oversized-cycle":
+        variables = spec["variables"]
+        xors = [([var, var + 1], 0) for var in range(1, variables)]
+        xors.append(([1, variables], not spec["sat"]))
     elif kind in {"parts", "affine-parts", "entangled"}:
         variables, clauses, xors = component_case(spec)
     elif kind in {"planted", "parity", "mixed"}:
@@ -163,7 +175,7 @@ def materialize(output):
     output.mkdir(parents=True, exist_ok=True)
     commit = capture(["git", "rev-parse", "HEAD"])
     sources = {suite: json.loads((ROOT / f"benchmarks/{suite}.json").read_text())
-               for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot")}
+               for suite in ("smoke", "gauss", "xor", "components", "policy", "proof-policy", "pivot", "xor-split")}
     sources["gauss"] = [sources["gauss"]]
     rows = {name: [] for suite in sources for name in (suite, suite + "-native")}
     for suite_name, spec in ((suite, case) for suite, cases in sources.items() for case in cases):

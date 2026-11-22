@@ -48,20 +48,26 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         stats.recovered = recovered.size();
         equations.insert(equations.end(), std::make_move_iterator(recovered.begin()),
                          std::make_move_iterator(recovered.end()));
-        matrices = parity::partition(equations, stats);
+        std::vector<parity::Matrix> bounded;
+        const bool split = options.split_xor_root && options.mode >= Mode::root;
+        matrices = parity::partition(equations, stats, split ? &bounded : nullptr);
         if (options.mode != Mode::extract) {
             std::size_t work_left = 8'000'000;
-            for (const auto& matrix : matrices) {
-                const auto cost = matrix.rows.size() * matrix.vars.size();
-                if (cost > work_left) {
-                    ++stats.root_skipped;
-                    continue;
+            const auto derive = [&](const std::vector<parity::Matrix>& source, bool binary) {
+                for (const auto& matrix : source) {
+                    const auto cost = matrix.rows.size() * matrix.vars.size();
+                    if (cost > work_left) {
+                        ++stats.root_skipped;
+                        continue;
+                    }
+                    work_left -= cost;
+                    auto lemmas = parity::root_lemmas(matrix, stats, binary);
+                    root.insert(root.end(), std::make_move_iterator(lemmas.begin()),
+                                std::make_move_iterator(lemmas.end()));
                 }
-                work_left -= cost;
-                auto lemmas = parity::root_lemmas(matrix, stats);
-                root.insert(root.end(), std::make_move_iterator(lemmas.begin()),
-                            std::make_move_iterator(lemmas.end()));
-            }
+            };
+            derive(matrices, true);
+            derive(bounded, false);
         }
         stats.root_clauses = root.size();
     }

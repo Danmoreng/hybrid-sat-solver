@@ -23,6 +23,9 @@ XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild
                                            "pivot-sparse", "pivot-auto")}
 XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail", "pivot", "pivot-sparse", "pivot-auto")})
 PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
+SPLIT_XOR = {f"{name}-split": XOR_MODES[name] for name in
+             ("xor-root", "xor-pivot", "xor-native-root", "xor-native-pivot")}
+PROFILES.update({profile: ("candidate", "xor") for profile in SPLIT_XOR})
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 POLICY = {f"policy-{mode}": mode for mode in ("off", "fixed", "always", "adaptive")}
@@ -50,6 +53,9 @@ CONFIGS = {
     "pivot-native": ("xor-native-root", "xor-native-trail", "xor-native-pivot", "cms-native"),
     "pivot-index": ("xor-pivot", "xor-pivot-sparse", "xor-pivot-auto", "cms-parity"),
     "pivot-index-native": ("xor-native-pivot", "xor-native-pivot-sparse", "xor-native-pivot-auto", "cms-native"),
+    "xor-split": ("xor-root", "xor-root-split", "xor-pivot", "xor-pivot-split", "cms-parity"),
+    "xor-split-native": ("xor-native-root", "xor-native-root-split", "xor-native-pivot",
+                         "xor-native-pivot-split", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)
@@ -62,6 +68,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
         flags = []
         if profile in XOR_MODES:
             flags.extend([f"--xor={XOR_MODES[profile]}", "--proof-format=xor"])
+        if profile in SPLIT_XOR:
+            flags.extend([f"--xor={SPLIT_XOR[profile]}", "--xor-split=root", "--proof-format=xor"])
         if profile in DECOMPOSE:
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in POLICY:

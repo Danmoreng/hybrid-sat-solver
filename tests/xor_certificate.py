@@ -105,6 +105,21 @@ def checks(exe, directory):
     _, stats = run([exe, "--xor=trail", "--proof", proof, formula], directory, "fallback-unsat", 20)
     assert "omitted=1" in stats
     assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+
+    oversized = dict(kind="oversized-parity", vertices=36, seed=281943, sat=False, attachment=290)
+    clausal, native = generate_case(oversized)
+    for path, content, args in ((formula, clausal, []), (xnf, native, ["--native-xor"])):
+        path.write_text(content)
+        _, stats = run([exe, "--xor=root", "--xor-split=root", "--proof", proof, *args, path],
+                       directory, "split-root", 20)
+        assert "split_groups=1" in stats and re.search(r" split_blocks=[2-9]", stats), stats
+        assert re.search(r"^i cx \d+ 0 ", proof.read_text(), re.M)
+        assert "s VERIFIED UNSAT" in check(directory, path, proof, 0, *args)
+
+    xnf.write_text("p cnf 257 1\nx " + " ".join(map(str, range(1, 258))) + " 0\n")
+    _, stats = run([exe, "--xor=pivot", "--xor-split=root", "--native-xor", xnf],
+                   directory, "split-wide", 10)
+    assert "split_skipped_rows=1" in stats and verify(xnf, directory / "split-wide.stdout", native=True) == 257
     print("Original-CNF extraction and trail proofs, native XOR, scope and mutation checks passed.")
 
 

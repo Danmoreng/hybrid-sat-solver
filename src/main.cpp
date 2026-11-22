@@ -32,6 +32,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic\n"
     "Selection: --policy=off|fixed|always|adaptive\n"
     "CDCL experiment: --cdcl-chrono=off|backend\n"
+    "Oversized XOR experiment: --xor-split=root\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -115,6 +116,8 @@ int main(int argc, char** argv) {
                 anf_method = static_cast<anf::Method>(match - modes.begin());
             } else if (token == "--native-xor") {
                 options.native = true;
+            } else if (token == "--xor-split=root") {
+                options.split_xor_root = true;
             } else if (token.starts_with("--proof-format=")) {
                 proof_format = token.substr(15);
                 if (proof_format != "drat" && proof_format != "xor" && proof_format != "auto") {
@@ -329,7 +332,9 @@ int main(int argc, char** argv) {
                       << " pivot_assigns=" << stats.pivot_assigns << " pivot_undos=" << stats.pivot_undos
                       << " pivot_scans=" << stats.pivot_scans
                       << " pivot_index_builds=" << stats.pivot_index_builds << " pivot_index_drops=" << stats.pivot_index_drops
-                      << " pivot_index_updates=" << stats.pivot_index_updates << '\n';
+                      << " pivot_index_updates=" << stats.pivot_index_updates
+                      << " split_groups=" << stats.split_groups << " split_blocks=" << stats.split_blocks
+                      << " split_skipped_rows=" << stats.split_skipped_rows << '\n';
         }
         std::cout.flush();
         if (!std::cout) {

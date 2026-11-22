@@ -53,13 +53,15 @@ struct Stats {
     std::size_t backtracks = 0, rebuilds = 0, disabled = 0;
     std::size_t pivot_bases = 0, pivot_assigns = 0, pivot_undos = 0, pivot_scans = 0;
     std::size_t pivot_index_builds = 0, pivot_index_drops = 0, pivot_index_updates = 0;
+    std::size_t split_groups = 0, split_blocks = 0, split_skipped_rows = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
 std::vector<Equation> native_equations(const Cnf& cnf);
 std::vector<Equation> extract(const Cnf& cnf);
 void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);
-std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats);
+std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats,
+                              std::vector<Matrix>* bounded_root = nullptr);
 
 bool bit(const Bits& bits, std::size_t index);
 void toggle(Bits& bits, std::size_t index);
@@ -67,7 +69,7 @@ std::size_t weight(const Bits& bits);
 void substitute(std::vector<Row>& rows, std::span<const Row> original,
                 std::size_t col, bool value);
 Reduction reduce(std::span<const Row> input, std::size_t columns);
-std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats);
+std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats, bool binary = true);
 Lemma explain(const Matrix& matrix, const Row& row, std::span<const std::int8_t> values);
 
 }  // namespace parity

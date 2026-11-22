@@ -1,0 +1,8 @@
+[
+  {"id": "split-local70-unsat", "family": "local-contradiction", "kind": "oversized-parity", "vertices": 70, "attachment": 270, "seed": 519017, "sat": false},
+  {"id": "split-local84-unsat", "family": "local-contradiction", "kind": "oversized-parity", "vertices": 84, "attachment": 1080, "seed": 519029, "sat": false},
+  {"id": "split-attachment56-sat", "family": "control", "kind": "oversized-parity", "vertices": 56, "attachment": 442, "seed": 519037, "sat": true},
+  {"id": "split-attachment72-sat", "family": "control", "kind": "oversized-parity", "vertices": 72, "attachment": 1038, "seed": 519049, "sat": true},
+  {"id": "split-cycle360-sat", "family": "cross-block", "kind": "oversized-cycle", "variables": 360, "sat": true},
+  {"id": "split-cycle603-unsat", "family": "cross-block", "kind": "oversized-cycle", "variables": 603, "sat": false}
+]

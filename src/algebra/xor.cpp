@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <set>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -150,7 +151,73 @@ std::size_t weight(const Bits& bits) {
     return result;
 }
 
-std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats) {
+namespace {
+Matrix matrix_for(const std::vector<Equation>& equations, std::vector<int> vars,
+                  std::vector<std::size_t> ids) {
+    Matrix matrix{std::move(vars), std::move(ids), {}};
+    matrix.rows.reserve(matrix.origins.size());
+    for (std::size_t local = 0; local < matrix.origins.size(); ++local) {
+        const auto& equation = equations[matrix.origins[local]];
+        Row row{{}, {}, equation.rhs};
+        toggle(row.origins, local);
+        for (const int var : equation.vars) {
+            toggle(row.variables, std::ranges::lower_bound(matrix.vars, var) - matrix.vars.begin());
+        }
+        matrix.rows.push_back(row);
+    }
+    return matrix;
+}
+
+void split_group(const std::vector<Equation>& equations, std::span<const std::size_t> ids,
+                 std::vector<Matrix>& blocks, Stats& stats) {
+    constexpr std::size_t block_limit = 128;
+    constexpr std::size_t overlap = 16;
+    ++stats.split_groups;
+    std::vector<std::size_t> block;
+    std::set<int> variables;
+    const auto fits = [&](const Equation& row) {
+        const auto extra = std::ranges::count_if(row.vars, [&](int var) { return !variables.contains(var); });
+        return block.size() < matrix_limit && variables.size() + extra <= matrix_limit;
+    };
+    const auto save = [&] {
+        blocks.push_back(matrix_for(equations, {variables.begin(), variables.end()}, block));
+        ++stats.split_blocks;
+    };
+    for (const auto id : ids) {
+        const auto& row = equations[id];
+        if (row.vars.size() > matrix_limit || blocks.size() == block_limit) {
+            ++stats.split_skipped_rows;
+            continue;
+        }
+        if (!fits(row)) {
+            save();
+            if (blocks.size() == block_limit) {
+                block.clear();
+                ++stats.split_skipped_rows;
+                continue;
+            }
+            block.erase(block.begin(), block.end() - std::min(overlap, block.size()));
+            variables.clear();
+            for (const auto previous : block) {
+                const auto& support = equations[previous].vars;
+                variables.insert(support.begin(), support.end());
+            }
+            if (!fits(row)) {
+                block.clear();
+                variables.clear();
+            }
+        }
+        block.push_back(id);
+        variables.insert(row.vars.begin(), row.vars.end());
+    }
+    if (!block.empty()) {
+        save();
+    }
+}
+}  // namespace
+
+std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats,
+                              std::vector<Matrix>* bounded_root) {
     std::vector<std::size_t> parent(equations.size());
     std::iota(parent.begin(), parent.end(), 0);
     const auto root = [&parent](std::size_t id) {
@@ -173,9 +240,15 @@ std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& sta
         groups[root(id)].push_back(id);
     }
     std::vector<Matrix> matrices;
+    const auto oversized = [&](std::span<const std::size_t> ids) {
+        ++stats.omitted;
+        if (bounded_root) {
+            split_group(equations, ids, *bounded_root, stats);
+        }
+    };
     for (auto& [_, ids] : groups) {
         if (ids.size() > matrix_limit) {
-            ++stats.omitted;
+            oversized(ids);
             continue;
         }
         std::vector<int> vars;
@@ -187,20 +260,10 @@ std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& sta
         const auto duplicate = std::ranges::unique(vars);
         vars.erase(duplicate.begin(), duplicate.end());
         if (vars.size() > matrix_limit) {
-            ++stats.omitted;
+            oversized(ids);
             continue;
         }
-        Matrix matrix{std::move(vars), std::move(ids), {}};
-        for (std::size_t local = 0; local < matrix.origins.size(); ++local) {
-            const auto& equation = equations[matrix.origins[local]];
-            Row row{{}, {}, equation.rhs};
-            toggle(row.origins, local);
-            for (int var : equation.vars) {
-                toggle(row.variables, std::ranges::lower_bound(matrix.vars, var) - matrix.vars.begin());
-            }
-            matrix.rows.push_back(row);
-        }
-        matrices.push_back(std::move(matrix));
+        matrices.push_back(matrix_for(equations, std::move(vars), std::move(ids)));
     }
     stats.components = matrices.size();
     return matrices;
@@ -488,7 +551,7 @@ Lemma explain(const Matrix& matrix, const Row& row, std::span<const std::int8_t>
     return lemma;
 }
 
-std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats) {
+std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats, bool binary) {
     const auto reduced = reduce(matrix.rows, matrix.vars.size());
     stats.rank += reduced.rank;
     const auto nonzeros = [](const auto& rows) {
@@ -525,7 +588,7 @@ std::vector<Lemma> root_lemmas(const Matrix& matrix, Stats& stats) {
         if (width == 1 && matrix.vars.size() > 1) {
             result.push_back(explain(matrix, row, unassigned));
         }
-        if (width < 2) {
+        if (!binary || width < 2) {
             continue;
         }
         if (width == 2 && matrix.vars.size() > 2) {

@@ -147,3 +147,5 @@ The [M12 report](docs/m12-results.md) compares the standard release, adaptive pr
 ### Proof format selection
 
 `--policy=adaptive --proof-format=auto` writes binary DRAT for an unscoped clausal query when the effective policy selects pure CDCL. It uses certified hybrid output for XOR or scoped DIMACS and supports decomposition proof bundles. The component checker accepts each of these formats. `--cdcl-chrono=backend` and `--cdcl-chrono=off` expose separate controls for the proof-format ablation. Search-time XOR propagation retains its stack-compatible backtracking.
+
+With root or trail XOR reasoning, `--xor-split=root` tries bounded overlapping root blocks on oversized connected components. All original rows keep their complete encoding.

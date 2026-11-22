@@ -160,10 +160,37 @@ void test_pivots() {
                 "undo across an index transition failed to restore the basis");
     }
 }
+
+void test_split() {
+    std::vector<Equation> equations;
+    for (int var = 1; var < 600; ++var) {
+        equations.push_back({{var, var + 1}, bool(var % 2), {}});
+    }
+    std::vector<int> wide(257);
+    std::iota(wide.begin(), wide.end(), 1);
+    equations.push_back({wide, false, {}});
+    Stats stats;
+    std::vector<Matrix> blocks;
+    const auto complete = partition(equations, stats, &blocks);
+    require(complete.empty() && stats.omitted == 1 && stats.split_groups == 1 &&
+            stats.split_blocks == 3 && stats.split_skipped_rows == 1, "unexpected oversized partition");
+    std::vector<unsigned> coverage(equations.size());
+    for (const auto& part : blocks) {
+        require(part.vars.size() <= matrix_limit && part.rows.size() <= matrix_limit, "split block exceeded limits");
+        for (const auto origin : part.origins) {
+            ++coverage[origin];
+        }
+    }
+    require(coverage.back() == 0 &&
+            std::ranges::all_of(std::span(coverage).first(coverage.size() - 1), [](auto count) { return count != 0; }) &&
+            std::ranges::any_of(coverage, [](auto count) { return count > 1; }),
+            "split lost an admissible row or omitted the overlap");
+}
 }
 
 int main() {
     test_pivots();
+    test_split();
     std::mt19937 random(846102);
     for (unsigned n = 0; n < 300; ++n) {
         const unsigned size = 1 + random() % 8;

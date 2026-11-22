@@ -12,6 +12,7 @@ struct SolveOptions {
     ChronologicalBacktracking chronological = ChronologicalBacktracking::compatible;
     bool native = false;
     bool hybrid_proof = false;
+    bool split_xor_root = false;
     const char* proof = nullptr;
     std::string_view digest;
     std::vector<int> assumptions;
