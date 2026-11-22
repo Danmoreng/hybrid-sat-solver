@@ -48,10 +48,10 @@ void check_lemma(const std::vector<Equation>& rows, const std::vector<int>& clau
     }
 }
 
-void trace(bool incremental) {
+void trace(Mode mode) {
     const std::vector<Equation> rows{{{1, 2, 3}, true, {}}, {{2, 3, 4, 5}, true, {}}};
     Stats stats;
-    Propagator actor(partition(rows, stats), incremental, stats);
+    Propagator actor(partition(rows, stats), mode, stats);
     actor.notify_new_decision_level();
     actor.notify_assignment({1});
     actor.notify_new_decision_level();
@@ -81,7 +81,7 @@ void trace(bool incremental) {
     require(!actor.cb_has_external_clause(forgettable), "replayed already consumed conflict");
     require(!actor.cb_check_found_model({1, 2, -3, 4, 5}), "invalid model accepted");
     require(actor.cb_has_external_clause(forgettable), "missing model rejection explanation");
-    Propagator exhausted(partition(rows, stats), incremental, stats, nullptr, 0);
+    Propagator exhausted(partition(rows, stats), mode, stats, nullptr, 0);
     exhausted.notify_assignment({1, 4});
     require(exhausted.cb_propagate() == 0 && stats.disabled == 1, "budget did not disable algebra");
 }
@@ -116,16 +116,18 @@ void differential() {
             input.push_back(0);
             clauses.push_back(std::move(clause));
         }
-        Stats stats[2];
-        Propagator rebuild(partition(rows, stats[0]), false, stats[0]);
-        Propagator incremental(partition(rows, stats[1]), true, stats[1]);
-        CaDiCaL::Solver off, fresh, cached;
-        std::array solvers{&off, &fresh, &cached};
+        Stats stats[3];
+        Propagator rebuild(partition(rows, stats[0]), Mode::rebuild, stats[0]);
+        Propagator incremental(partition(rows, stats[1]), Mode::trail, stats[1]);
+        Propagator pivot(partition(rows, stats[2]), Mode::pivot, stats[2]);
+        CaDiCaL::Solver off, fresh, cached, updated;
+        std::array solvers{&off, &fresh, &cached, &updated};
         for (auto* solver : solvers) {
             load(*solver, maximum, input);
         }
         rebuild.connect(fresh);
         incremental.connect(cached);
+        pivot.connect(updated);
         for (int query = 0; query < 24; ++query) {
             std::vector<int> assumptions;
             for (unsigned index = 0, count = random() % 6; index < count; ++index) {
@@ -169,6 +171,7 @@ void differential() {
         backtracks += stats[1].backtracks;
         fresh.disconnect_external_propagator();
         cached.disconnect_external_propagator();
+        updated.disconnect_external_propagator();
     }
     require(backtracks > 0, "expected to test at least one actual backtrack");
     std::cout << queries << " scoped incremental queries and " << backtracks << " actual backtracks passed\n";
@@ -176,7 +179,8 @@ void differential() {
 }
 
 int main() {
-    trace(false);
-    trace(true);
+    trace(Mode::rebuild);
+    trace(Mode::trail);
+    trace(Mode::pivot);
     differential();
 }

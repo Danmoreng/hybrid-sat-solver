@@ -1,0 +1,11 @@
+[
+  {"id": "pivot-guarded72-prior", "family": "mixed", "kind": "tseitin", "vertices": 72, "seed": 62401, "guarded": true, "sat": false},
+  {"id": "pivot-guarded50-unsat", "family": "mixed", "kind": "tseitin", "vertices": 50, "seed": 473011, "guarded": true, "sat": false},
+  {"id": "pivot-guarded64-unsat", "family": "mixed", "kind": "tseitin", "vertices": 64, "seed": 473017, "guarded": true, "sat": false},
+  {"id": "pivot-guarded82-unsat", "family": "mixed", "kind": "tseitin", "vertices": 82, "seed": 473029, "guarded": true, "sat": false},
+  {"id": "pivot-guarded62-sat", "family": "mixed", "kind": "tseitin", "vertices": 62, "seed": 473039, "guarded": true, "sat": true},
+  {"id": "pivot-affine64-unsat", "family": "affine", "kind": "tseitin", "vertices": 64, "seed": 473051, "sat": false},
+  {"id": "pivot-affine84-sat", "family": "affine", "kind": "tseitin", "vertices": 84, "seed": 473057, "sat": true},
+  {"id": "pivot-pigeonhole7", "family": "control", "kind": "pigeonhole", "holes": 7},
+  {"id": "pivot-planted", "family": "control", "kind": "planted", "variables": 180, "count": 800, "seed": 473063}
+]

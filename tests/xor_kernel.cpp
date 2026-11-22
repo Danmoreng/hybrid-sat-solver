@@ -1,8 +1,10 @@
 #include "algebra/xor.hpp"
+#include "algebra/pivot.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 
@@ -61,9 +63,78 @@ void test_matrix(const Matrix& matrix, const std::vector<Equation>& rows, unsign
     require(std::ranges::all_of(matrix.origins, [&](auto id) { return eval(rows[id], model); }),
             "invalid particular solution");
 }
+
+void test_pivots() {
+    std::mt19937 random(941377);
+    for (const std::size_t columns : {8, 17, 63, 64, 65, 127, 128, 129, 255, 256}) {
+        std::vector<Row> original(24);
+        for (std::size_t i = 0; i < original.size(); ++i) {
+            toggle(original[i].origins, i);
+            original[i].rhs = random() % 2;
+            for (std::size_t col = 0; col < columns; ++col) {
+                if (random() % 7 == 0) {
+                    toggle(original[i].variables, col);
+                }
+            }
+        }
+        PivotProjection basis(original, columns);
+        std::vector<std::size_t> order(columns);
+        std::iota(order.begin(), order.end(), 0);
+        std::ranges::shuffle(order, random);
+        std::vector<int> assigned(columns, -1);
+        const auto check = [&] {
+            auto projected = original;
+            for (std::size_t col = 0; col < columns; ++col) {
+                if (assigned[col] >= 0) {
+                    substitute(projected, original, col, assigned[col] != 0);
+                }
+            }
+            const auto reference = reduce(projected, columns);
+            require(bool(basis.conflict()) == reference.inconsistent, "pivot inconsistency differs from fresh reduction");
+            const auto rank = std::ranges::count_if(basis.rows(), [](const Row& row) {
+                return weight(row.variables) > 0;
+            });
+            require(static_cast<std::size_t>(rank) == reference.rank, "pivot rank differs from fresh reduction");
+            for (const auto& row : basis.rows()) {
+                Row expected;
+                for (std::size_t i = 0; i < projected.size(); ++i) {
+                    if (bit(row.origins, i)) {
+                        for (std::size_t word = 0; word < row.variables.size(); ++word) {
+                            expected.variables[word] ^= projected[i].variables[word];
+                        }
+                        expected.rhs ^= projected[i].rhs;
+                    }
+                }
+                require(row.variables == expected.variables && row.rhs == expected.rhs,
+                        "pivot row failed provenance reconstruction");
+            }
+            if (!reference.inconsistent) {
+                const auto first = std::ranges::find_if(reference.rows, [](const Row& row) {
+                    return weight(row.variables) == 1;
+                });
+                const auto unit = basis.unit();
+                require(bool(unit) == (first != reference.rows.end()), "pivot unit differs from fresh reduction");
+                require(!unit || (unit->variables == first->variables && unit->rhs == first->rhs),
+                        "pivot unit has the wrong literal");
+            }
+        };
+        check();
+        for (const auto column : order) {
+            assigned[column] = random() % 2;
+            basis.assign(column, assigned[column] != 0);
+            check();
+        }
+        for (auto it = order.rbegin(); it != order.rend(); ++it) {
+            basis.undo(*it);
+            assigned[*it] = -1;
+            check();
+        }
+    }
+}
 }
 
 int main() {
+    test_pivots();
     std::mt19937 random(846102);
     for (unsigned n = 0; n < 300; ++n) {
         const unsigned size = 1 + random() % 8;
@@ -110,5 +181,5 @@ int main() {
     require(std::ranges::any_of(gate_lemmas, [](const auto& lemma) {
         return lemma.clause == std::vector<int>{7};
     }), "missed unit across connected XOR gates");
-    std::cout << "300 exhaustive XOR systems, complete patterns and gate chain passed\n";
+    std::cout << "300 exhaustive XOR systems, incremental pivots, complete patterns and gate chain passed\n";
 }

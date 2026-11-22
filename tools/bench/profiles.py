@@ -19,8 +19,8 @@ PROFILES = {
     "cms-parity": ("cryptominisat", "xlrup"),
     "cms-native": ("cryptominisat", "xlrup"),
 }
-XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail")}
-XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail")})
+XOR_MODES = {f"xor-{mode}": mode for mode in ("off", "extract", "root", "rebuild", "trail", "pivot")}
+XOR_MODES.update({f"xor-native-{mode}": mode for mode in ("off", "root", "trail", "pivot")})
 PROFILES.update({profile: ("candidate", "xor") for profile in XOR_MODES})
 DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
@@ -45,6 +45,8 @@ CONFIGS = {
     "public-cnf": ("policy-adaptive", "candidate", "cadical-full", "kissat", "cms-parity"),
     "proof-policy": (*PROOF_CONTROLS, "candidate"),
     "proof-policy-native": (*PROOF_CONTROLS, "xor-native-off"),
+    "pivot": ("xor-rebuild", "xor-trail", "xor-pivot", "kissat", "cms-parity"),
+    "pivot-native": ("xor-native-root", "xor-native-trail", "xor-native-pivot", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)

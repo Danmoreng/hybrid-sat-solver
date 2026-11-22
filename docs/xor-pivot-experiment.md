@@ -1,0 +1,7 @@
+# Incremental pivot experiment
+
+The existing trail mode updates projected rows cheaply and recomputes a full reduction for each dirty matrix. The next mode stores a reduced basis and updates it directly when one variable is assigned or undone. Compare the modes on identical complete CNF and native inputs, using the pinned CryptoMiniSat parity profiles and unmodified search settings. The candidate must retain checked reasons and complete clausal fallback through every resource limit.
+
+Removing a free column keeps every current pivot. Removing a pivot column touches its owner and may produce one replacement pivot or a zero row. All row additions update the source origins. The undo record identifies the changed row slots and replacement column, so stack backtracking can reverse the exact operations. Use separate counters for initialization, assignment updates, undo and scans. Charge both initialization and updates to a fixed work budget.
+
+Measure the new mode on guarded parity, affine inputs and plain CNF controls with four repeats, a two-second solver cap and one pinned CPU. Include the earlier guarded 72-vertex development case where repeated elimination was costly, plus fresh seeds. Promotion requires verified answers, at least 10% lower validated mixed-suite PAR-2 or additional verified cases, and no control regression beyond 10% or 2 ms per small control. Keep the named trail profile as the reference.

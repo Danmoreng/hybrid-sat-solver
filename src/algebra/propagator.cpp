@@ -7,9 +7,9 @@
 
 namespace parity {
 
-Propagator::Propagator(std::vector<Matrix> matrices, bool incremental, Stats& stats,
+Propagator::Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
                        XorCertificate* certificate, std::size_t work_budget)
-    : incremental_(incremental), stats_(stats), certificate_(certificate), work_left_(work_budget) {
+    : mode_(mode), stats_(stats), certificate_(certificate), work_left_(work_budget) {
     for (auto& matrix : matrices) {
         // Singletons are already ordinary units and never need a callback.
         if (matrix.vars.size() < 2) {
@@ -20,9 +20,16 @@ Propagator::Propagator(std::vector<Matrix> matrices, bool incremental, Stats& st
             locations_.emplace(matrix.vars[col], Location{component, col});
         }
         const auto columns = matrix.vars.size();
-        auto projection = incremental ? matrix.rows : std::vector<Row>{};
-        states_.push_back({std::move(matrix), std::move(projection), std::vector<std::int8_t>(columns)});
-        dirty_.insert(component);
+        auto projection = mode_ == Mode::trail ? matrix.rows : std::vector<Row>{};
+        auto& state = states_.emplace_back(std::move(matrix), std::move(projection),
+                                           std::vector<std::int8_t>(columns), std::nullopt);
+        if (mode_ == Mode::pivot && charge(state, state.matrix.rows.size() * columns)) {
+            state.pivots.emplace(state.matrix.rows, columns);
+            ++stats_.pivot_bases;
+        }
+        if (!state.disabled) {
+            dirty_.insert(component);
+        }
     }
 }
 
@@ -37,12 +44,34 @@ void Propagator::update(int literal, bool undo) {
     const auto [component, column] = locations_.at(std::abs(literal));
     auto& state = states_[component];
     state.values[column] = undo ? 0 : (literal > 0 ? 1 : -1);
-    if (!state.disabled) {
-        if (incremental_) {
-            substitute(state.projected, state.matrix.rows, column, literal > 0);
-        }
-        dirty_.insert(component);
+    if (state.disabled) {
+        return;
     }
+    if (state.pivots) {
+        if (!charge(state, state.matrix.rows.size() * Bits{}.size())) {
+            return;
+        }
+        if (undo) {
+            state.pivots->undo(column);
+            ++stats_.pivot_undos;
+        } else {
+            state.pivots->assign(column, literal > 0);
+            ++stats_.pivot_assigns;
+        }
+    } else if (mode_ == Mode::trail) {
+        substitute(state.projected, state.matrix.rows, column, literal > 0);
+    }
+    dirty_.insert(component);
+}
+
+bool Propagator::charge(State& state, std::size_t cost) {
+    if (cost > work_left_) {
+        state.disabled = true;
+        ++stats_.disabled;
+        return false;
+    }
+    work_left_ -= cost;
+    return true;
 }
 
 void Propagator::notify_assignment(const std::vector<int>& literals) {
@@ -78,7 +107,7 @@ void Propagator::notify_backtrack(std::size_t level) {
 }
 
 Reduction Propagator::current(const State& state) const {
-    if (incremental_) {
+    if (mode_ == Mode::trail) {
         return reduce(state.projected, state.matrix.vars.size());
     }
     auto projected = state.matrix.rows;
@@ -98,34 +127,49 @@ int Propagator::cb_propagate() {
         const auto component = *dirty_.begin();
         dirty_.erase(dirty_.begin());
         auto& state = states_[component];
-        const auto cost = state.matrix.rows.size() * state.matrix.vars.size();
-        if (cost > work_left_) {
-            state.disabled = true;
-            ++stats_.disabled;
+        const auto columns = state.matrix.vars.size();
+        const auto cost = state.matrix.rows.size() * (state.pivots ? Bits{}.size() : columns);
+        if (state.disabled || !charge(state, cost)) {
             continue;
         }
-        work_left_ -= cost;
-        ++stats_.rebuilds;
-        const auto reduced = current(state);
-        if (reduced.inconsistent) {
-            const auto first = reduced.rows.begin() + reduced.rank;
-            const auto bad = std::ranges::find_if(first, reduced.rows.end(), &Row::rhs);
+        Reduction reduced{};
+        const Row* bad = nullptr;
+        const Row* unit = nullptr;
+        if (state.pivots) {
+            ++stats_.pivot_scans;
+            bad = state.pivots->conflict();
+            if (!bad) {
+                unit = state.pivots->unit();
+            }
+        } else {
+            ++stats_.rebuilds;
+            reduced = current(state);
+            if (reduced.inconsistent) {
+                const auto first = reduced.rows.begin() + reduced.rank;
+                bad = &*std::ranges::find_if(first, reduced.rows.end(), &Row::rhs);
+            } else {
+                const auto found = std::ranges::find_if(reduced.rows, [](const Row& row) {
+                    return weight(row.variables) == 1;
+                });
+                if (found != reduced.rows.end()) {
+                    unit = &*found;
+                }
+            }
+        }
+        if (bad) {
             conflict_ = Reason{explain(state.matrix, *bad, state.values)};
             return 0;
         }
-        for (const auto& row : reduced.rows) {
-            if (weight(row.variables) != 1) {
-                continue;
+        if (unit) {
+            std::size_t col = 0;
+            while (!bit(unit->variables, col)) {
+                ++col;
             }
-            for (std::size_t col = 0; col < state.values.size(); ++col) {
-                if (bit(row.variables, col)) {
-                    const int var = state.matrix.vars[col];
-                    const int literal = row.rhs ? var : -var;
-                    reasons_.insert_or_assign(literal, Reason{explain(state.matrix, row, state.values)});
-                    ++stats_.propagations;
-                    return literal;
-                }
-            }
+            const int var = state.matrix.vars[col];
+            const int literal = unit->rhs ? var : -var;
+            reasons_.insert_or_assign(literal, Reason{explain(state.matrix, *unit, state.values)});
+            ++stats_.propagations;
+            return literal;
         }
     }
     return 0;

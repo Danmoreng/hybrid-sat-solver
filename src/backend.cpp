@@ -74,7 +74,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     std::unique_ptr<parity::Propagator> propagator;
     CaDiCaL::Solver solver;
     solver.set("quiet", 1);
-    const bool trail = options.mode == Mode::rebuild || options.mode == Mode::trail;
+    const bool trail = parity::uses_trail(options.mode);
     if (options.disable_chronological_backtracking()) {
         // The XOR propagator follows a stack trail without retained assignments above a backjump.
         solver.set("chrono", 0);
@@ -107,7 +107,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
         add_clause(solver, lemma.clause);
     }
     if (trail && std::ranges::any_of(matrices, [](const auto& matrix) { return matrix.vars.size() > 1; })) {
-        propagator = std::make_unique<parity::Propagator>(std::move(matrices), options.mode == Mode::trail,
+        propagator = std::make_unique<parity::Propagator>(std::move(matrices), options.mode,
                                                           stats, certificate);
         propagator->connect(solver);
     }

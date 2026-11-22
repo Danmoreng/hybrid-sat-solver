@@ -11,7 +11,8 @@
 
 namespace parity {
 
-enum class Mode { off, extract, root, rebuild, trail };
+enum class Mode { off, extract, root, rebuild, trail, pivot };
+inline bool uses_trail(Mode mode) { return mode >= Mode::rebuild; }
 constexpr std::size_t matrix_limit = 256;
 constexpr std::size_t pattern_width = 8;
 using Bits = std::array<std::uint64_t, matrix_limit / 64>;
@@ -50,6 +51,7 @@ struct Stats {
     std::size_t recovered = 0, components = 0, omitted = 0, rank = 0, fill_in = 0;
     std::size_t root_skipped = 0, root_clauses = 0, propagations = 0, reasons = 0, conflicts = 0;
     std::size_t backtracks = 0, rebuilds = 0, disabled = 0;
+    std::size_t pivot_bases = 0, pivot_assigns = 0, pivot_undos = 0, pivot_scans = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);

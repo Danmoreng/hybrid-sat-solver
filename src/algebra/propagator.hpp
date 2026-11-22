@@ -1,6 +1,6 @@
 #pragma once
 
-#include "algebra/xor.hpp"
+#include "algebra/pivot.hpp"
 
 #include <cadical.hpp>
 
@@ -14,7 +14,7 @@ namespace parity {
 
 class Propagator final : public CaDiCaL::ExternalPropagator {
 public:
-    Propagator(std::vector<Matrix> matrices, bool incremental, Stats& stats,
+    Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
                XorCertificate* certificate = nullptr, std::size_t work_budget = 8'000'000);
     void connect(CaDiCaL::Solver& solver);
 
@@ -35,6 +35,7 @@ private:
         Matrix matrix;
         std::vector<Row> projected;
         std::vector<std::int8_t> values;
+        std::optional<PivotProjection> pivots;
         bool disabled = false;
     };
     struct Reason {
@@ -44,8 +45,9 @@ private:
 
     void update(int literal, bool undo);
     Reduction current(const State& state) const;
+    bool charge(State& state, std::size_t cost);
 
-    bool incremental_;
+    Mode mode_;
     Stats& stats_;
     XorCertificate* certificate_;
     std::size_t work_left_;

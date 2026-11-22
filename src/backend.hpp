@@ -17,7 +17,7 @@ struct SolveOptions {
     std::vector<int> assumptions;
 
     bool disable_chronological_backtracking() const {
-        return mode == parity::Mode::rebuild || mode == parity::Mode::trail ||
+        return parity::uses_trail(mode) ||
                chronological == ChronologicalBacktracking::off ||
                (chronological == ChronologicalBacktracking::compatible && hybrid_proof);
     }

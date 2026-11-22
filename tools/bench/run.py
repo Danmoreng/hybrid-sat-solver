@@ -25,6 +25,7 @@ SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
                  "components": "components", "components-native": "components-native",
                  "policy": "policy", "policy-native": "policy-native",
                  "proof-policy": "proof-policy", "proof-policy-native": "proof-policy-native",
+                 "pivot": "pivot", "pivot-native": "pivot-native",
                  "analogue30": "frozen-cnf", "analogue30-native": "frozen-native",
                  "sat2026": "frozen-cnf",
                  **dict.fromkeys(PUBLIC_TIMEOUTS, "public-cnf")}

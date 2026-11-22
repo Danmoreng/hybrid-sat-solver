@@ -36,7 +36,7 @@ def checks(exe, directory):
     formula.write_text(cnf)
     xnf.write_text(native)
     proof = directory / "proof.xor"
-    for mode in ("off", "extract", "root", "rebuild", "trail"):
+    for mode in ("off", "extract", "root", "rebuild", "trail", "pivot"):
         run([exe, f"--xor={mode}", "--proof-format=xor", "--proof", proof, formula],
             directory, mode, 20)
         assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
@@ -59,7 +59,7 @@ def checks(exe, directory):
     wrong.write_text("c same constraints with different input bytes\n" + cnf)
     assert "mismatch" in check(directory, wrong, proof, 1)
 
-    for mode in ("off", "root", "trail"):
+    for mode in ("off", "root", "trail", "pivot"):
         run([exe, f"--xor={mode}", "--native-xor", "--proof", proof, xnf], directory, mode, 20)
         assert "s VERIFIED UNSAT" in check(directory, xnf, proof, 0, "--native-xor")
 
@@ -85,6 +85,12 @@ def checks(exe, directory):
     formula.write_text(mixed)
     _, stats = run([exe, "--xor=trail", "--proof", proof, formula], directory, "trail-conflict", 20)
     assert re.search(r" reasons=[1-9]| conflicts=[1-9]", stats), stats
+    assert re.search(r"^i cx \d+ -?[1-9]", proof.read_text(), re.M)
+    assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
+
+    _, stats = run([exe, "--xor=pivot", "--proof", proof, formula], directory, "pivot-conflict", 20)
+    assert re.search(r" pivot_assigns=[1-9]", stats), stats
+    assert re.search(r" pivot_undos=[1-9]", stats), stats
     assert re.search(r"^i cx \d+ -?[1-9]", proof.read_text(), re.M)
     assert "s VERIFIED UNSAT" in check(directory, formula, proof, 0)
 

@@ -44,7 +44,7 @@ The identical-CNF comparison starts each solver on identical bytes and includes 
 
 ## Optional XOR reasoning
 
-The default mode is `--xor=off`. Use `extract` for detection alone, `root` for decision-level-zero Gaussian elimination, `rebuild` for search-time rebuilding, or `trail` for incrementally projected rows with rollback. Search-time propagation uses CaDiCaL's external interface. Native CNF-XOR input is enabled with `--native-xor`. Its `x` lines assert odd parity of the signed literals. The CLI supports repeated `--assume LIT` options for a single scoped query.
+The default mode is `--xor=off`. Use `extract` for detection alone, `root` for decision-level-zero Gaussian elimination, `rebuild` for search-time rebuilding, `trail` for incrementally projected rows with rollback, or experimental `pivot` for reversible updates to a reduced basis. Search-time propagation uses CaDiCaL's external interface. Native CNF-XOR input is enabled with `--native-xor`. Its `x` lines assert odd parity of the signed literals. The CLI supports repeated `--assume LIT` options for a single scoped query.
 
 For a CNF with no algebra or assumptions, `--proof` continues to write binary DRAT by default. XOR modes, native input and scoped queries write an input-bound XLRUP certificate when `--proof` is supplied. Plain CNF can opt into that format with `--proof-format=xor`. Give the verifier the original input and the same `--native-xor` and `--assume` arguments as the solver.
 

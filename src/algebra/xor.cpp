@@ -1,4 +1,5 @@
 #include "algebra/xor.hpp"
+#include "algebra/pivot.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -215,6 +216,27 @@ void substitute(std::vector<Row>& rows, std::span<const Row> original,
     }
 }
 
+namespace {
+constexpr std::size_t no_column = matrix_limit;
+
+std::size_t leading_column(const Bits& support) {
+    for (std::size_t i = 0; i < support.size(); ++i) {
+        if (support[i]) {
+            return i * 64 + std::countr_zero(support[i]);
+        }
+    }
+    return no_column;
+}
+
+void add_row(Row& target, const Row& base) {
+    for (std::size_t i = 0; i < target.variables.size(); ++i) {
+        target.variables[i] ^= base.variables[i];
+        target.origins[i] ^= base.origins[i];
+    }
+    target.rhs ^= base.rhs;
+}
+}  // namespace
+
 Reduction reduce(std::span<const Row> input, std::size_t columns) {
     Reduction result{{input.begin(), input.end()}, 0, false};
     auto& rows = result.rows;
@@ -230,11 +252,7 @@ Reduction reduce(std::span<const Row> input, std::size_t columns) {
             if (&row == &base || !bit(row.variables, col)) {
                 continue;
             }
-            for (std::size_t word = 0; word < row.variables.size(); ++word) {
-                row.variables[word] ^= base.variables[word];
-                row.origins[word] ^= base.origins[word];
-            }
-            row.rhs ^= base.rhs;
+            add_row(row, base);
         }
         ++result.rank;
     }
@@ -243,6 +261,110 @@ Reduction reduce(std::span<const Row> input, std::size_t columns) {
     }
     return result;
 }
+
+PivotProjection::PivotProjection(std::span<const Row> equations, std::size_t columns) {
+    if (equations.size() > matrix_limit || columns > matrix_limit) {
+        throw std::invalid_argument("pivot projection exceeds the packed matrix size");
+    }
+    pivots_.assign(columns, absent);
+    auto reduced = reduce(equations, columns);
+    rows_ = std::move(reduced.rows);
+    for (std::size_t i = 0; i < reduced.rank; ++i) {
+        pivots_[leading_column(rows_[i].variables)] = i;
+    }
+    for (std::size_t i = reduced.rank; i < rows_.size(); ++i) {
+        inconsistent_ += rows_[i].rhs;
+    }
+    history_.reserve(columns);
+}
+
+void PivotProjection::assign(std::size_t column, bool value) {
+    Update record{column, pivots_[column], absent, value};
+    if (record.pivot == absent) {
+        // Removing a free column preserves the existing pivot columns.
+        for (std::size_t i = 0; i < rows_.size(); ++i) {
+            auto& row = rows_[i];
+            if (bit(row.variables, column)) {
+                toggle(row.variables, column);
+                row.rhs ^= value;
+                toggle(record.changed_rows, i);
+            }
+        }
+    } else {
+        // Only its pivot row has a set bit in this column.
+        auto& base = rows_[record.pivot];
+        toggle(base.variables, column);
+        base.rhs ^= value;
+        pivots_[column] = absent;
+        record.replacement = leading_column(base.variables);
+        if (record.replacement == absent) {
+            inconsistent_ += base.rhs;
+        } else {
+            pivots_[record.replacement] = record.pivot;
+            for (std::size_t i = 0; i < rows_.size(); ++i) {
+                if (i != record.pivot && bit(rows_[i].variables, record.replacement)) {
+                    add_row(rows_[i], base);
+                    toggle(record.changed_rows, i);
+                }
+            }
+        }
+    }
+    history_.push_back(record);
+}
+
+void PivotProjection::undo(std::size_t column) {
+    if (history_.empty() || history_.back().column != column) {
+        throw std::logic_error("pivot projection requires stack-ordered undo");
+    }
+    const auto record = history_.back();
+    history_.pop_back();
+    if (record.pivot == absent) {
+        for (std::size_t i = 0; i < rows_.size(); ++i) {
+            if (bit(record.changed_rows, i)) {
+                toggle(rows_[i].variables, column);
+                rows_[i].rhs ^= record.value;
+            }
+        }
+        return;
+    }
+    auto& base = rows_[record.pivot];
+    if (record.replacement == absent) {
+        inconsistent_ -= base.rhs;
+    } else {
+        for (std::size_t i = 0; i < rows_.size(); ++i) {
+            if (bit(record.changed_rows, i)) {
+                add_row(rows_[i], base);
+            }
+        }
+        pivots_[record.replacement] = absent;
+    }
+    toggle(base.variables, column);
+    base.rhs ^= record.value;
+    pivots_[column] = record.pivot;
+}
+
+const Row* PivotProjection::conflict() const {
+    if (!inconsistent_) {
+        return nullptr;
+    }
+    const auto row = std::ranges::find_if(rows_, [](const Row& row) {
+        return row.rhs && leading_column(row.variables) == absent;
+    });
+    if (row == rows_.end()) {
+        throw std::logic_error("pivot conflict count and rows disagree");
+    }
+    return &*row;
+}
+
+const Row* PivotProjection::unit() const {
+    for (const auto pivot : pivots_) {
+        if (pivot != absent && weight(rows_[pivot].variables) == 1) {
+            return &rows_[pivot];
+        }
+    }
+    return nullptr;
+}
+
 
 namespace {
 std::vector<std::size_t> sources(const Matrix& matrix, const Row& row) {
