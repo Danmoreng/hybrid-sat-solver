@@ -18,6 +18,7 @@ ARTIFACTS = {
     "cryptominisat": ("cryptominisat", "build/cryptominisat5"),
     "drat-trim": ("drat-trim", "drat-trim"),
     "cake_xlrup": ("frat-xor", "cake_xlrup/cake_xlrup"),
+    "abc": ("abc", "abc"),
 }
 
 
@@ -135,6 +136,9 @@ def build(jobs):
     run("build-drat-trim", ["gcc", "-D_POSIX_C_SOURCE=200809L", "-std=c99", "-O2",
                           "drat-trim.c", "-o", "drat-trim"], SOURCES / "drat-trim")
     run("build-cake-xlrup", ["make", "cake_xlrup"], SOURCES / "frat-xor/cake_xlrup")
+
+    run("build-abc", ["make", parallel, "ABC_USE_NO_READLINE=1", "ABC_USE_STDINT_H=1"], SOURCES / "abc")
+    run("version-abc", [str(SOURCES / "abc/abc"), "-c", "version"], SOURCES / "abc")
 
     artifacts = {}
     for name, (dependency, relative) in ARTIFACTS.items():

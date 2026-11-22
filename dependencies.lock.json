@@ -29,5 +29,9 @@
   "frat-xor": {
     "url": "https://github.com/meelgroup/frat-xor.git",
     "commit": "18cd6bc17af10a9891c10a846ce966166f9fe0dc"
+  },
+  "abc": {
+    "url": "https://github.com/berkeley-abc/abc.git",
+    "commit": "bd23a971519f70b1a8dbb8d0a2c0574eeb69af69"
   }
 }

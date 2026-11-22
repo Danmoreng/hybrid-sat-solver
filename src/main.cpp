@@ -1,4 +1,5 @@
 #include "backend.hpp"
+#include "circuit/command.hpp"
 #include "dimacs.hpp"
 
 #include <openssl/sha.h>
@@ -19,7 +20,9 @@
 namespace {
 constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail] [--native-xor] "
-    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n";
+    "[--assume LIT] [--proof FILE] [--proof-format=drat|xor] INPUT\n"
+    "Circuit input: --aiger [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
     constexpr std::array names{"off", "extract", "root", "rebuild", "trail"};
@@ -66,6 +69,7 @@ int main(int argc, char** argv) {
     }
     try {
         SolveOptions options;
+        circuit::Command circuit_input;
         std::string_view proof_format;
         for (int index = 1; index + 1 < argc; ++index) {
             const std::string_view token(argv[index]);
@@ -85,12 +89,16 @@ int main(int argc, char** argv) {
                 options.proof = argv[++index];
             } else if (token == "--assume" && index + 2 < argc) {
                 options.assumptions.push_back(parse_literal(argv[++index]));
-            } else {
+            } else if (!circuit_input.parse(token, index, argc, argv)) {
                 throw std::runtime_error(std::string("invalid option: ") + argv[index]);
             }
         }
+        circuit_input.validate(argv[argc - 1], options.proof);
+        if (circuit_input.enabled && options.native) {
+            throw std::runtime_error("choose either native CNF-XOR or AIGER");
+        }
         const bool needs_hybrid_proof = options.mode != parity::Mode::off ||
-                                        options.native || !options.assumptions.empty();
+                                        options.native || (!circuit_input.enabled && !options.assumptions.empty());
         if (options.proof && needs_hybrid_proof && proof_format == "drat") {
             throw std::runtime_error("this query requires the hybrid XOR certificate format");
         }
@@ -108,7 +116,25 @@ int main(int argc, char** argv) {
         }
         std::string digest;
         Cnf original;
-        if (options.proof && options.hybrid_proof) {
+        circuit::Stats circuit_stats;
+        std::size_t primary_inputs = 0;
+        if (circuit_input.enabled) {
+            const auto query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
+            primary_inputs = query_graph.inputs;
+            options.assumptions.clear();
+            original = circuit::encode(query_graph, true);
+            circuit_input.emit(query_graph, original);
+            circuit::log_stats(std::cerr, circuit_stats, original);
+            if (circuit_input.compile_only) {
+                return 0;
+            }
+            if (options.proof && options.hybrid_proof) {
+                std::ostringstream encoded;
+                circuit::write_cnf(original, encoded);
+                digest = hash(encoded.str());
+                options.digest = digest;
+            }
+        } else if (options.proof && options.hybrid_proof) {
             std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
             digest = hash(contents);
             options.digest = digest;
@@ -124,7 +150,10 @@ int main(int argc, char** argv) {
         }
         const double parse_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        const SolveResult result = solve_cnf(original, options);
+        SolveResult result = solve_cnf(original, options);
+        if (circuit_input.enabled && result.status == 10) {
+            result.model.resize(primary_inputs);
+        }
         if (result.status == 10) {
             std::cout << "s SATISFIABLE\n";
             for (std::size_t index = 0; index < result.model.size(); ++index) {

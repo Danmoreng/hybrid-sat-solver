@@ -1,0 +1,60 @@
+#pragma once
+
+#include "dimacs.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <istream>
+#include <ostream>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace circuit {
+
+using Signal = std::uint32_t;
+enum class Op { input, conjunction, parity, select };
+enum class Mode { off, hash, rewrite, sweep };
+
+struct Gate {
+    Op op;
+    std::array<Signal, 3> args{};
+};
+
+struct Graph {
+    std::vector<Gate> nodes{{Op::input}};  // Node zero represents false.
+    std::size_t inputs = 0;
+    std::vector<Signal> outputs;
+
+    explicit Graph(std::size_t inputs = 0);
+    Signal add(Op op, Signal a, Signal b, Signal c = 0);
+};
+
+struct Stats {
+    std::size_t source_nodes = 0;
+    std::size_t live_nodes = 0;
+    std::size_t xor_nodes = 0;
+    std::size_t ite_nodes = 0;
+    std::size_t small_cuts = 0;
+    std::size_t equivalences = 0;
+    std::size_t sweep_candidates = 0;
+    std::size_t sweep_merges = 0;
+    std::size_t sweep_counterexamples = 0;
+    std::size_t sweep_unknown = 0;
+};
+
+Graph read_aiger(std::istream& stream);
+void write_aig(const Graph& graph, std::ostream& out);
+void write_view(const Graph& graph, std::ostream& out);
+Graph query(const Graph& left, const Graph* right,
+            std::span<const std::pair<std::size_t, bool>> expected, std::span<const int> assumptions);
+Graph optimize(const Graph& graph, Mode mode, Stats& stats);
+Cnf encode(const Graph& graph, bool assert_output);
+void write_cnf(const Cnf& cnf, std::ostream& out);
+
+constexpr std::size_t num_args(Op op) {
+    return op == Op::input ? 0 : op == Op::select ? 3 : 2;
+}
+
+}  // namespace circuit

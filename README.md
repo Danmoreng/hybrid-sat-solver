@@ -64,3 +64,20 @@ python3 tools/bench/report.py --run-dir results/m35-native
 ```
 
 [The XOR experiment specification](docs/m3-m5-experiment.md) defines the hypotheses, controls and promotion criteria. [The M3–M5 report](docs/m3-m5-results.md) contains the measured comparison and correctness evidence.
+
+## Combinational circuits
+
+`--aiger` accepts combinational ASCII `.aag` and binary `.aig`, including complemented edges, sparse ASCII IDs and reordered acyclic AND definitions. Latches and nonzero property sections are rejected. Inputs and outputs are matched by their order in the file. Repeated `--expect INDEX=BIT` flags assert zero-based outputs. `--miter RIGHT` asks whether any outputs differ for a shared input. Repeated `--assume LIT` flags restrict the one-based primary inputs. A SAT witness contains exactly those primary inputs.
+
+The `--copt` profiles are `off`, `hash`, `rewrite` and `sweep`. The off profile still limits the encoding to the asserted output cone. All modes accept `--emit-view`, `--emit-aig` and `--emit-cnf` to preserve intermediate representations. Use `--compile-only` with an output artifact to stop after translation.
+
+```sh
+build/release/hybrid-sat --aiger --copt=rewrite --miter right.aag \
+    --emit-view build/query.hc --emit-cnf build/query.cnf --proof build/query.drat left.aag
+python3 tools/validate/circuit.py left.aag --miter right.aag \
+    --view build/query.hc --cnf build/query.cnf --proof build/query.drat \
+    --cadical .deps/src/cadical/build/cadical --drat .deps/src/drat-trim/drat-trim
+python3 tools/bench/circuit_run.py --cpu 3 --repetitions 4 --core-seconds 320 --output results/m2-circuits
+```
+
+SAT validation takes the original query and `--witness FILE`. For UNSAT the checker reconstructs the exact gate clauses and verifies a separate proof of equivalence between the emitted query and the original source query. It also checks the solver certificate against the emitted CNF. ABC is built from the same dependency lockfile and participates in the source-pipeline comparison.

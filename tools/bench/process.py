@@ -11,7 +11,7 @@ import time
 LOG_AND_PROOF_LIMIT_BYTES = 128 * 1024**2
 
 
-def execute(argv, directory, stem, timeout, memory_bytes, cpu=None):
+def execute(argv, directory, stem, timeout, memory_bytes, cpu=None, *, cwd=None):
     def configure_child():
         if cpu is not None:
             os.sched_setaffinity(0, {cpu})
@@ -33,11 +33,13 @@ def execute(argv, directory, stem, timeout, memory_bytes, cpu=None):
     result = {"argv": [str(arg) for arg in argv], "stdout": stdout.name, "stderr": stderr.name,
               "wall_seconds": None, "cpu_seconds": None, "peak_rss_kib": None,
               "exit_code": None, "timed_out": False, "launch_error": None}
+    if cwd is not None:
+        result["cwd"] = str(cwd)
     with stdout.open("wb") as output, stderr.open("wb") as errors:
         start = time.monotonic()
         try:
             proc = subprocess.Popen(result["argv"], stdin=subprocess.DEVNULL, stdout=output,
-                                    stderr=errors, start_new_session=True, preexec_fn=configure_child)
+                                    stderr=errors, cwd=cwd, start_new_session=True, preexec_fn=configure_child)
         except (OSError, subprocess.SubprocessError) as error:
             result.update(launch_error=str(error), wall_seconds=time.monotonic() - start)
             return result

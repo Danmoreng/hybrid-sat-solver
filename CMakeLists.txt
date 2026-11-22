@@ -18,7 +18,8 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_library(xor_adapter STATIC src/algebra/propagator.cpp src/xor_certificate.cpp)
 target_include_directories(xor_adapter SYSTEM PUBLIC "${CADICAL_SOURCE_DIR}/src")
 target_link_libraries(xor_adapter PUBLIC xor_kernel "${CADICAL_BUILD_DIR}/libcadical.a")
-add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp)
+add_executable(hybrid-sat src/main.cpp src/dimacs.cpp src/backend.cpp
+    src/circuit/aiger.cpp src/circuit/query.cpp src/circuit/optimize.cpp src/circuit/command.cpp)
 target_compile_features(hybrid-sat PRIVATE cxx_std_20)
 target_link_libraries(hybrid-sat PRIVATE xor_adapter OpenSSL::Crypto)
 
@@ -53,3 +54,7 @@ add_test(NAME xor-certificate
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xor_certificate.py"
             --candidate "$<TARGET_FILE:hybrid-sat>")
 set_tests_properties(xor-certificate PROPERTIES TIMEOUT 120)
+add_test(NAME circuit
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/circuit.py"
+            --candidate "$<TARGET_FILE:hybrid-sat>")
+set_tests_properties(circuit PROPERTIES TIMEOUT 120)
