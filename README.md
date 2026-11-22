@@ -139,3 +139,7 @@ python3 tools/bench/generate.py
 python3 tools/bench/run.py --suite policy --config policy --cpu 3 --repetitions 4 --core-seconds 432 --output results/m10-policy
 python3 tools/bench/run.py --suite policy-native --config policy-native --cpu 3 --repetitions 4 --core-seconds 280 --output results/m10-policy-native
 ```
+
+## Frozen evaluation
+
+The [M12 report](docs/m12-results.md) compares the standard release, adaptive profile and pinned baselines on identical CNF, original circuit and native XOR inputs, and fresh GF(2) kernels. It includes the 30-case analogue and a deterministic official SAT Competition sample. The [reproduction protocol](docs/m12-reproduce.md) gives the rebuild and evaluation commands, and the [portable trial tables](docs/m12-data/README.md) preserve all outcomes.

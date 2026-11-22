@@ -22,7 +22,9 @@ SUITE_CONFIGS = {"smoke": "baselines", "smoke-native": "native",
                  "gauss": "gauss", "gauss-native": "gauss",
                  "xor": "xor", "xor-native": "xor-native",
                  "components": "components", "components-native": "components-native",
-                 "policy": "policy", "policy-native": "policy-native"}
+                 "policy": "policy", "policy-native": "policy-native",
+                 "analogue30": "frozen-cnf", "analogue30-native": "frozen-native",
+                 "sat2026": "frozen-cnf"}
 GAUSS_CALLS = re.compile(r"^c \[g (\d+)\]\s+elim called\s*:\s*([0-9]+)", re.M)
 GAUSS_MATRIX = re.compile(r"^c \[matrix\] Good\s+matrix\s+(\d+)\s+(\d+) x\s+(\d+)", re.M)
 
@@ -165,8 +167,9 @@ def run(args):
     need(SUITE_CONFIGS[args.suite] == args.config, "configuration is incompatible with suite")
     need(args.cpu in os.sched_getaffinity(0), "selected CPU is outside allowed affinity")
     need(not diagnostic or args.repetitions == 1, "a capability diagnostic needs exactly one repetition")
-    need(args.repetitions > 0 and math.isfinite(args.timeout) and 0 < args.timeout <= 2,
-         "smoke runs require positive repetitions and at most 2 seconds per solver invocation")
+    max_timeout = 5 if args.suite == "sat2026" else 2
+    need(args.repetitions > 0 and math.isfinite(args.timeout) and 0 < args.timeout <= max_timeout,
+         f"runs require positive repetitions and at most {max_timeout} seconds per solver invocation")
     profiles = (("cms-native" if native else "cms-parity"),) if diagnostic else CONFIGS[args.config]
     manifest = (args.manifest or ROOT / f"build/benchmarks/{args.suite}.json").resolve()
     suite = load_suite(args.suite, manifest, native)
@@ -207,6 +210,7 @@ def run(args):
     }, indent=2) + "\n")
     print(f"{len(schedule)} trials, solver budget at most {worst} core-seconds. Output {output}", flush=True)
     failures = 0
+    verified_answers = {}
     with (output / "runs.jsonl").open("x", buffering=1) as raw:
         for number, (repeat, index, profile) in enumerate(schedule, 1):
             instance = suite["instances"][index]
@@ -225,6 +229,11 @@ def run(args):
                     diagnostic and answer["event"] != "SOLVED"):
                 failures += 1
                 print(f"{profile} / {instance['instance_id']} · {answer['event']} · {directory}", flush=True)
+            if answer["event"] == "SOLVED":
+                previous = verified_answers.setdefault(instance["instance_id"], answer["status"])
+                if previous != answer["status"]:
+                    failures += 1
+                    print(f"Conflicting verified answers for {instance['instance_id']} · {directory}", flush=True)
     print(f"Finished {len(schedule)} trials with {failures} failures.", flush=True)
     return int(failures > 0)
 

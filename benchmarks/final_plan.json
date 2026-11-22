@@ -1,0 +1,11 @@
+{
+  "solver_commit": "5cd343142175d006ecbba80829e7953f034aeb63",
+  "candidate_configure_preset": "release",
+  "candidate_flags": "-O3 -DNDEBUG",
+  "order_seed": 120139,
+  "analogue": {"suite": "analogue30", "config": "frozen-cnf", "repetitions": 2, "timeout": 2, "core_seconds": 720},
+  "sat2026": {"suite": "sat2026", "config": "frozen-cnf", "repetitions": 1, "timeout": 5, "core_seconds": 360},
+  "native": {"suite": "analogue30-native", "config": "frozen-native", "repetitions": 4, "timeout": 2, "core_seconds": 288},
+  "circuits": {"repetitions": 3, "core_seconds": 360},
+  "kernel": {"repetitions": 5, "timeout": 12, "m4ri_debian_version": "20240729-2build1"}
+}

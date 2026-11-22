@@ -34,6 +34,8 @@ CONFIGS = {
     "components-native": ("xor-native-off", "xor-native-root", "decomp-exact", "decomp-symbolic", "cms-native"),
     "policy": (*POLICY, "kissat", "cms-parity"),
     "policy-native": (*POLICY, "cms-native"),
+    "frozen-cnf": ("policy-adaptive", "candidate", "cadical", "kissat", "cms-default", "cms-parity"),
+    "frozen-native": ("policy-adaptive", "xor-native-off", "cms-native"),
 }
 MEMORY_ERROR = re.compile(r"bad_alloc|MemoryError|out[- ]of[- ]memory|memory allocation error|"
                           r"cannot allocate memory|memory exhausted|memory limit", re.I)

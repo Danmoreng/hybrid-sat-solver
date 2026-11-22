@@ -11,6 +11,7 @@
 #include <memory>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -39,7 +40,7 @@ double timed_batch(const auto& run, Outcome expect) {
     return std::chrono::duration<double, std::micro>(Clock::now() - start).count() / count;
 }
 
-void benchmark(std::size_t rows, std::size_t cols, unsigned density, unsigned seed) {
+void benchmark(std::size_t rows, std::size_t cols, unsigned density, unsigned seed, bool raw = false) {
     std::mt19937 random(seed);
     std::vector<parity::Row> input(rows);
     const Dense dense(mzd_init(rows, cols + 1), mzd_free);
@@ -74,6 +75,13 @@ void benchmark(std::size_t rows, std::size_t cols, unsigned density, unsigned se
             m4ri[batch] = timed_batch(dense_run, expected);
         }
     }
+    if (raw) {
+        for (std::size_t batch = 0; batch < packed.size(); ++batch) {
+            std::cout << rows << ',' << cols << ',' << density << ',' << seed << ',' << expected.first
+                      << ',' << expected.second << ',' << batch + 1 << ',' << packed[batch] << ',' << m4ri[batch] << '\n';
+        }
+        return;
+    }
     std::ranges::sort(packed);
     std::ranges::sort(m4ri);
     std::cout << rows << ',' << cols << ',' << density << ',' << seed << ',' << expected.first
@@ -81,9 +89,21 @@ void benchmark(std::size_t rows, std::size_t cols, unsigned density, unsigned se
 }
 }
 
-int main() {
-    std::cout << "rows,columns,generation_density_pct,seed,rank,inconsistent,packed_us,m4ri_us\n"
-              << std::fixed << std::setprecision(3);
+int main(int argc, char** argv) {
+    std::cout << std::fixed << std::setprecision(3)
+              << "rows,columns,generation_density_pct,seed,rank,inconsistent,";
+    if (argc == 2 && std::string_view(argv[1]) == "--holdout") {
+        std::cout << "batch,packed_us,m4ri_us\n";
+        benchmark(44, 72, 12, 120127, true);
+        benchmark(76, 112, 27, 120128, true);
+        benchmark(144, 144, 49, 120131, true);
+        benchmark(244, 248, 66, 120132, true);
+        return 0;
+    }
+    if (argc != 1) {
+        return 2;
+    }
+    std::cout << "packed_us,m4ri_us\n";
     benchmark(32, 64, 6, 64130);
     benchmark(64, 96, 18, 64131);
     benchmark(128, 128, 50, 64132);

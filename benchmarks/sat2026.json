@@ -1,0 +1,128 @@
+{
+  "uri_list": "https://satcompetition.github.io/2026/downloads/track_main_2026.uri",
+  "uri_list_sha256": "d4e5d76862bc5e8825e495a4f6b05163fc2ab4d706de0a3fd3defacf7808b995",
+  "source_count": 400,
+  "sample_rule": "midpoints of 12 equal-width intervals in the published list, ignoring blanks",
+  "sample": [
+    {
+      "position": 17,
+      "key": "0c9da400944b002f90fd385d4fdab385",
+      "url": "https://benchmark-database.de/file/0c9da400944b002f90fd385d4fdab385",
+      "sha256": "4b6bc8b33e5508719a545f042c6b202a914c9aa937e8d22df16bf01e4a43ca76",
+      "name": "0c9da400944b002f90fd385d4fdab385-DivS_568_11.cnf.sanitized.cnf.xz",
+      "bytes": 7841624,
+      "cnf_sha256": "aee38446750ffeeff61dafe272602875a1e7e18a6fd7c284240f7335226bea7a",
+      "cnf_bytes": 27229771
+    },
+    {
+      "position": 51,
+      "key": "2027301e88cb029e4b47b747da8a180a",
+      "url": "https://benchmark-database.de/file/2027301e88cb029e4b47b747da8a180a",
+      "sha256": "b1073271e7be197cacd861b778b70b06ff720eca2932ae07f8a196aacb763e40",
+      "name": "2027301e88cb029e4b47b747da8a180a-chnl-050x051.sanitized.cnf.xz",
+      "bytes": 54060,
+      "cnf_sha256": "cafe24e0b1545aee6895a350325d26e0ff0e0b9450fe42a56623108b42a92e62",
+      "cnf_bytes": 1754265
+    },
+    {
+      "position": 84,
+      "key": "30e8b47741a4104c01eeea1d00bbce9e",
+      "url": "https://benchmark-database.de/file/30e8b47741a4104c01eeea1d00bbce9e",
+      "sha256": "092ce8b6c4804edf4b56eccc3c6f2f384954daa8abd40559af7c642974736dea",
+      "name": "30e8b47741a4104c01eeea1d00bbce9e-aes_equiv_encry_3_rounds.debugged.cnf.xz",
+      "bytes": 5134880,
+      "cnf_sha256": "3637f286e6776895f5e3419589bf96c526788782e23523a8580abfa39c6a79f8",
+      "cnf_bytes": 63151195
+    },
+    {
+      "position": 117,
+      "key": "44452f4bac1e77157bbc900c5cc0756d",
+      "url": "https://benchmark-database.de/file/44452f4bac1e77157bbc900c5cc0756d",
+      "sha256": "addab9ce0913735478db594435bd83a702006ba16831a094956ee40bd1e9e867",
+      "name": "44452f4bac1e77157bbc900c5cc0756d-1x1x13_1x3x6_pair_4_1_0_2_3_0.sanitized.cnf.xz",
+      "bytes": 329712,
+      "cnf_sha256": "f7e0bbc458a950a1e0434ad31ae5370df961c5ce4cf64d39148b5984581d3a65",
+      "cnf_bytes": 4505425
+    },
+    {
+      "position": 151,
+      "key": "5ce7d137442bd97a321a883c425e4634",
+      "url": "https://benchmark-database.de/file/5ce7d137442bd97a321a883c425e4634",
+      "sha256": "fdc5a00392021dc9a45e7054fadb59dab132ce060e1ada3c3cb6b9fa35969878",
+      "name": "5ce7d137442bd97a321a883c425e4634-56-126575.cnf.xz",
+      "bytes": 813208,
+      "cnf_sha256": "8540138411b33f5df8eb0db1b00c5cbc13e8fb00783015dc55ba0e945a7909af",
+      "cnf_bytes": 11392517
+    },
+    {
+      "position": 184,
+      "key": "6e8dba16e06c793a2daca1fa440eeb4f",
+      "url": "https://benchmark-database.de/file/6e8dba16e06c793a2daca1fa440eeb4f",
+      "sha256": "31e67a962f78cba5fd412f84f74e2d6c10d0c5fdf603e27a6875ef5800aee0eb",
+      "name": "6e8dba16e06c793a2daca1fa440eeb4f-newpol32-4.cnf.xz",
+      "bytes": 15580556,
+      "cnf_sha256": "d0f3d20e5bbcc0129a1315669509ad5d59642eab0045b01ec2618c2eeb5db8af",
+      "cnf_bytes": 202555500
+    },
+    {
+      "position": 217,
+      "key": "82cad197a0b7919f1f51ec51f7267e6f",
+      "url": "https://benchmark-database.de/file/82cad197a0b7919f1f51ec51f7267e6f",
+      "sha256": "416e4564b60bc8ceabf840c5c14416cea90d515dc7f90c4a2b01e5589b87336d",
+      "name": "82cad197a0b7919f1f51ec51f7267e6f-ex095_8.cnf.xz",
+      "bytes": 12835436,
+      "cnf_sha256": "ba01b174d69fcf0eff5a7f3376f20027d042e3fb83181c97fcf7eec7ec059604",
+      "cnf_bytes": 301667622
+    },
+    {
+      "position": 251,
+      "key": "991aec61a2751602d6d7b3e838035610",
+      "url": "https://benchmark-database.de/file/991aec61a2751602d6d7b3e838035610",
+      "sha256": "00b1d35b52bb8babc31cd396fc457402a3bd65688e46d5c85e0b71794312b368",
+      "name": "991aec61a2751602d6d7b3e838035610-bwodo_28_7.sanitized.cnf.xz",
+      "bytes": 25064,
+      "cnf_sha256": "3c238bc0534dea73783ddbf5c15392364a9dde2f1718b553c1621f4e15bac1ca",
+      "cnf_bytes": 135207
+    },
+    {
+      "position": 284,
+      "key": "aa62e8cb5d38ac1b2d9eeeb8394eadeb",
+      "url": "https://benchmark-database.de/file/aa62e8cb5d38ac1b2d9eeeb8394eadeb",
+      "sha256": "c53284ecda4390220f66d5eac12b06cd17de4efeb16fe7e805a6173a71d2ad46",
+      "name": "aa62e8cb5d38ac1b2d9eeeb8394eadeb-as-p87-l30-o6-rot-II-5678-i.sanitized.cnf.xz",
+      "bytes": 3903564,
+      "cnf_sha256": "87fbcfb18b730816067f5f4ea419a08358d4c9674a3171f3fc7db56fabff4c2c",
+      "cnf_bytes": 74893917
+    },
+    {
+      "position": 317,
+      "key": "bf8c8761003704e761ce36db6665f741",
+      "url": "https://benchmark-database.de/file/bf8c8761003704e761ce36db6665f741",
+      "sha256": "dc903c3952297e8953b0338c0be8c97f9236f1c6762c3af0f3ef06c6db1c05a4",
+      "name": "bf8c8761003704e761ce36db6665f741-scc_6087_19_0.3_0.1_20.af_130.sanitized.cnf.xz",
+      "bytes": 3280080,
+      "cnf_sha256": "e90397dabd4bf5e868edb9e8fe070d7d7de350a63ea70f6467e767fdf2f4f607",
+      "cnf_bytes": 17360166
+    },
+    {
+      "position": 351,
+      "key": "dbbcaa7797145dfddfa4fe73ce91fdec",
+      "url": "https://benchmark-database.de/file/dbbcaa7797145dfddfa4fe73ce91fdec",
+      "sha256": "9454d4f9a7d9bc1cb745471de5a08cbe73035d170f41e46b40ec0877317f2de4",
+      "name": "dbbcaa7797145dfddfa4fe73ce91fdec-cabp-M-bcsstk06.mtx.rnd-k39.sanitized.cnf.xz",
+      "bytes": 7501032,
+      "cnf_sha256": "6d39f5955fde3bf91a1176b2f5798af3e2cf86b20602aa0b2d3dc4030fe65c8d",
+      "cnf_bytes": 144266178
+    },
+    {
+      "position": 384,
+      "key": "f5bb000a2fb23f3a5c19df2b6613cf77",
+      "url": "https://benchmark-database.de/file/f5bb000a2fb23f3a5c19df2b6613cf77",
+      "sha256": "4d7c231eabaadfb1631e5c2d8f9dc6bb82954c354ba86e6f726892e0233b342e",
+      "name": "f5bb000a2fb23f3a5c19df2b6613cf77-ntil-90d-47.sanitized.cnf.xz",
+      "bytes": 998620,
+      "cnf_sha256": "9cd4aaa4aeaaf45ac9d9aa752e8c9f858d53cb11ae5c5276429d8db6cb8bf190",
+      "cnf_bytes": 16663638
+    }
+  ]
+}

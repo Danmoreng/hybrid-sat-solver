@@ -131,7 +131,7 @@ def run_case(profile, instance, tools, root, case, cpu):
 
 
 def report(path, trials, instances, repeats):
-    lines = ["# M2 source pipeline measurements", "",
+    lines = ["# Circuit source pipeline measurements", "",
              "Solver wall includes parsing, circuit passes, encoding, proof production and all ABC stages.",
              "Model and certificate validation are timed separately. PAR-2 uses the two-second solver limit.", "",
              "| Profile | Verified | Timeout | Other | Median suite PAR-2 (s) |",
@@ -157,6 +157,18 @@ def report(path, trials, instances, repeats):
     path.write_text("\n".join(lines) + "\n")
 
 
+def pinned_cases(path):
+    manifest = json.loads(path.read_text())
+    if manifest["schema"] != 1:
+        raise ValueError("unsupported circuit holdout schema")
+    for item in manifest["cases"]:
+        directory = path.parent / item["directory"]
+        files = {aag.name: sha256(aag) for aag in sorted(directory.glob("*.aag"))}
+        if files != item["source_files"] or "left.aag" not in files:
+            raise ValueError(f"circuit holdout changed for {item['id']}")
+        yield item["id"], item["family"], item["parameters"], directory, item["query"]
+
+
 def run(args):
     if args.cpu not in os.sched_getaffinity(0) or not 1 <= args.repetitions <= 5:
         raise ValueError("invalid CPU or repetition count")
@@ -170,7 +182,8 @@ def run(args):
     cases = output / "cases"
     cases.mkdir()
     instances = []
-    for name, family, parameters, directory, query in materialize(scratch):
+    fixtures = pinned_cases(args.manifest) if args.manifest else materialize(scratch)
+    for name, family, parameters, directory, query in fixtures:
         files = {}
         for path in sorted(directory.glob("*.aag")):
             digest = sha256(path)
@@ -181,7 +194,8 @@ def run(args):
             query["miter"] = files[query["miter"]]["path"]
         instances.append({"id": name, "family": family, "parameters": parameters, "query": query,
                           "source": files["left.aag"]["path"], "inputs": files})
-    shutil.rmtree(scratch)
+    if not args.manifest:
+        shutil.rmtree(scratch)
     schedule = [(profile, instance, repeat) for profile in PROFILES for instance in instances
                 for repeat in range(args.repetitions)]
     ceiling = len(schedule) * SOLVER_LIMIT
@@ -191,6 +205,7 @@ def run(args):
     (output / "run.json").write_text(json.dumps({
         "source": source, "dependencies": dependencies, "tools": tools,
         "checker_sha256": sha256(ROOT / "tools/validate/circuit.py"), "timing_regime": "source_problem_end_to_end",
+        "input_manifest_sha256": sha256(args.manifest) if args.manifest else None,
         "started_utc": datetime.now(timezone.utc).isoformat(), "argv": [sys.executable, *sys.argv],
         "environment": environment(args.cpu), "inputs": instances, "preflight_core_seconds": ceiling,
         "limits": {"solver_seconds": SOLVER_LIMIT, "checker_seconds": CHECKER_LIMIT, "memory_bytes": MEMORY},
@@ -215,6 +230,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--candidate", type=Path, default=ROOT / "build/release/hybrid-sat")
     cli.add_argument("--output", type=Path, required=True)
+    cli.add_argument("--manifest", type=Path)
     cli.add_argument("--repetitions", type=int, default=4)
     cli.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     cli.add_argument("--core-seconds", type=int, default=320)
