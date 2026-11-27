@@ -275,3 +275,76 @@ Die öffentliche CNF-Kurzreihe verwendete 18 s je Versuch und Stopp nach drei au
 Alle 15 historischen Regressionseingaben wurden von beiden Profilen verifiziert. Sie umfassen die früheren frischen SHA-Fälle, die M26-Umsortierungen mit explizit aktivierter Recovery, die M27-Wortfälle und den M31-Multiplizierer-Gegenbeweis. Die Ergebnisse stehen in `results/ryzen7600/m41-legacy-controls.csv`.
 
 Der getestete Release hat SHA-256 `48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c`. Der Debug-Build hat SHA-256 `2d9af171c8466e2ee50d6e26ff42f5f04e0fc98e392433b5c7c7692e1072f171`. Die separaten Archive in `results/ryzen7600/archives/` enthalten den Rust-Compiler und die expandierten Eingaben aus M35. Beide Archive wurden vor dem Freigeben des Speicherplatzes byteweise mit ihren Ursprungsordnern verglichen. Für die abgeschlossenen M35-Läufe können sie mit `zstd -dc ARCHIV | tar -xf -` aus der Wurzel des Worktrees zurückgespielt werden.
+
+Quellstand und Profil wurden im lokalen Commit `c5ce9577b7b61469c68f4cffe47fbf83076cadc4` vor dem ersten Lauf auf den neuen Holdouts eingefroren. Der anschließende Buildnachweis enthält diesen Commit und bestätigt denselben SHA-256-Wert des getesteten Releases. Jede der sechs zurückgehaltenen Aufgaben wurde als AIG, direkt als CNF und als CNF mit permutierten Variablen-IDs bei 10 s geprüft.
+
+| Holdout-Repräsentation | Ryzen-Baseline | Ryzen-Profil |
+|---|---:|---:|
+| AIG | 0/6 | 6/6 |
+| CNF | 0/6 | 6/6 |
+| Permutierte CNF | 0/6 | 5/6 |
+| Insgesamt verifiziert | 0/18 | 17/18 |
+| PAR-2, s | 360,000 | 39,330 |
+
+Die frühe permutierte 21-Bit-CNF blieb im Ryzen-Profil der einzige offene Fall. Für jede gelöste Repräsentation wurden das Originalmodell und der SHA-Digest geprüft. Die Einzelzeiten, Limits und Hashes stehen in `results/ryzen7600/m41-holdout.csv`. Der Holdout wurde mit dem eingefrorenen Profil ausgewertet.
+
+## Zusatzpilot · CryptoMiniSat
+
+Der festgelegte CryptoMiniSat-Quellstand `97c6efeae45d93c45d2ebc3e4e83c2014c79513d` entspricht Version 5.18.0. Die lokal gebaute Datei hat SHA-256 `1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d`. Mit `--threads 1 --verb 0 --seed 0` lief je ein Paar auf identischen DIMACS-Bytes und CPU 5. Das äußere Limit betrug 10 s. Der Test verwendete Standardoptionen auf CNF und sagt etwas über diese drei konkreten Fälle aus.
+
+| Freie Bits | Ryzen-Profil, Solver / geprüft gesamt | CryptoMiniSat, Solver / geprüft gesamt |
+|---|---:|---:|
+| 2 | 0,108 s / 0,588 s | 3,318 s / 3,759 s |
+| 8 | 0,110 s / 0,568 s | Timeout bei 10 s |
+| 12 | 0,110 s / 0,561 s | Timeout bei 10 s |
+
+Alle vier gefundenen Antworten wurden gegen die Originalklauseln und den SHA-Digest geprüft. Der Pilot liegt in `results/ryzen7600/cryptominisat-pilot/`. `compare-cryptominisat.py` enthält die exakten Aufrufe und verwendeten Verifier.
+
+## M42 · Abschlussmessung
+
+Die Abschlussmessung verwendet den eingefrorenen Release aus Commit `c5ce957` und dieselbe Ryzen-Baseline. Die gemischte Reihe wurde vollständig bei 30 s pro Lauf ausgeführt. Die zugehörigen SAT-Modelle und UNSAT-Beweise wurden unabhängig geprüft.
+
+| Profil | Verifiziert | PAR-2, s |
+|---|---:|---:|
+| Ryzen-Profil | 29/30 | 66,958 |
+| Übertragenes Kissat 4.0.4 | 24/30 | 378,392 |
+
+Das Ryzen-Profil gewann 15 der 24 gemeinsam verifizierten Paare. Der Median der gepaarten Solverzeitfaktoren betrug 2,626×. `results/ryzen7600/m42-mixed.csv` und `m42-mixed-summary.md` enthalten sämtliche Einzelzeiten, Prüfdauern und Summen. Hashgeprüfte Archive unvollständiger Beweise stehen in `m42-timeout-proof-archives.txt`. Der vollständige Ablauf und die Telemetrie liegen unter `m42.log` und `m42-telemetry-*.csv`.
+
+### Zwischenstand der 300-s-Reihen am 27.11.2026
+
+Bis zum geplanten Messende um 22:42 Uhr CET wurden in der CNF-Reihe die Fälle mit 1–17 freien Bits für alle drei Profile ausgewertet. Kissat erreichte bei 17 Bit das 300-s-Limit. Der 18-Bit-Kissat-Lauf wurde beim Messende während der Suche unterbrochen und hat keine Ergebniszeile. Der nächste vollständige Versuch beginnt für alle Profile bei 18 Bit. Die AIG-Abschlussreihe steht noch aus.
+
+| Profil | Verifiziert, 1–17 Bit | Timeouts | PAR-2 für diesen Ausschnitt, s |
+|---|---:|---:|---:|
+| Eingefrorene Ryzen-Baseline | 17/17 | 0 | 1,831 |
+| Ryzen-Profil | 17/17 | 0 | 1,817 |
+| Kissat 4.0.4 | 16/17 | 1 | 944,236 |
+
+Das Ryzen-Profil gewann 15/17 der gemeinsam verifizierten Paare gegen die lokale Baseline bei einem Medianfaktor von 1,009×. Gegen Kissat gewann es 14/16 bei 6,285× im Median. Die Zahlen gelten für diese gemeinsam verifizierten Fälle. Das 18-s-Protokoll in M41 misst die Abdeckung über alle 32 Fälle.
+
+Der lokale Faktor ist die Kissat-Solverzeit geteilt durch die Zeit des Ryzen-Profils. Für den geschätzten Restabstand wird der veröffentlichte Kissat/Frobenius-Faktor auf dem Ryzen 9 5950X durch den lokalen Faktor geteilt. Wo ein veröffentlichter Kissat-Lauf das Limit erreichte, fehlt eine gemessene Zeit für diese Schätzung. [Referenzdaten](baseline-sha.csv) · [Tweet-Stand](https://github.com/lukehutch/SAT-benchmarks/blob/3206f869d2c591ee3630535b2dc797ea13150475/sha256-64r-nonce-scaling/README.md) · [Späterer Vergleichsstand](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)
+
+| Freie Bits | Ryzen-Profil, s | Kissat lokal, s | Lokaler Faktor | Rest zum Tweet | Rest zum späteren Vergleich |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0,002628 | 0,001816 | 0,691× | 1,339× | 1,287× |
+| 2 | 0,107452 | 0,041062 | 0,382× | 1,815× | 3,590× |
+| 3 | 0,108232 | 0,209092 | 1,932× | 1,520× | 3,395× |
+| 4 | 0,107745 | 0,234258 | 2,174× | 1,675× | 4,230× |
+| 5 | 0,109466 | 0,245283 | 2,241× | 1,656× | 3,096× |
+| 6 | 0,108379 | 0,416849 | 3,846× | 1,410× | 3,467× |
+| 7 | 0,108930 | 0,451016 | 4,140× | 1,504× | 3,563× |
+| 8 | 0,109467 | 0,599326 | 5,475× | 1,359× | 2,846× |
+| 9 | 0,110508 | 1,208700 | 10,938× | 1,403× | 2,949× |
+| 10 | 0,108953 | 5,446911 | 49,993× | 1,324× | 2,905× |
+| 11 | 0,109783 | 0,778932 | 7,095× | 1,378× | 3,732× |
+| 12 | 0,110671 | 16,185270 | 146,247× | 1,366× | 3,464× |
+| 13 | 0,112116 | 15,704190 | 140,071× | 1,386× | 2,987× |
+| 14 | 0,115828 | 36,110891 | 311,764× | 1,304× | 3,190× |
+| 15 | 0,122318 | 24,353909 | 199,103× | 1,395× | 3,174× |
+| 16 | 0,124679 | 242,248411 | 1942,972× | – | – |
+| 17 | 0,139553 | >300 | >2149× | – | – |
+
+`results/ryzen7600/final-trials.csv` enthält die abgeschlossenen Einzelversuche. `final-summary.md` führt für jedes verifizierte Modell Solverzeit, Prüfdauer und Gesamtzeit separat aus. Der Export enthält die vollständige Mixed-Reihe sowie den abgeschlossenen Teil der CNF-Reihe. `run-m42.sh` setzt die vorhandenen Laufordner mit unveränderten Binärdateien, CPU 5 und den ursprünglichen Limits fort.
+
+Release und ASan/UBSan bestanden unmittelbar vor dem Einfrieren jeweils 12/12 Tests. Die sechs eingefrorenen Dateien wurden nach dem Messende nochmals per SHA-256 geprüft. Die Abschlussläufe verwendeten die vor dem Holdout gebauten Solver.
