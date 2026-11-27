@@ -4,10 +4,86 @@
 #include <bit>
 #include <chrono>
 #include <cstdlib>
+#include <numeric>
+#include <tuple>
 
 namespace circuit {
 namespace {
 using Clock = std::chrono::steady_clock;
+
+struct Instruction {
+    Op op;
+    Signal output;
+    std::array<Signal, 3> args;
+};
+
+struct EvaluationPlan {
+    std::vector<Instruction> instructions;
+    Signal root = 0;
+    std::size_t slots = 0;
+};
+
+EvaluationPlan make_plan(const Graph& graph, bool grouped) {
+    const auto first_gate = graph.inputs + 1;
+    std::vector<Signal> order(graph.nodes.size() - first_gate);
+    std::iota(order.begin(), order.end(), static_cast<Signal>(first_gate));
+    if (grouped) {
+        std::vector<unsigned> depth(graph.nodes.size());
+        for (const Signal node : order) {
+            const auto [a, b, c] = graph.nodes[node].args;
+            depth[node] = 1 + std::max({depth[a / 2], depth[b / 2], depth[c / 2]});
+        }
+        std::ranges::sort(order, {}, [&](Signal node) {
+            return std::tuple{depth[node], graph.nodes[node].op, node};
+        });
+    }
+    std::vector<std::size_t> last(graph.nodes.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        for (const Signal pin : graph.nodes[order[i]].args) last[pin / 2] = i + 1;
+    }
+    last[graph.outputs.front() / 2] = order.size() + 1;
+    std::vector<Signal> aliases(graph.nodes.size()), available;
+    std::iota(aliases.begin(), aliases.begin() + first_gate, Signal{0});
+    EvaluationPlan plan;
+    plan.slots = first_gate;
+    plan.instructions.reserve(order.size());
+    const auto translate = [&](Signal signal) { return 2 * aliases[signal / 2] + (signal & 1); };
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const auto node = order[i];
+        const auto& [op, args] = graph.nodes[node];
+        const std::array pins{translate(args[0]), translate(args[1]), translate(args[2])};
+        for (const Signal pin : args) {
+            const auto source = pin / 2;
+            if (source >= first_gate && last[source] == i + 1) {
+                available.push_back(aliases[source]);
+                last[source] = 0;
+            }
+        }
+        const auto slot = available.empty() ? static_cast<Signal>(plan.slots++) : available.back();
+        if (!available.empty()) available.pop_back();
+        aliases[node] = slot;
+        plan.instructions.push_back({op, slot, pins});
+        if (!last[node]) available.push_back(slot);
+    }
+    plan.root = translate(graph.outputs.front());
+    return plan;
+}
+
+constexpr std::uint64_t inverted(Signal pin) { return -std::uint64_t(pin & 1); }
+
+template<std::size_t words>
+using Block = std::array<std::uint64_t, words>;
+
+template<std::size_t words>
+void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array<Signal, 3> pins, Op op) {
+    const auto [a, b, c] = pins;
+    const auto& left = values[a / 2];
+    const auto& right = values[b / 2];
+    const auto& third = values[c / 2];
+    for (std::size_t w = 0; w < words; ++w) {
+        values[out][w] = evaluate_gate(op, left[w] ^ inverted(a), right[w] ^ inverted(b), third[w] ^ inverted(c));
+    }
+}
 
 std::vector<bool> input_support(const Graph& graph) {
     std::vector<bool> live(graph.nodes.size());
@@ -24,7 +100,7 @@ std::vector<bool> input_support(const Graph& graph) {
 
 template<std::size_t words>
 std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
-                                       PackedLimit mode, bool diagnose) {
+                                       PackedLimit mode, PackedKernel kernel, bool diagnose) {
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
     const bool legacy = mode == PackedLimit::legacy;
@@ -75,8 +151,13 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const auto assignments = std::size_t{1} << free.size();
     const auto total_words = (assignments + 63) / 64;
     const auto limit = timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
-    using Block = std::array<std::uint64_t, words>;
-    std::vector<Block> values(graph.nodes.size());
+    const bool materialize = kernel != PackedKernel::graph;
+    const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
+    const auto plan = materialize ? make_plan(graph, kernel == PackedKernel::grouped) : EvaluationPlan{};
+    if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
+    const Signal root = materialize ? plan.root : graph.outputs.front();
+    stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
+    std::vector<Block<words>> values(stats.scratch_slots);
     for (std::size_t i = 0; i < model.size(); ++i) values[i + 1].fill(-std::uint64_t(model[i] > 0));
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
         values[free[i] + 1].fill(columns[i]);
@@ -94,17 +175,18 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             for (std::size_t w = 0; w < words; ++w)
                 values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
         }
-        for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
-            const auto& [op, args] = graph.nodes[i];
-            const auto [a, b, c] = args;
-            const auto& left = values[a / 2];
-            const auto& right = values[b / 2];
-            const auto& third = values[c / 2];
-            const auto inverted = [](Signal pin) { return -std::uint64_t(pin & 1); };
-            for (std::size_t w = 0; w < words; ++w)
-                values[i][w] = evaluate_gate(op, left[w] ^ inverted(a), right[w] ^ inverted(b), third[w] ^ inverted(c));
+        const auto eval_start = diagnose ? Clock::now() : Clock::time_point{};
+        if (materialize) {
+            for (const auto& instruction : plan.instructions) {
+                execute_gate(values, instruction.output, instruction.args, instruction.op);
+            }
+        } else {
+            for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
+                const auto& [op, args] = graph.nodes[i];
+                execute_gate(values, i, args, op);
+            }
         }
-        const Signal root = graph.outputs.front();
+        if (diagnose) stats.evaluation_seconds += std::chrono::duration<double>(Clock::now() - eval_start).count();
         for (std::size_t w = 0; w < used; ++w) {
             auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
             if (assignments < 64) hits &= (std::uint64_t{1} << assignments) - 1;
@@ -126,14 +208,15 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
                                                 std::size_t& batches, bool wide) {
     PackedStats stats;
-    auto witness = wide && graph.inputs >= 9 ? search<8>(graph, assumptions, stats, PackedLimit::legacy, false)
-                                            : search<1>(graph, assumptions, stats, PackedLimit::legacy, false);
+    auto witness = wide && graph.inputs >= 9
+        ? search<8>(graph, assumptions, stats, PackedLimit::legacy, PackedKernel::graph, false)
+        : search<1>(graph, assumptions, stats, PackedLimit::legacy, PackedKernel::graph, false);
     batches += stats.batches;
     return witness;
 }
 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
-                                                PackedStats& stats, PackedLimit limit) {
-    return search<1>(graph, assumptions, stats, limit, true);
+                                                PackedStats& stats, PackedLimit limit, PackedKernel kernel) {
+    return search<1>(graph, assumptions, stats, limit, kernel, true);
 }
 }  // namespace circuit

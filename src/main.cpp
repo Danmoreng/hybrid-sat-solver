@@ -35,6 +35,7 @@ constexpr auto usage =
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
     "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit evaluation: --packed-kernel=graph|compact|grouped\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -93,6 +94,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_pb = false, pb_selected = false;
         bool native_xnf = false;
         auto packed = circuit::PackedLimit::legacy;
+        auto packed_kernel = circuit::PackedKernel::graph;
         bool packed_enabled = true;
         bool explicit_packed = false;
         bool counting = true;
@@ -135,6 +137,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
+            } else if (token.starts_with("--packed-kernel=")) {
+                explicit_packed = true;
+                constexpr std::array kernels{"graph", "compact", "grouped"};
+                const auto match = std::ranges::find(kernels, token.substr(16));
+                if (match == kernels.end()) throw std::runtime_error("unknown packed evaluation kernel");
+                packed_kernel = static_cast<circuit::PackedKernel>(match - kernels.begin());
             } else if (token.starts_with("--packed=")) {
                 explicit_packed = true;
                 const auto limit = token.substr(9);
@@ -424,13 +432,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 !explicit_decomposition && !force_hybrid) {
                 circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
-                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed);
+                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel);
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
                 std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << bool(witness)
                           << " seconds=" << packed_seconds << " stop=" << stats.stop
                           << " support=" << stats.support << " free_inputs=" << stats.free_inputs
                           << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
-                          << " node_visits=" << stats.node_visits << '\n';
+                          << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+                          << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds << '\n';
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
