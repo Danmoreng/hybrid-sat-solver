@@ -53,6 +53,7 @@ inline std::uint64_t evaluate_gate(Op op, std::uint64_t a, std::uint64_t b, std:
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, std::size_t& batches,
                                                bool wide = false);
 enum class PackedLimit { legacy, larger, timed };
+enum class PackedKernel { graph, compact, grouped, wide, wide_grouped, avx2, avx2_grouped };
 struct PackedStats {
     std::size_t support = 0;
     std::size_t free_inputs = 0;
@@ -60,10 +61,14 @@ struct PackedStats {
     std::size_t words_per_batch = 0;
     std::size_t assignments = 0;
     std::size_t node_visits = 0;
+    std::size_t scratch_slots = 0;
+    double plan_seconds = 0;
+    double evaluation_seconds = 0;
+    bool avx2 = false;
     std::string_view stop;
 };
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, PackedStats& stats,
-                                               PackedLimit limit);
+                                               PackedLimit limit, PackedKernel kernel = PackedKernel::graph);
 Graph read_aiger(std::istream& stream, std::vector<Signal>* source_ids = nullptr);
 void write_aig(const Graph& graph, std::ostream& out);
 void write_view(const Graph& graph, std::ostream& out);
