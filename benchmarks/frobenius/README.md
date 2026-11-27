@@ -9,7 +9,7 @@ Der Ausgangsbuild aus `17369d0` und Kissat 4.0.4 wurden vor dem ersten Neubau un
 | SHA CNF, 12 Bit, isoliert | 7,355 s | 42,148 s lokal | 109,71 / 43,27 ms beim Autor |
 | Gemischte CNFs, 30 s | 22/30, PAR-2 510,03 s | 24/30, PAR-2 415,56 s | |
 
-Entscheidungen stehen in [M21](m21.md) und [M22](m22.md). Einzelwerte der [SHA-Reihe](baseline-sha.csv) und der [gemischten CNFs](baseline-mixed.csv). Die veröffentlichten SHA-Zeiten stammen vom Ryzen 9 5950X. Die ältere und neuere SHA-Tabelle verwenden dieselben Eingaben. Bei elf gemischten Fällen weicht die öffentliche Anzahl der Variablen von der älteren Tabelle ab.
+Die veröffentlichten SHA-Zeiten stammen vom Ryzen 9 5950X. Die ältere und neuere SHA-Tabelle verwenden dieselben Eingaben. Bei elf gemischten Fällen weicht die öffentliche Anzahl der Variablen von der älteren Tabelle ab. [SHA-Einzelwerte](baseline-sha.csv) · [Gemischte CNFs](baseline-mixed.csv)
 
 ## Reproduktion
 
@@ -24,7 +24,20 @@ python3 tools/bench/frobenius.py run aig results/frobenius-m21-m32/example 2 8 1
 
 ## Entscheidungen und Endmessung
 
-[M21](m21.md) · [M22](m22.md) · [M23](m23.md) · [M24](m24.md) · [M25](m25.md) · [M26](m26.md) · [M27](m27.md) · [M28](m28.md) · [M29](m29.md) · [M30](m30.md) · [M31](m31.md) · [M32](m32.md)
+| Versuch | Entscheidung |
+|---|---|
+| [M21](m21.md) Zeitbegrenzte AIG-Suche | Übernommen im Frobenius-Profil |
+| [M22](m22.md) Vorgezogene AIG-Auswertung | Verworfen |
+| [M23](m23.md) Kompakter Speicherplan | Skalar verworfen, Gruppierung mit M24 weiterverwendet |
+| [M24](m24.md) AVX2-Kern | Optional, im Profil mit CPU-Erkennung und portablem Rückweg |
+| [M25](m25.md) Präfixblöcke | Verworfen |
+| [M26](m26.md) Rekonstruktion großer CNFs | Übernommen im Frobenius-Profil |
+| [M27](m27.md) Wortoperationen | Verworfen |
+| [M28](m28.md) Ausgangspropagation und Stapelmasken | Verworfen |
+| [M29](m29.md) Affine Rücksubstitution | Dünn besetzter Kern übernommen, gepackter Kern optional |
+| [M30](m30.md) Grad-zwei-Zertifikate | Bestehende Option im Profil zugeschaltet |
+| [M31](m31.md) Arithmetischer CNF-Beweis | Übernommen im Frobenius-Profil |
+| [M32](m32.md) Budgetaufteilung | Übernommen als explizites Profil |
 
 Vom eingefrorenen Endbuild auf CPU 4, mit je einer Wiederholung je Eingabe:
 
@@ -39,6 +52,11 @@ taskset -c 4 python3 tools/bench/frobenius.py run aig "$out/final-aig" \
   --timeout 300 --repetitions 1 --stop 3 --variant "$candidate"
 taskset -c 4 python3 tools/bench/frobenius.py run cnf "$out/final-kissat" \
   1 3 4 5 6 7 9 10 $(seq 13 32) --timeout 300 --repetitions 1 --stop 3 --variant 'kissat kissat'
+taskset -c 4 python3 tools/bench/frobenius.py run cnf "$out/final-kissat-fast" \
+  2 8 11 --timeout 300 --repetitions 3 --variant 'kissat kissat'
+python3 tools/bench/frobenius.py export benchmarks/frobenius/final-trials.csv \
+  "$out"/final-{mixed,cnf,aig,kissat,kissat-fast}
+python3 tools/bench/frobenius_summary.py benchmarks/frobenius/final-trials.csv benchmarks/frobenius/final.md
 ```
 
-Die fehlenden Kissat-Läufe auf den öffentlichen CNFs mit 2, 8 und 11 Bit kommen aus der isolierten Messbasis. Der 12-Bit-Wert kommt aus dem direkten M26-Paar. Die vorhandenen Einzelversuche lassen sich über `frobenius.py export` als CSV mit Quell- und Binärhash, Prüfdauer und Diagnostik zusammenführen.
+Der 12-Bit-Kissat-Wert kommt aus dem direkten M26-Paar. Die Kurzreihe bei 2, 8 und 11 Bit ergänzt die Prüfdauern der isolierten Messbasis. Die exportierte CSV enthält Quell- und Binärhash, Prüfdauer, Gesamtkosten und Diagnostik.
