@@ -24,6 +24,8 @@ python3 tools/bench/frobenius.py run aig results/frobenius-m21-m32/example 2 8 1
 
 ## Entscheidungen und Endmessung
 
+[Abschlussbericht](final.md) · [Geprüfte Endmessungen](final-trials.csv)
+
 | Versuch | Entscheidung |
 |---|---|
 | [M21](m21.md) Zeitbegrenzte AIG-Suche | Übernommen im Frobenius-Profil |
