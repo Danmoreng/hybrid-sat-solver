@@ -35,6 +35,8 @@ constexpr auto usage =
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
     "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped\n"
+    "Circuit prefix blocks: --packed-prefix=off|block|incremental with wide or avx2\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -93,6 +95,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_pb = false, pb_selected = false;
         bool native_xnf = false;
         auto packed = circuit::PackedLimit::legacy;
+        auto packed_kernel = circuit::PackedKernel::graph;
+        auto packed_prefix = circuit::PackedPrefix::off;
         bool packed_enabled = true;
         bool explicit_packed = false;
         bool counting = true;
@@ -135,6 +139,19 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
+            } else if (token.starts_with("--packed-prefix=")) {
+                explicit_packed = true;
+                constexpr std::array prefixes{"off", "block", "incremental"};
+                const auto match = std::ranges::find(prefixes, token.substr(16));
+                if (match == prefixes.end()) throw std::runtime_error("unknown packed prefix mode");
+                packed_prefix = static_cast<circuit::PackedPrefix>(match - prefixes.begin());
+            } else if (token.starts_with("--packed-kernel=")) {
+                explicit_packed = true;
+                constexpr std::array kernels{"graph", "compact", "grouped", "wide", "wide-grouped", "avx2",
+                                             "avx2-grouped"};
+                const auto match = std::ranges::find(kernels, token.substr(16));
+                if (match == kernels.end()) throw std::runtime_error("unknown packed evaluation kernel");
+                packed_kernel = static_cast<circuit::PackedKernel>(match - kernels.begin());
             } else if (token.starts_with("--packed=")) {
                 explicit_packed = true;
                 const auto limit = token.substr(9);
@@ -268,6 +285,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const bool aiger = circuit_input.enabled;
         if (explicit_packed && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
+        }
+        if (packed_prefix != circuit::PackedPrefix::off && packed_kernel != circuit::PackedKernel::wide &&
+            packed_kernel != circuit::PackedKernel::avx2) {
+            throw std::runtime_error("packed prefix mode requires wide or avx2 kernel");
         }
         circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
         const bool factor_anf = anf_method == anf::Method::factor;
@@ -424,13 +445,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 !explicit_decomposition && !force_hybrid) {
                 circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
-                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed);
+                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel,
+                                                  packed_prefix);
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
                 std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << bool(witness)
                           << " seconds=" << packed_seconds << " stop=" << stats.stop
                           << " support=" << stats.support << " free_inputs=" << stats.free_inputs
                           << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
-                          << " node_visits=" << stats.node_visits << '\n';
+                          << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+                          << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
+                          << " avx2=" << stats.avx2 << " prefix_stable=" << stats.prefix_stable
+                          << " prefix_updates=" << stats.prefix_updates << '\n';
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
