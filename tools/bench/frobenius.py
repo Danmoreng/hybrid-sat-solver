@@ -55,7 +55,8 @@ def prepare(manifest):
 def check_digest(case, witness):
     model = read_model(witness.read_text().splitlines(), 2**31 - 1)
     message = bytearray.fromhex(case["fixed_message"])
-    for index, pos in enumerate(case["bits"], 1):
+    variables = case.get("primary_variables", range(1, len(case["bits"]) + 1))
+    for index, pos in zip(variables, case["bits"], strict=True):
         byte = 4 * (pos // 32) + 3 - (pos % 32) // 8
         message[byte] |= int(model[index]) << (pos % 8)
     need(hashlib.sha256(message).hexdigest() == case["digest"], f"incorrect SHA-256 digest for {witness}")
@@ -101,19 +102,22 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
     if aiger and kissat:
         model = read_model(stdout.splitlines(), 2**31 - 1)
         output = directory / "projected.stdout"
-        primary = [str(i if model[i] else -i) for i in range(1, len(case["bits"]) + 1)]
+        input_count = case.get("primary_inputs") or len(case["bits"])
+        primary = [str(i if model[i] else -i) for i in range(1, input_count + 1)]
         output.write_text("s SATISFIABLE\nv " + " ".join(primary) + " 0\n")
     checker = ([CHECK / "circuit.py", source, "--expect", "0=1", "--witness", output] if aiger else
                [CHECK / "model.py", source, output])
-    try:
-        check_digest(case, output)
-        digest_status = "VERIFIED"
-    except (KeyError, ValueError) as error:
-        digest_status = str(error)
+    digest_status = None
+    if "digest" in case:
+        try:
+            check_digest(case, output)
+            digest_status = "VERIFIED"
+        except (KeyError, ValueError) as error:
+            digest_status = str(error)
     digest_s = time.monotonic() - digest_start
     check = execute([sys.executable, *checker], directory, "checker", 180, MEMORY, cpu)
     check_s = check["wall_seconds"] + digest_s
-    verified = (check["exit_code"] == 0 and digest_status == "VERIFIED"
+    verified = (check["exit_code"] == 0 and digest_status in (None, "VERIFIED")
                 and "s VERIFIED SAT" in read_log(directory, check["stdout"]))
     return dict(row, event="SOLVED" if verified else "VALIDATION_FAILURE", checker=check,
                 digest=digest_status, checker_seconds=check_s, total_seconds=wall + check_s)
@@ -139,6 +143,9 @@ def mixed_case(case, binary, flags, directory, timeout, cpu, kissat, tools):
 
 
 def cases(manifest, args):
+    if args.cases_file:
+        entries = json.loads(args.cases_file.read_text())
+        return [entry for entry in entries if not args.cases or entry["id"] in args.cases]
     if args.track == "fresh":
         fresh = json.loads((ROOT / "benchmarks/frobenius/fresh.json").read_text())
         return [dict(row, path=str(WORK / "fresh" / (row["id"] + ".aig")))
@@ -275,6 +282,7 @@ def main():
     measure.add_argument("track", choices=("aig", "cnf", "fresh", "mixed"))
     measure.add_argument("output", type=Path)
     measure.add_argument("cases", nargs="*")
+    measure.add_argument("--cases-file", type=Path, help="manifest of derived or synthetic control cases")
     measure.add_argument("--variant", action="append", required=True, metavar="'NAME BINARY [FLAGS]'")
     measure.add_argument("--cpu", type=int, default=4)
     measure.add_argument("--timeout", type=float, default=10)
