@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/validate"), str(ROOT / "tools/bench")]
 from circuit_cases import Aag, ordered_associativity
 from circuit import (CNF, check_unsat, evaluate, query_value, read_aiger, read_view)
-from model import read_formula, read_model
+from certificates import check_unsat_proof
+from model import read_formula, read_model, verify
 from performance_arithmetic import adder, multiplier
 
 CADICAL = ROOT / ".deps/src/cadical/build/cadical"
@@ -147,6 +148,31 @@ def packed_cases(exe, tmp):
                 read_aiger(source), None, [(0, True), (1, True)], tmp)
 
 
+def large_cnf_recovery(exe, tmp):
+    circuit = Aag(5)
+    root = 2
+    for var in range(2, 6):
+        root = circuit.conjunction(root, 2 * var)
+    source, cnf, proof, model = (tmp / name for name in ("large.aag", "large.cnf", "large.drat", "large.out"))
+    circuit.write(source, [root])
+    run([exe, "--aiger", "--expect", "0=1", "--emit-cnf", cnf, "--compile-only", source], {0})
+    variables, clauses = read_formula(cnf)
+    original = [literals for _, literals in clauses]
+    command = [exe, "--cnf-circuit=large", "--proof", proof, cnf]
+    for rows in (original, original[1:]):
+        formula = CNF(variables)
+        formula.clauses = rows
+        formula.write(cnf)
+        answer = run(command, {10})
+        model.write_text(answer.stdout)
+        verify(cnf, model)
+    formula.clauses = [*original, (-1, -2, -3, -4, -5)]
+    formula.write(cnf)
+    answer = run(command, {20})
+    assert "model_rejected=1" in answer.stderr
+    check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+
 def arithmetic_miters(exe, tmp):
     left, right, proof = (tmp / name for name in ("arith-left.aag", "arith-right.aag", "arithmetic.proof"))
     checker = [sys.executable, Path(__file__).resolve().parents[1] / "tools/validate/circuit.py",
@@ -191,6 +217,7 @@ if __name__ == "__main__":
         checks = exhaustive(args.candidate, temp)
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
+        large_cnf_recovery(args.candidate, temp)
         arithmetic_miters(args.candidate, temp)
         parser(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

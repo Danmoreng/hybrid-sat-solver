@@ -1,0 +1,74 @@
+[
+  {
+    "id": "k12-shuffled",
+    "path": "results/frobenius-m21-m32/controls/k12-shuffled.cnf",
+    "bits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "fixed_message": "9e37700042656e63686d61726b732d5348413235362d3634522d4e6f6e63652d5363616c696e672d7631",
+    "unpacked_sha256": "adcc6d171bb739428c8cf8d9f5066105321de31927326017bc280f990fd4dfe1",
+    "digest": "e43badc81a63e2304f9241f32ba294e7d1e6c082b7f8e41348fe911a17b3321e",
+    "seed": 513802,
+    "primary_variables": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ]
+  },
+  {
+    "id": "k12-permuted",
+    "path": "results/frobenius-m21-m32/controls/k12-permuted.cnf",
+    "bits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "fixed_message": "9e37700042656e63686d61726b732d5348413235362d3634522d4e6f6e63652d5363616c696e672d7631",
+    "unpacked_sha256": "90d46fb7f21a4f8bae8d6403ea6ec62311ef9881f7ec524efc36d7da7d1633e6",
+    "digest": "e43badc81a63e2304f9241f32ba294e7d1e6c082b7f8e41348fe911a17b3321e",
+    "seed": 513803,
+    "primary_variables": [
+      39353,
+      10628,
+      38213,
+      32429,
+      39439,
+      36898,
+      39064,
+      4580,
+      29978,
+      6806,
+      40469,
+      1454
+    ]
+  }
+]
