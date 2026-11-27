@@ -34,7 +34,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
-    "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit input: --aiger [--packed=auto|off|larger|timed] [--aig-direct] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -94,6 +94,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_xnf = false;
         auto packed = circuit::PackedLimit::legacy;
         bool packed_enabled = true;
+        bool aig_direct = false;
         bool explicit_packed = false;
         bool counting = true;
         bool input_cubes = false;
@@ -135,6 +136,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
+            } else if (token == "--aig-direct") {
+                aig_direct = true;
             } else if (token.starts_with("--packed=")) {
                 explicit_packed = true;
                 const auto limit = token.substr(9);
@@ -269,6 +272,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (explicit_packed && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
         }
+        if (aig_direct && !aiger) {
+            throw std::runtime_error("--aig-direct requires --aiger");
+        }
         circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
         const bool factor_anf = anf_method == anf::Method::factor;
         const bool eliminate_anf = anf_method != anf::Method::off && !factor_anf;
@@ -322,6 +328,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (circuit_input.enabled) {
             anf::System equations;
             circuit::Graph query_graph;
+            circuit::AigerTiming aiger_timing;
             if (native_xnf) {
                 auto formula = xnf::read(input);
                 xnf::require_assumptions(formula, options.assumptions);
@@ -385,7 +392,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                                  return step.carry && step.other != 0;
                              }) << " cut_pairs=" << trace.cut_pairs << " overflow_skips=" << trace.overflow_skips << '\n';
             } else {
-                query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
+                query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats, aiger_timing);
             }
             primary_inputs = query_graph.inputs;
             if (eliminate_anf) {
@@ -414,14 +421,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " exhausted=" << trace.exhausted << " multiplications=" << trace.multiplications
                           << " cones=" << trace.cones << " forecast_bytes=" << trace.forecast_bytes << '\n';
             }
-            original = circuit::encode(query_graph, true);
-            circuit_input.emit(query_graph, original);
-            circuit::log_stats(std::cerr, circuit_stats, original);
-            if (circuit_input.compile_only) {
-                return 0;
-            }
-            if (aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
-                !explicit_decomposition && !force_hybrid) {
+            const auto search = [&] {
                 circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
                 witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed);
@@ -431,7 +431,30 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " support=" << stats.support << " free_inputs=" << stats.free_inputs
                           << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
                           << " node_visits=" << stats.node_visits << '\n';
+            };
+            const bool run_packed = aiger && packed_enabled && !circuit_input.compile_only && !eliminate_anf &&
+                                    !selection && !explicit_xor && !explicit_decomposition && !force_hybrid;
+            const bool direct = aig_direct && run_packed && !options.proof && circuit_input.view.empty() &&
+                                circuit_input.cnf.empty() && circuit_input.aig.empty() &&
+                                circuit_input.arithmetic_proof.empty();
+            if (direct) search();
+            const bool encode = !witness;
+            double encode_seconds = 0;
+            if (encode) {
+                const auto begin = Clock::now();
+                original = circuit::encode(query_graph, true);
+                encode_seconds = std::chrono::duration<double>(Clock::now() - begin).count();
+                circuit_input.emit(query_graph, original);
+                circuit::log_stats(std::cerr, circuit_stats, original);
             }
+            if (aiger) {
+                std::cerr << "c circuit_seconds read=" << aiger_timing.read << " rewrite=" << aiger_timing.rewrite
+                          << " encode=" << encode_seconds << " encoded=" << encode << '\n';
+            }
+            if (circuit_input.compile_only) {
+                return 0;
+            }
+            if (run_packed && !direct) search();
             options.assumptions.clear();
         } else if (may_bind_certificate) {
             if (buffered) {

@@ -7,6 +7,11 @@
 
 namespace circuit {
 
+struct AigerTiming {
+    double read = 0;
+    double rewrite = 0;
+};
+
 struct Command {
     bool enabled = false;
     bool compile_only = false;
@@ -23,7 +28,7 @@ struct Command {
 
     bool parse(std::string_view arg, int& index, int argc, char** argv);
     void validate(const char* input, const char* proof) const;
-    Graph prepare(std::istream& left, std::span<const int> assumptions, Stats& stats) const;
+    Graph prepare(std::istream& left, std::span<const int> assumptions, Stats& stats, AigerTiming& timing) const;
     void emit(const Graph& graph, const Cnf& formula) const;
 };
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -146,7 +147,16 @@ void Command::validate(const char* input, const char* proof) const {
     }
 }
 
-Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Stats& stats) const {
+Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Stats& stats, AigerTiming& timing) const {
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    const auto rewrite = [&](const Graph& first, const Graph* second) {
+        const auto read_end = Clock::now();
+        auto optimized = optimize(query(first, second, expected, assumptions), mode, stats);
+        timing.read = std::chrono::duration<double>(read_end - start).count();
+        timing.rewrite = std::chrono::duration<double>(Clock::now() - read_end).count();
+        return optimized;
+    };
     if (!arithmetic_proof.empty()) {
         std::ifstream input(miter, std::ios::binary);
         if (!input) {
@@ -164,7 +174,7 @@ Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Sta
             return result;
         }
         output(arithmetic_proof, [](auto&) {});
-        return optimize(query(first.graph, &second.graph, expected, assumptions), mode, stats);
+        return rewrite(first.graph, &second.graph);
     }
     const auto first = read_aiger(left);
     if (!miter.empty()) {
@@ -173,9 +183,9 @@ Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Sta
             throw std::runtime_error("could not open the second circuit");
         }
         const auto second = read_aiger(input);
-        return optimize(query(first, &second, expected, assumptions), mode, stats);
+        return rewrite(first, &second);
     }
-    return optimize(query(first, nullptr, expected, assumptions), mode, stats);
+    return rewrite(first, nullptr);
 }
 
 void Command::emit(const Graph& graph, const Cnf& formula) const {
