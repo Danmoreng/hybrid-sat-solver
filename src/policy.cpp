@@ -132,4 +132,19 @@ Progress plan_progress(ProgressMode mode, const Cnf& original, parity::Mode alge
                    20 * plan.ascending_gates >= 19 * plan.complete_gates;
     return plan;
 }
+
+FrobeniusPlan plan_frobenius(FrobeniusMode mode, const Cnf& original, const Decision& sample) {
+    if (mode == FrobeniusMode::off || !original.xors.empty()) return {};
+    const auto variables = static_cast<std::size_t>(original.variables);
+    const auto tokens = original.literals.size();
+    const bool fixed = mode == FrobeniusMode::fixed;
+    const bool parity = sample.parity_rows >= 4 && sample.covered_clauses * 5 >= 4 * sample.sampled_clauses;
+    const bool circuit = sample.parity_rows >= 8 && sample.covered_clauses * 5 >= 2 * sample.sampled_clauses;
+    return {
+        .recover = variables >= 4096 && variables <= 150'000 && tokens <= 4'000'000 && (fixed || circuit),
+        .affine = variables >= 24 && variables <= 32'768 && tokens <= 550'000 && (fixed || parity),
+        .parity_graph = fixed ? sample.algebra >= parity::Mode::root : parity,
+        .miter = variables >= 24 && variables <= 4096 && tokens <= 100'000 && (fixed || circuit),
+    };
+}
 }

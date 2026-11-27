@@ -127,7 +127,7 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
 def mixed_case(case, binary, flags, directory, timeout, cpu, kissat, tools):
     profile = "kissat" if kissat else "adaptive-structured-gated"
     tool = "kissat" if kissat else "candidate"
-    selected = dict(tools, **{tool: dict(path=str(binary), sha256=sha256(binary))})
+    selected = dict(tools, **{tool: dict(path=str(binary), sha256=sha256(Path(binary)))})
     attempts = [directory, *sorted(directory.parent.glob(directory.name + "-retry*"))]
     if attempts[-1].exists():
         directory = directory.with_name(f"{directory.name}-retry{len(attempts)}")

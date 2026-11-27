@@ -6,12 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 
 namespace parity {
 
 enum class Mode { off, extract, root, rebuild, trail, pivot, pivot_sparse, pivot_auto };
+enum class AffineMode { off, sparse, packed };
 inline bool uses_trail(Mode mode) { return mode >= Mode::rebuild; }
 constexpr std::size_t matrix_limit = 256;
 constexpr std::size_t pattern_width = 8;
@@ -56,11 +58,15 @@ struct Stats {
     std::size_t split_groups = 0, split_blocks = 0, split_skipped_rows = 0;
     std::size_t decision_suggestions = 0, decision_row_scans = 0;
     std::size_t graph_examined = 0, graph_conflict_rows = 0;
+    std::size_t affine_covered = 0, affine_units = 0, affine_rows = 0, affine_rank = 0;
+    std::size_t affine_work = 0, affine_terms = 0, affine_storage = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
 std::vector<Equation> native_equations(const Cnf& cnf);
 std::vector<Equation> extract(const Cnf& cnf);
+std::optional<std::vector<int>> affine_model(const Cnf& cnf, std::span<const Equation> equations,
+                                             AffineMode mode, Stats& stats);
 void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);
 std::vector<Matrix> partition(const std::vector<Equation>& equations, Stats& stats,
                               std::vector<Matrix>* bounded_root = nullptr);

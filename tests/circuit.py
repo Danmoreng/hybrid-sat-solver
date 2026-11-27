@@ -134,6 +134,9 @@ def packed_cases(exe, tmp):
     timed = run([*args, "--packed=timed", source], {10})
     assert "stop=hit support=8 free_inputs=8" in timed.stderr
     assert all(read_model(timed.stdout.splitlines(), 20)[i] for i in range(1, 9))
+    for kernel in ("wide", "avx2", "avx2-grouped"):
+        wide = run([*args, "--packed=timed", f"--packed-kernel={kernel}", source], {10})
+        assert wide.stdout == timed.stdout and "words_per_batch=8" in wide.stderr
     net = Aag(20)
     output = 2
     for i in range(2, 21):
@@ -141,6 +144,9 @@ def packed_cases(exe, tmp):
     net.write(source, [output, output ^ 1])
     timed = run([*args, "--packed=timed", source], {10})
     assert "stop=free_inputs support=20 free_inputs=20" in timed.stderr
+    adaptive = run([*args, "--frobenius=adaptive", source], {10})
+    assert "stop=hit support=20 free_inputs=20" in adaptive.stderr
+    assert all(read_model(adaptive.stdout.splitlines(), 20).values())
     view, cnf = tmp / "packed.hc", tmp / "packed.cnf"
     run([*args, "--packed=timed", "--expect", "1=1", "--emit-view", view, "--emit-cnf", cnf, source], {20})
     check_unsat(argparse.Namespace(view=view, cnf=cnf, proof=proof, cadical=CADICAL,
@@ -171,6 +177,39 @@ def large_cnf_recovery(exe, tmp):
     answer = run(command, {20})
     assert "model_rejected=1" in answer.stderr
     check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+
+def arithmetic_cnf_miter(exe, tmp):
+    dimacs = CNF(4)
+    def gate(op, a, b):
+        return dimacs.gate(op, (a, b))
+
+    words = [[wire for a, b in ((2, 4), (6, 8)) for wire in (gate("xor", a, b), gate("and", a, b))]
+             for _ in range(2)]
+    differences = [gate("xor", left, right) for left, right in zip(*words, strict=True)]
+    root = differences[0]
+    for difference in differences[1:]:
+        root = gate("and", root ^ 1, difference ^ 1) ^ 1
+    for a, b in product((2, 4, 6, 8), repeat=2):
+        if a != b:
+            gate("and", a, b ^ 1)
+    dimacs.clause(root)
+    source, proof = tmp / "arithmetic.cnf", tmp / "arithmetic.cnf.proof"
+    dimacs.write(source)
+    command = [exe, "--cnf-arithmetic=miter", "--proof-format=auto-binary", "--proof", proof, source]
+    answer = run(command, {20})
+    assert "proved=1" in answer.stderr
+    assert proof.read_bytes().startswith(b"hybrid-arith-cnf 1 ")
+    check_unsat_proof(source, proof, DRAT, CAKE)
+    header, root_line, first_gate, *rest = proof.read_text().splitlines()
+    op, out, a, b, c = first_gate.split()
+    proof.write_text("\n".join([header, root_line, f"{op} {out} {-int(a)} {b} {c}", *rest]) + "\n")
+    try:
+        check_unsat_proof(source, proof, DRAT, CAKE)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted CNF arithmetic proof with a modified source gate")
 
 
 def arithmetic_miters(exe, tmp):
@@ -218,6 +257,7 @@ if __name__ == "__main__":
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)
+        arithmetic_cnf_miter(args.candidate, temp)
         arithmetic_miters(args.candidate, temp)
         parser(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

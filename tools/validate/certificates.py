@@ -44,6 +44,11 @@ def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=(),
         if not cake:
             raise ValueError("hybrid XLRUP certificate requires --cake")
         verify_xor(original, proof, cake, native, list(assumptions))
+    elif prefix.startswith(b"hybrid-arith-cnf "):
+        if native or assumptions:
+            raise ValueError("CNF arithmetic certificates require an unscoped DIMACS formula")
+        from arithmetic_cnf import verify
+        verify(original, proof)
     else:
         if native or assumptions:
             raise ValueError("standalone DRAT requires unscoped CNF")

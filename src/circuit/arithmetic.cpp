@@ -116,18 +116,7 @@ std::optional<std::vector<CarryStep>> multiply(const Graph& graph, std::size_t w
     for (std::size_t i = 0; i < graph.outputs.size(); ++i) {
         weights[graph.outputs[i]] |= std::uint64_t{1} << i;
     }
-    std::vector<CarryStep> used;
-    for (const auto& step : candidates) {
-        const auto weight = weights[step.sum];
-        if (!weight || weights[step.carry] != ((2 * weight) & mask) || step.sum / 2 == step.carry / 2) {
-            continue;
-        }
-        weights[step.sum] = weights[step.carry] = 0;
-        for (const auto input : step.inputs) {
-            weights[input] = (weights[input] + weight) & mask;
-        }
-        used.push_back(step);
-    }
+    auto used = reduce_weighted(candidates, weights, mask);
     if (weights[1]) {
         return std::nullopt;
     }
@@ -227,6 +216,22 @@ bool adder(const Graph& graph, std::size_t width) {
     return true;
 }
 }  // namespace
+
+std::vector<CarryStep> reduce_weighted(std::span<const CarryStep> candidates, std::span<std::uint64_t> weights,
+                                       std::uint64_t mask) {
+    std::vector<CarryStep> used;
+    for (const auto& step : candidates) {
+        const auto weight = weights[step.sum];
+        const auto carry_weight = (2 * weight) & mask;
+        if (!weight || (step.carry ? weights[step.carry] != carry_weight || step.sum / 2 == step.carry / 2
+                                  : carry_weight != 0)) continue;
+        weights[step.sum] = 0;
+        if (step.carry) weights[step.carry] = 0;
+        for (const auto input : step.inputs) weights[input] = (weights[input] + weight) & mask;
+        used.push_back(step);
+    }
+    return used;
+}
 
 std::optional<ArithmeticProof> arithmetic_miter(const Graph& left, const Graph& right) {
     if (left.inputs % 2 || left.inputs < 4 || left.inputs > 126 || left.inputs != right.inputs ||

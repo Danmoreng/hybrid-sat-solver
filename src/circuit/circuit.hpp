@@ -52,8 +52,8 @@ inline std::uint64_t evaluate_gate(Op op, std::uint64_t a, std::uint64_t b, std:
 
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, std::size_t& batches,
                                                bool wide = false);
-enum class PackedLimit { legacy, larger, timed };
-enum class PackedKernel { graph, compact, grouped, wide, wide_grouped, avx2, avx2_grouped };
+enum class PackedLimit { legacy, larger, timed, adaptive };
+enum class PackedKernel { graph, compact, grouped, wide, wide_grouped, avx2, avx2_grouped, adaptive };
 struct PackedStats {
     std::size_t support = 0;
     std::size_t free_inputs = 0;
@@ -65,6 +65,8 @@ struct PackedStats {
     double plan_seconds = 0;
     double evaluation_seconds = 0;
     bool avx2 = false;
+    double forecast_seconds = 0;
+    std::size_t budget_ms = 0;
     std::string_view stop;
 };
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, PackedStats& stats,

@@ -30,6 +30,32 @@ def check(directory, formula, proof, code, *flags):
                directory, "check", code)[0]
 
 
+def affine_models(exe, directory):
+    from itertools import product
+
+    source, proof = directory / "affine.cnf", directory / "affine.proof"
+    permutation = [3, 5, 1, 2, 4]
+    def parity_rows(rhs):
+        result = []
+        for support, value in zip(([1, 2, 3], [3, 4, 5], [1, 2, 4, 5]), (0, 1, rhs), strict=True):
+            for bits in product((0, 1), repeat=len(support)):
+                if sum(bits) % 2 != value:
+                    result.append([permutation[var - 1] * (1 - 2 * bit)
+                                   for var, bit in zip(support, bits, strict=True)])
+        return result
+
+    for kernel in ("sparse", "packed"):
+        flags = [exe, f"--affine={kernel}", "--xor=root", "--proof-format=auto-binary", "--proof", proof, source]
+        for extra in ([], [[-1, 2, 4]]):
+            source.write_text(encode(5, [*parity_rows(1), *extra]))
+            _, log = run(flags, directory, "affine", 10)
+            assert f"affine_rank={0 if extra else 2}" in log
+            assert verify(source, directory / "affine.stdout") == 5
+        source.write_text(encode(5, parity_rows(0)))
+        run(flags, directory, "affine-unsat", 20)
+        assert "s VERIFIED UNSAT" in check(directory, source, proof, 0)
+
+
 def graph_proofs(exe, directory):
     source, proof = directory / "parity-graph.cnf", directory / "parity-graph.proof"
     for name, family, (variables, rows), _, expected, _ in graph_controls():
@@ -57,6 +83,7 @@ def graph_proofs(exe, directory):
 
 def checks(exe, directory):
     graph_proofs(exe, directory)
+    affine_models(exe, directory)
     spec = dict(kind="parity", variables=10, count=7, width=4, seed=814, contradiction=True)
     cnf, native = generate_case(spec)
     formula, xnf = directory / "input.cnf", directory / "input.xnf"

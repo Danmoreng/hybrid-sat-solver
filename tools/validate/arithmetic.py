@@ -4,7 +4,7 @@ from functools import cache
 from hashlib import sha256
 
 
-def cut_identity(graph, args, outputs):
+def cut_identity(graph, args, outputs, modulo_two=False):
     leaves = sorted({x & ~1 for x in args if x >= 2})
     lanes = 1 << len(leaves)
     mask = (1 << lanes) - 1
@@ -20,15 +20,30 @@ def cut_identity(graph, args, outputs):
             if not remaining or wire not in graph.gates:
                 raise ValueError("arithmetic step escapes its stated local cut")
             remaining -= 1
-            _, (a, b) = graph.gates[wire]
-            table[wire] = visit(a) & visit(b)
+            operation, pins = graph.gates[wire]
+            op = operation.removeprefix("not-")
+            a, b, *tail = map(visit, pins)
+            if op == "and":
+                value = a & b
+            elif op == "xor":
+                value = a ^ b ^ (tail[0] if tail else 0)
+            elif op == "maj":
+                value = (a & b) | ((a | b) & tail[0])
+            elif op == "mux":
+                value = (a & b) | (~a & tail[0])
+            else:
+                raise ValueError("unknown arithmetic gate")
+            table[wire] = value ^ (mask if op != operation else 0)
         return table[wire] ^ (mask if lit & 1 else 0)
 
     low, high = map(visit, outputs)
     inputs = list(map(visit, args))
-    if any(sum((v >> lane) & 1 for v in inputs) != ((low >> lane) & 1) + 2 * ((high >> lane) & 1)
-           for lane in range(lanes)):
-        raise ValueError("local sum and carry identity fails")
+    for lane in range(lanes):
+        expected = sum((v >> lane) & 1 for v in inputs)
+        if modulo_two:
+            expected %= 2
+        if expected != ((low >> lane) & 1) + 2 * ((high >> lane) & 1):
+            raise ValueError("local sum and carry identity fails")
 
 
 def multiplier(graph, steps, width):

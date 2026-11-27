@@ -43,16 +43,19 @@ constexpr auto usage =
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
+    "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
+    "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive\n"
     "Specialist scheduling: --progress=legacy|always|bounded\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
     "Oversized XOR experiment: --xor-split=root\n"
     "Degree-two XOR components: --xor-graph=off|degree-two\n"
+    "Fully affine DIMACS: --affine=off|sparse|packed\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -89,6 +92,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
         auto progress = policy::ProgressMode::legacy;
+        auto frobenius = policy::FrobeniusMode::off;
         circuit::Command circuit_input;
         bool native_anf = false, native_card = false, card_selected = false;
         bool native_pb = false, pb_selected = false;
@@ -96,15 +100,16 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         auto packed = circuit::PackedLimit::legacy;
         auto packed_kernel = circuit::PackedKernel::graph;
         bool packed_enabled = true;
-        bool explicit_packed = false;
+        bool explicit_packed = false, explicit_kernel = false;
         bool counting = true;
         bool input_cubes = false;
+        std::optional<bool> cnf_arithmetic;
         auto share = GateSharing::off;
         auto recovery = circuit::Recovery::wide;
         std::optional<xnf::Mode> xnf_method;
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
-        bool explicit_recovery = false, explicit_sharing = false, explicit_graph = false;
+        bool explicit_recovery = false, explicit_sharing = false, explicit_graph = false, explicit_affine = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
@@ -116,6 +121,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
                 explicit_recovery = true;
+            } else if (token == "--cnf-arithmetic=miter" || token == "--cnf-arithmetic=off") {
+                cnf_arithmetic = token == "--cnf-arithmetic=miter";
             } else if (token == "--counting=off" || token == "--counting=auto") {
                 counting = token == "--counting=auto";
             } else if (token == "--cnf-cubes=off" || token == "--cnf-cubes=covered") {
@@ -128,6 +135,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 }
                 share = static_cast<GateSharing>(found - modes.begin());
                 explicit_sharing = true;
+            } else if (token.starts_with("--frobenius=")) {
+                constexpr std::array modes{"off", "fixed", "adaptive"};
+                const auto match = std::ranges::find(modes, token.substr(12));
+                if (match == modes.end()) throw std::runtime_error("unknown Frobenius profile");
+                frobenius = static_cast<policy::FrobeniusMode>(match - modes.begin());
             } else if (token.starts_with("--progress=")) {
                 constexpr std::array modes{"legacy", "always", "bounded"};
                 const auto found = std::ranges::find(modes, token.substr(11));
@@ -138,7 +150,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
             } else if (token.starts_with("--packed-kernel=")) {
-                explicit_packed = true;
+                explicit_kernel = true;
                 constexpr std::array kernels{"graph", "compact", "grouped", "wide", "wide-grouped", "avx2",
                                              "avx2-grouped"};
                 const auto match = std::ranges::find(kernels, token.substr(16));
@@ -214,6 +226,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.native = true;
             } else if (token == "--xor-split=root") {
                 options.split_xor_root = true;
+            } else if (token.starts_with("--affine=")) {
+                explicit_affine = true;
+                constexpr std::array modes{"off", "sparse", "packed"};
+                const auto match = std::ranges::find(modes, token.substr(9));
+                if (match == modes.end()) throw std::runtime_error("unknown affine kernel");
+                options.affine = static_cast<parity::AffineMode>(match - modes.begin());
             } else if (token == "--xor-graph=off" || token == "--xor-graph=degree-two") {
                 options.degree_two = token == "--xor-graph=degree-two";
                 explicit_graph = true;
@@ -275,8 +293,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
         const bool aiger = circuit_input.enabled;
-        if (explicit_packed && !aiger) {
+        if ((explicit_packed || explicit_kernel) && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
+        }
+        const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive;
+        if (aiger && frobenius != policy::FrobeniusMode::off) {
+            if (!explicit_packed) packed = adaptive_frobenius ? circuit::PackedLimit::adaptive : circuit::PackedLimit::timed;
+            if (!explicit_kernel) packed_kernel = circuit::PackedKernel::adaptive;
         }
         circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
         const bool factor_anf = anf_method == anf::Method::factor;
@@ -297,6 +320,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             options.mode = parity::Mode::root;
         }
         const bool automatic_proof = proof_format == "auto" || proof_format == "auto-binary";
+        const bool schedule_frobenius = frobenius != policy::FrobeniusMode::off && !scoped_dimacs && !circuit_input.enabled;
+        const bool allow_arithmetic = !scoped_dimacs && !circuit_input.enabled && (!options.proof || automatic_proof);
         const bool force_hybrid = proof_format == "xor" || proof_format == "xor-binary" ||
                                   (selection.has_value() && !automatic_proof);
         options.binary_xor_proof = proof_format == "xor-binary" || proof_format == "auto-binary";
@@ -320,7 +345,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const auto opened = timing ? Clock::now() : start;
         const bool may_bind_certificate = options.proof && (force_hybrid || scoped_dimacs || selection ||
             options.mode != parity::Mode::off || decompose != decomposition::Mode::off ||
-            share == GateSharing::short_proof || input_cubes || progress != policy::ProgressMode::legacy);
+            share == GateSharing::short_proof || input_cubes || cnf_arithmetic.value_or(false) || schedule_frobenius ||
+            progress != policy::ProgressMode::legacy);
         std::string snapshot;
         std::string digest;
         Cnf original;
@@ -441,7 +467,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
                           << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
                           << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
-                          << " avx2=" << stats.avx2 << '\n';
+                          << " avx2=" << stats.avx2 << " budget_ms=" << stats.budget_ms
+                          << " forecast_seconds=" << stats.forecast_seconds << '\n';
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
@@ -464,9 +491,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         const double parse_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() - packed_seconds;
         double selector_seconds = 0;
+        std::optional<policy::Decision> sampled;
         if (selection) {
             const auto selector_start = std::chrono::steady_clock::now();
             const auto decision = policy::select(*selection, original);
+            sampled = decision;
             if (!explicit_xor) {
                 options.mode = decision.algebra;
             }
@@ -508,9 +537,30 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " sharing=" << add_sharing << " recovery=" << additional_recovery
                       << " walk=" << add_walk << " parity_graph=" << options.degree_two << '\n';
         }
+        policy::FrobeniusPlan frobenius_plan;
+        if (schedule_frobenius) {
+            const auto begin = Clock::now();
+            if (!sampled || (selection != policy::Mode::adaptive && selection != policy::Mode::adaptive_pivot)) {
+                sampled = policy::select(policy::Mode::adaptive_pivot, original);
+            }
+            frobenius_plan = policy::plan_frobenius(frobenius, original, *sampled);
+            if (!explicit_recovery && frobenius_plan.recover) recovery = circuit::Recovery::large;
+            if (!explicit_affine && frobenius_plan.affine) options.affine = parity::AffineMode::sparse;
+            if (!explicit_graph && frobenius_plan.parity_graph && !(options.proof && proof_format == "drat")) {
+                options.degree_two = true;
+                if (!selection && !explicit_xor) options.mode = parity::Mode::root;
+            }
+            selector_seconds += std::chrono::duration<double>(Clock::now() - begin).count();
+            std::cerr << "c frobenius_stats recover=" << (recovery == circuit::Recovery::large)
+                      << " affine=" << (options.affine != parity::AffineMode::off)
+                      << " parity_graph=" << options.degree_two
+                      << " miter=" << (allow_arithmetic && cnf_arithmetic.value_or(frobenius_plan.miter))
+                      << " sampled=" << sampled->sampled_clauses << " covered=" << sampled->covered_clauses << '\n';
+        }
+        const bool arithmetic_miter = allow_arithmetic && cnf_arithmetic.value_or(frobenius_plan.miter);
         const auto bind_start = std::chrono::steady_clock::now();
         options.hybrid_proof = force_hybrid || scoped_dimacs || options.mode != parity::Mode::off;
-        if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off ||
+        if (options.proof && (options.hybrid_proof || decompose != decomposition::Mode::off || arithmetic_miter ||
                               (!circuit_input.enabled && (share == GateSharing::short_proof || input_cubes)))) {
             if (!snapshot.empty()) {
                 digest = input_digest(snapshot);
@@ -534,12 +584,16 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         SolveResult result{};
         std::vector<int> recovery_phases;
         std::array<int, 2> cube_inputs{};
+        const auto arithmetic_start = Clock::now();
+        const bool refuted_miter = arithmetic_miter && circuit::refute_cnf_miter(original, options.proof, digest, std::cerr);
+        const auto arithmetic_seconds = arithmetic_miter ? std::chrono::duration<double>(Clock::now() - arithmetic_start).count() : 0;
         const bool mixed_recovery = recovery >= circuit::Recovery::xor_gates;
-        if (!circuit_input.enabled && !scoped_dimacs && decompose == decomposition::Mode::off) {
+        if (!refuted_miter && !circuit_input.enabled && !scoped_dimacs && decompose == decomposition::Mode::off) {
             const auto begin = std::chrono::steady_clock::now();
             circuit::RecoveryStats stats;
             if (recovery != circuit::Recovery::off && (!options.hybrid_proof || mixed_recovery)) {
-                witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes);
+                witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes,
+                                                    adaptive_frobenius);
             }
             if (!witness && !stats.cube_inputs.front() && additional_recovery) {
                 stats = {};
@@ -556,12 +610,15 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " covered=" << stats.covered << " total=" << stats.total
                           << " majority=" << stats.majority_gates << " driver_conflicts=" << stats.driver_conflicts
                           << " setup_us=" << stats.setup_us << " model_rejected=" << stats.model_rejected
+                          << " budget_ms=" << stats.budget_ms << " forecast_us=" << stats.forecast_us
                           << " phases=" << recovery_phases.size()
                           << " cube_first=" << cube_inputs[0] << " cube_second=" << cube_inputs[1] << '\n';
             }
         }
         const auto counting_start = std::chrono::steady_clock::now();
-        if (witness) {
+        if (refuted_miter) {
+            result.status = 20;
+        } else if (witness) {
             if (options.proof) {
                 std::ofstream proof;
                 proof.exceptions(std::ios::badbit | std::ios::failbit);
@@ -615,7 +672,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 circuit::lift_shared_model(original, *shared, result.model);
             }
         }
-        result.solve_seconds += packed_seconds;
+        result.solve_seconds += packed_seconds + arithmetic_seconds;
         if (decompose != decomposition::Mode::off || cube_inputs.front()) {
             decomposition::log(std::cerr, partition);
         }
@@ -662,7 +719,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " walk_best=" << result.search.walk_best << " seed_conflicts=" << result.search.seed_conflicts
                       << '\n';
         }
-        if (options.mode != parity::Mode::off) {
+        if (options.mode != parity::Mode::off || options.affine != parity::AffineMode::off) {
             const auto& stats = result.xor_stats;
             std::cerr << "c xor_stats recovered=" << stats.recovered << " components=" << stats.components
                       << " omitted=" << stats.omitted << " rank=" << stats.rank << " fill_in=" << stats.fill_in
@@ -679,7 +736,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " decision_suggestions=" << stats.decision_suggestions
                       << " decision_row_scans=" << stats.decision_row_scans
                       << " graph_examined=" << stats.graph_examined
-                      << " graph_conflict_rows=" << stats.graph_conflict_rows << '\n';
+                      << " graph_conflict_rows=" << stats.graph_conflict_rows
+                      << " affine_covered=" << stats.affine_covered << " affine_units=" << stats.affine_units
+                      << " affine_rows=" << stats.affine_rows << " affine_rank=" << stats.affine_rank
+                      << " affine_work=" << stats.affine_work << " affine_terms=" << stats.affine_terms
+                      << " affine_storage=" << stats.affine_storage << '\n';
         }
         std::cout.flush();
         if (!std::cout) {

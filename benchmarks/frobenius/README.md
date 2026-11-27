@@ -21,3 +21,24 @@ python3 tools/bench/frobenius.py run aig results/frobenius-m21-m32/example 2 8 1
 ```
 
 `prepare` liest die komprimierten Git-Blobs am festgelegten Commit. Für einen Vergleich auf den veröffentlichten CNF-Bytes `aig` durch `cnf` ersetzen und den AIG-spezifischen Schalter entfernen. `mixed` verwendet für beide Solver prüfbare Beweise bei UNSAT. `fresh` benötigt die Eingaben aus `python3 tools/bench/frobenius_fresh.py`, erzeugt mit Rust 1.93.1. Die frischen Fälle liegen in getrennten Entwicklungs- und Kontrollgruppen. Zur Solverzeit kommen Eingabeprüfung und SHA-Digest-Prüfung als gesonderte Kosten hinzu. Bei Kissat ab AIG zählt die Konvertierung zur Solverzeit. Ein bestehender Lauf lässt sich mit identischem Aufruf fortsetzen. Für die lange Reihe markiert `--stop 3` Fälle nach drei Timeouts je Variante als ausgelassen.
+
+## Entscheidungen und Endmessung
+
+[M21](m21.md) · [M22](m22.md) · [M23](m23.md) · [M24](m24.md) · [M25](m25.md) · [M26](m26.md) · [M27](m27.md) · [M28](m28.md) · [M29](m29.md) · [M30](m30.md) · [M31](m31.md) · [M32](m32.md)
+
+Vom eingefrorenen Endbuild auf CPU 4, mit je einer Wiederholung je Eingabe:
+
+```sh
+candidate='adaptive build/frobenius-final/hybrid-sat --frobenius=adaptive'
+out=results/frobenius-m21-m32
+taskset -c 4 python3 tools/bench/frobenius.py run mixed "$out/final-mixed" \
+  --timeout 30 --repetitions 1 --variant "$candidate" --variant 'kissat kissat'
+taskset -c 4 python3 tools/bench/frobenius.py run cnf "$out/final-cnf" \
+  --timeout 300 --repetitions 1 --stop 3 --variant "$candidate"
+taskset -c 4 python3 tools/bench/frobenius.py run aig "$out/final-aig" \
+  --timeout 300 --repetitions 1 --stop 3 --variant "$candidate"
+taskset -c 4 python3 tools/bench/frobenius.py run cnf "$out/final-kissat" \
+  1 3 4 5 6 7 9 10 $(seq 13 32) --timeout 300 --repetitions 1 --stop 3 --variant 'kissat kissat'
+```
+
+Die fehlenden Kissat-Läufe auf den öffentlichen CNFs mit 2, 8 und 11 Bit kommen aus der isolierten Messbasis. Der 12-Bit-Wert kommt aus dem direkten M26-Paar. Die vorhandenen Einzelversuche lassen sich über `frobenius.py export` als CSV mit Quell- und Binärhash, Prüfdauer und Diagnostik zusammenführen.

@@ -1,11 +1,13 @@
 #include "circuit/recover.hpp"
 #include "algebra/xor.hpp"
+#include "circuit/arithmetic.hpp"
 #include "drat.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <numeric>
 #include <sstream>
@@ -176,19 +178,6 @@ std::optional<Recovered> order(const std::vector<Definition>& drivers, const std
     return net;
 }
 
-bool satisfies(const Cnf& formula, std::span<const int> model) {
-    bool satisfied = false;
-    for (const int literal : formula.literals) {
-        if (literal) {
-            satisfied |= model[std::abs(literal) - 1] == literal;
-        } else {
-            if (!satisfied) return false;
-            satisfied = false;
-        }
-    }
-    return true;
-}
-
 std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, const std::vector<int>& inputs) {
     std::vector<unsigned char> values(net.graph.nodes.size());
     for (std::size_t i = 0; i < inputs.size(); ++i) values[i + 1] = inputs[i] > 0;
@@ -199,7 +188,7 @@ std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, c
     }
     std::vector<int> model;
     for (int i = 1; i <= formula.variables; ++i) model.push_back(read(net.variables[i]) ? i : -i);
-    return satisfies(formula, model) ? std::optional(std::move(model)) : std::nullopt;
+    return satisfies_cnf(formula, model) ? std::optional(std::move(model)) : std::nullopt;
 }
 
 void clauses(const Cnf& formula, const auto& visit) {
@@ -741,9 +730,13 @@ void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, Rec
     });
 }
 
-std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats) {
+struct RecoveredDefinitionSet {
+    std::vector<Definition> drivers;
+    std::vector<int> units;
+};
+
+std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, RecoveryStats& stats) {
     if (formula.variables > 150'000 || formula.literals.size() > 4'000'000) return std::nullopt;
-    const auto start = std::chrono::steady_clock::now();
     Encoding encoding;
     collect(formula, encoding, true);
     if (encoding.units.empty() || encoding.triples.empty()) return std::nullopt;
@@ -773,14 +766,26 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
     orient_parities(packed_equations(formula), drivers, ascending, stats);
     std::ranges::sort(encoding.units);
     large_cover(formula, drivers, stats);
-    auto net = order(drivers, encoding.units);
+    return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units)};
+}
+
+std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto definitions = recover_definitions(formula, stats);
+    if (!definitions) return std::nullopt;
+    auto net = order(definitions->drivers, definitions->units);
     stats.setup_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - start).count();
     if (!net) return std::nullopt;
     stats.inputs = net->graph.inputs;
+    if (adaptive_budget && stats.covered * 20 < stats.total * 19) return std::nullopt;
     PackedStats packed;
-    const auto witness = packed_witness(net->graph, {}, packed, PackedLimit::timed, PackedKernel::avx2);
+    const auto witness = packed_witness(net->graph, {}, packed,
+                                        adaptive_budget ? PackedLimit::adaptive : PackedLimit::timed,
+                                        adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
     stats.batches = packed.batches;
+    stats.budget_ms = packed.budget_ms;
+    stats.forecast_us = static_cast<std::size_t>(packed.forecast_seconds * 1'000'000);
     auto model = witness ? lift(formula, *net, *witness) : std::nullopt;
     stats.model_rejected = witness && !model;
     return model;
@@ -862,8 +867,8 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
 }  // namespace
 
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
-                                                std::vector<int>* phases, bool choose_cubes) {
-    if (mode == Recovery::large) return recover_large(formula, stats);
+                                                std::vector<int>* phases, bool choose_cubes, bool adaptive_budget) {
+    if (mode == Recovery::large) return recover_large(formula, stats, adaptive_budget);
     if (mode >= Recovery::xor_gates) {
         return recover_mixed(formula, mode, stats, phases, choose_cubes);
     }
@@ -883,6 +888,119 @@ std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mod
     const auto model = packed_witness(net->graph, {}, stats.batches, mode == Recovery::wide);
     if (!model && choose_cubes) choose_input_cubes(*net, stats);
     return model ? lift(formula, *net, *model) : std::nullopt;
+}
+
+bool refute_cnf_miter(const Cnf& formula, const char* proof, std::string_view digest, std::ostream& diagnostics) {
+    if (!formula.xors.empty() || formula.variables < 24 || formula.variables > 4096 ||
+        formula.literals.size() > 100'000) return false;
+    const auto begin = std::chrono::steady_clock::now();
+    RecoveryStats stats;
+    const auto recovered = recover_definitions(formula, stats);
+    if (!recovered || recovered->units.size() != 1) return false;
+    const auto& drivers = recovered->drivers;
+    const auto ordering = ordered_variables(drivers);
+    if (ordering.size() + 1 != drivers.size()) return false;
+    const auto input_count = std::ranges::count_if(ordering, [&](int var) { return !drivers[var].out; });
+    if (input_count < 4 || input_count > 32 || input_count % 2) return false;
+
+    const auto signal = [](int lit) { return static_cast<Signal>(2 * std::abs(lit) + (lit < 0)); };
+    const int root = recovered->units.front();
+    std::vector<int> pending{root};
+    std::array<std::vector<int>, 2> words;
+    while (!pending.empty() && words[0].size() <= 32 && pending.size() <= 32) {
+        const int lit = pending.back();
+        pending.pop_back();
+        const auto& def = drivers[std::abs(lit)];
+        if (def.op == Op::conjunction && def.out == -lit) {
+            pending.push_back(-def.right);
+            pending.push_back(-def.left);
+        } else if (def.op == Op::parity && !def.third) {
+            words[0].push_back(def.left);
+            words[1].push_back(def.right * (def.out == lit ? 1 : -1));
+        } else {
+            return false;
+        }
+    }
+    if (!pending.empty() || words[0].empty() || words[0].size() > static_cast<std::size_t>(input_count)) return false;
+
+    // The matched half/full adders implement the same local weighted identity as the AIG proof.
+    const auto support = [](const Definition& def) {
+        auto pins = def.pins();
+        for (auto& pin : pins) pin = std::abs(pin);
+        std::ranges::sort(pins);
+        return pins;
+    };
+    std::map<Triple, std::vector<const Definition*>> sums;
+    std::vector<CarryStep> candidates;
+    for (const auto& def : drivers) {
+        if (def.op == Op::parity) {
+            sums[support(def)].push_back(&def);
+            // At the most significant retained bit a carry leaves the modulus.
+            candidates.push_back({{signal(def.left), signal(def.right), signal(def.third)}, signal(def.out), 0});
+        }
+    }
+    for (const auto& def : drivers) {
+        if (!def.out || (def.op != Op::conjunction && !def.majority)) continue;
+        const auto found = sums.find(support(def));
+        if (found == sums.end()) continue;
+        for (const auto* sum : found->second) {
+            const bool flip = (sum->left < 0) ^ (sum->right < 0) ^ (sum->third < 0) ^
+                              (def.left < 0) ^ (def.right < 0) ^ (def.third < 0);
+            candidates.push_back({{signal(def.left), signal(def.right), signal(def.third)},
+                                  signal(sum->out) ^ flip, signal(def.out)});
+        }
+    }
+    std::vector<std::size_t> rank(drivers.size());
+    for (std::size_t i = 0; i < ordering.size(); ++i) rank[ordering[i]] = i;
+    std::ranges::stable_sort(candidates, std::greater{}, [&](const CarryStep& step) {
+        return step.carry ? std::min(rank[step.sum / 2], rank[step.carry / 2]) : rank[step.sum / 2];
+    });
+    const auto mask = (std::uint64_t{1} << words[0].size()) - 1;
+    std::array<std::vector<CarryStep>, 2> used;
+    std::array<std::vector<std::uint64_t>, 2> residual;
+    for (unsigned lane = 0; lane < 2; ++lane) {
+        auto& weights = residual[lane];
+        weights.resize(2 * drivers.size());
+        for (std::size_t bit = 0; bit < words[lane].size(); ++bit) weights[signal(words[lane][bit])] += std::uint64_t{1} << bit;
+        used[lane] = reduce_weighted(candidates, weights, mask);
+        for (std::size_t var = 1; var < drivers.size(); ++var) {
+            const auto complement = weights[2 * var + 1];
+            weights[1] = (weights[1] + complement) & mask;
+            weights[2 * var] = (weights[2 * var] - complement) & mask;
+            weights[2 * var + 1] = 0;
+        }
+        weights[0] = 0;  // The absent input of a half adder is false.
+    }
+    const bool proved = residual[0] == residual[1] && !used[0].empty() && !used[1].empty();
+    const double setup = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    diagnostics << "c cnf_miter_stats inputs=" << input_count << " output_bits=" << words[0].size()
+                << " left_steps=" << used[0].size() << " right_steps=" << used[1].size()
+                << " setup_seconds=" << setup << " proved=" << proved << '\n';
+    if (!proved) return false;
+    if (proof) {
+        std::ofstream out;
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        out.open(proof, std::ios::binary);
+        out << "hybrid-arith-cnf 1 " << digest << '\n';
+        out << root << ' ' << stats.gates << '\n';
+        for (const auto& def : drivers) {
+            if (!def.out) continue;
+            const auto type = def.majority ? "maj" : def.op == Op::parity ? "xor" :
+                              def.op == Op::select ? "mux" : "and";
+            out << type << ' ' << def.out << ' ' << def.left << ' ' << def.right << ' ' << def.third << '\n';
+        }
+        for (unsigned lane = 0; lane < 2; ++lane) {
+            out << words[lane].size();
+            for (const int lit : words[lane]) out << ' ' << lit;
+            out << '\n' << used[lane].size() << '\n';
+            for (const auto& step : used[lane]) {
+                for (const auto pin : step.inputs) out << pin << ' ';
+                out << step.sum << ' ' << step.carry << '\n';
+            }
+        }
+        out.close();
+    }
+    return true;
 }
 
 std::optional<SharedCnf> share_gates(const Cnf& formula, bool proof, bool compact, std::string_view digest) {
@@ -966,7 +1084,7 @@ void lift_shared_model(const Cnf& original, const SharedCnf& shared, std::vector
         const int literal = shared.aliases[var];
         model[var - 1] = model[std::abs(literal) - 1] == literal ? var : -var;
     }
-    if (!satisfies(original, model)) {
+    if (!satisfies_cnf(original, model)) {
         throw std::logic_error("shared gate model fails a clause of the original CNF");
     }
 }

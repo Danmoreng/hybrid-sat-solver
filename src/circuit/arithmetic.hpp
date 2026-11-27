@@ -18,5 +18,7 @@ struct ArithmeticProof {
 };
 
 std::optional<ArithmeticProof> arithmetic_miter(const Graph& left, const Graph& right);
+std::vector<CarryStep> reduce_weighted(std::span<const CarryStep> candidates, std::span<std::uint64_t> weights,
+                                       std::uint64_t mask);
 
 }  // namespace circuit

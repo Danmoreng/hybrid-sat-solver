@@ -147,8 +147,11 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
     const bool legacy = mode == PackedLimit::legacy;
-    const bool timed = mode == PackedLimit::timed;
-    const auto deadline = timed ? Clock::now() + std::chrono::milliseconds(200) : Clock::time_point::max();
+    const bool adaptive = mode == PackedLimit::adaptive;
+    const bool timed = mode >= PackedLimit::timed;
+    const auto started = timed ? Clock::now() : Clock::time_point{};
+    stats.budget_ms = adaptive ? 900 : timed ? 200 : 0;
+    auto deadline = timed ? started + std::chrono::milliseconds(stats.budget_ms) : Clock::time_point::max();
     stats.words_per_batch = words;
     if (graph.outputs.size() != 1) {
         stats.stop = "output_count";
@@ -183,7 +186,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
     }
     stats.free_inputs = free.size();
-    if (free.size() > 17) {
+    if (free.size() > (adaptive ? 20U : 17U)) {
         stats.stop = "free_inputs";
         return std::nullopt;
     }
@@ -194,6 +197,9 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const auto assignments = std::size_t{1} << free.size();
     const auto total_words = (assignments + 63) / 64;
     const auto limit = timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
+    if (kernel == PackedKernel::adaptive) {
+        kernel = free.size() >= 15 && graph.nodes.size() >= 60'000 ? PackedKernel::avx2_grouped : PackedKernel::avx2;
+    }
     const bool grouped = kernel == PackedKernel::grouped || kernel == PackedKernel::wide_grouped ||
                          kernel == PackedKernel::avx2_grouped;
     const bool materialize = kernel == PackedKernel::compact || grouped;
@@ -242,6 +248,12 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             }
         }
         if (diagnose) stats.evaluation_seconds += std::chrono::duration<double>(Clock::now() - eval_start).count();
+        if (adaptive && stats.batches >= 32 && !stats.forecast_seconds) {
+            stats.forecast_seconds = stats.evaluation_seconds * total_words / stats.batches;
+            const double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
+            stats.budget_ms = static_cast<std::size_t>(std::clamp(estimate_ms, 200.0, 900.0));
+            deadline = started + std::chrono::milliseconds(stats.budget_ms);
+        }
         for (std::size_t w = 0; w < used; ++w) {
             auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
             if (assignments < 64) hits &= (std::uint64_t{1} << assignments) - 1;

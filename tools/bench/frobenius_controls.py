@@ -84,13 +84,49 @@ def materialize_words():
     return rows
 
 
+def materialize_miter():
+    directory = WORK / "controls"
+    directory.mkdir(parents=True, exist_ok=True)
+    pinned = json.loads(MANIFEST.read_text())
+    source = WORK / "inputs/cec_mult_6x6_arr_vs_wal.cnf"
+    entry, = [row for row in pinned["inputs"] if row.get("instance") == source.stem]
+    need(sha256(source) == entry["unpacked_sha256"], "prepare the pinned multiplier first")
+    header, *rows = source.read_text().splitlines()
+    variables = int(header.split()[2])
+    roots = [int(line.split()[0]) for line in rows if len(line.split()) == 2]
+    mismatch, = roots
+    rows = [row for row in rows if len(row.split()) != 2]
+    x, y = 17, 23
+    encoded = x | (y << 6)
+    assignments = [i + 1 if (encoded >> i) & 1 else -i - 1 for i in range(12)]
+    def conjunction(a, b):
+        nonlocal variables
+        variables += 1
+        rows.extend([f"{-variables} {a} 0", f"{-variables} {b} 0", f"{variables} {-a} {-b} 0"])
+        return variables
+    trigger = assignments[0]
+    for literal in assignments[1:]:
+        trigger = conjunction(trigger, literal)
+    rows.append(f"{-conjunction(-mismatch, -trigger)} 0")
+    path = directory / "multiplier-one-counterexample.cnf"
+    path.write_text(f"p cnf {variables} {len(rows)}\n" + "\n".join(rows) + "\n")
+    return [dict(id=path.stem, path=str(path.relative_to(ROOT)), expected="SAT", mismatching_operands=[x, y],
+                 unpacked_sha256=sha256(path))]
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--freeze", action="store_true")
-    cli.add_argument("--word", action="store_true")
+    suite = cli.add_mutually_exclusive_group()
+    suite.add_argument("--word", action="store_true")
+    suite.add_argument("--miter", action="store_true")
     args = cli.parse_args()
-    rows = materialize_words() if args.word else materialize()
-    manifest = CONTROL.with_name("m27-controls.json") if args.word else CONTROL
+    if args.word:
+        rows, manifest = materialize_words(), CONTROL.with_name("m27-controls.json")
+    elif args.miter:
+        rows, manifest = materialize_miter(), CONTROL.with_name("m31-controls.json")
+    else:
+        rows, manifest = materialize(), CONTROL
     if args.freeze:
         need(not manifest.exists(), "control manifest already frozen")
         manifest.write_text(json.dumps(rows, indent=2) + "\n")

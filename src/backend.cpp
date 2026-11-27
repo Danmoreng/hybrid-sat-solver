@@ -81,12 +81,27 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     std::vector<parity::Equation> equations;
     std::vector<parity::Matrix> matrices;
     std::vector<parity::Lemma> root;
-    if (options.mode != Mode::off) {
+    const bool affine = options.affine != parity::AffineMode::off && !options.native &&
+                        options.assumptions.empty() && original.xors.empty() &&
+                        original.variables <= 32'768 && original.literals.size() <= 550'000;
+    if (options.mode != Mode::off || affine) {
         equations = std::move(native);
         auto recovered = parity::extract(original);
         stats.recovered = recovered.size();
         equations.insert(equations.end(), std::make_move_iterator(recovered.begin()),
                          std::make_move_iterator(recovered.end()));
+    }
+    if (affine) {
+        auto model = parity::affine_model(original, equations, options.affine, stats);
+        if (model && satisfies_cnf(original, *model)) {
+            if (options.proof) {
+                auto* proof = std::fopen(options.proof, "wb");
+                if (!proof || std::fclose(proof)) throw std::runtime_error("could not create SAT proof placeholder");
+            }
+            return {10, std::move(*model), seconds(start, Clock::now()), 0, 0, 0, stats};
+        }
+    }
+    if (options.mode != Mode::off) {
         if (options.degree_two && (!options.proof || options.hybrid_proof)) {
             stats.graph_examined = equations.size();
             const auto conflict = parity::degree_two_conflict(equations);

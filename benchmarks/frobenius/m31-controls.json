@@ -1,0 +1,12 @@
+[
+  {
+    "id": "multiplier-one-counterexample",
+    "path": "results/frobenius-m21-m32/controls/multiplier-one-counterexample.cnf",
+    "expected": "SAT",
+    "mismatching_operands": [
+      17,
+      23
+    ],
+    "unpacked_sha256": "b4a5ff4a6e1d700fdd5c8ad6f5cb1c65ae510a661e6e2b19dd8f203f780b6a10"
+  }
+]

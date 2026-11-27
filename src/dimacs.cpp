@@ -136,3 +136,18 @@ std::string read_dimacs_snapshot(std::istream& input) {
     }
     return bytes;
 }
+
+bool satisfies_cnf(const Cnf& formula, std::span<const int> model) {
+    if (model.size() != static_cast<std::size_t>(formula.variables)) return false;
+    bool satisfied = false;
+    for (const int literal : formula.literals) {
+        if (literal) {
+            const auto variable = literal > 0 ? literal : -literal;
+            satisfied |= model[variable - 1] == literal;
+        } else {
+            if (!satisfied) return false;
+            satisfied = false;
+        }
+    }
+    return true;
+}

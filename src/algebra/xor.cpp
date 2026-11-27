@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstdlib>
 #include <limits>
+#include <iterator>
 #include <map>
 #include <numeric>
 #include <set>
@@ -99,6 +100,112 @@ std::vector<Equation> extract(const Cnf& cnf) {
         }
     }
     return equations;
+}
+
+namespace {
+std::optional<std::vector<int>> affine_sparse(int variables, std::span<const Equation> equations, Stats& stats) {
+    constexpr std::size_t work_limit = 32'000'000;
+    std::vector<Equation> pivots(variables + 1);
+    std::vector<int> merged;
+    for (const auto& original : equations) {
+        Equation row{original.vars, original.rhs, {}};
+        while (!row.vars.empty()) {
+            auto& pivot = pivots[row.vars.back()];
+            if (pivot.vars.empty()) {
+                stats.affine_terms += row.vars.size();
+                stats.affine_storage += row.vars.capacity() * sizeof(int);
+                ++stats.affine_rank;
+                pivot = std::move(row);
+                row.rhs = false;
+                break;
+            }
+            stats.affine_work += row.vars.size() + pivot.vars.size();
+            if (stats.affine_work > work_limit) return std::nullopt;
+            merged.clear();
+            std::set_symmetric_difference(row.vars.begin(), row.vars.end(), pivot.vars.begin(), pivot.vars.end(),
+                                          std::back_inserter(merged));
+            row.vars.swap(merged);
+            row.rhs ^= pivot.rhs;
+        }
+        if (row.vars.empty() && row.rhs) return std::nullopt;
+    }
+    std::vector<int> model(variables);
+    for (int variable = 1; variable <= variables; ++variable) {
+        const auto& row = pivots[variable];
+        bool value = row.rhs;
+        if (!row.vars.empty()) {
+            for (const int pin : std::span(row.vars).first(row.vars.size() - 1)) value ^= model[pin - 1] > 0;
+        }
+        model[variable - 1] = value ? variable : -variable;
+    }
+    return model;
+}
+
+std::optional<std::vector<int>> affine_packed(int variables, std::span<const Equation> equations, Stats& stats) {
+    constexpr std::size_t work_limit = 16'000'000;
+    constexpr std::size_t storage_limit = 32 * 1024 * 1024;
+    struct Packed {
+        std::vector<std::uint64_t> bits;
+        bool rhs = false;
+    };
+    std::vector<Packed> pivots(variables + 1);
+    for (const auto& original : equations) {
+        Packed row;
+        row.rhs = original.rhs;
+        if (!original.vars.empty()) {
+            row.bits.resize((original.vars.back() + 63) / 64);
+            for (const int var : original.vars) row.bits[(var - 1) / 64] |= std::uint64_t{1} << ((var - 1) % 64);
+        }
+        while (!row.bits.empty()) {
+            const auto variable = 64 * (row.bits.size() - 1) + std::bit_width(row.bits.back());
+            auto& pivot = pivots[variable];
+            if (pivot.bits.empty()) {
+                for (const auto word : row.bits) stats.affine_terms += std::popcount(word);
+                stats.affine_storage += row.bits.capacity() * sizeof(std::uint64_t);
+                if (stats.affine_storage > storage_limit) return std::nullopt;
+                ++stats.affine_rank;
+                pivot = std::move(row);
+                row.rhs = false;
+                break;
+            }
+            stats.affine_work += row.bits.size();
+            if (stats.affine_work > work_limit) return std::nullopt;
+            for (std::size_t i = 0; i < row.bits.size(); ++i) row.bits[i] ^= pivot.bits[i];
+            row.rhs ^= pivot.rhs;
+            while (!row.bits.empty() && !row.bits.back()) row.bits.pop_back();
+        }
+        if (row.bits.empty() && row.rhs) return std::nullopt;
+    }
+    std::vector<std::uint64_t> values((variables + 63) / 64);
+    std::vector<int> model(variables);
+    for (int i = 0; i < variables; ++i) {
+        const auto& row = pivots[i + 1];
+        bool value = row.rhs;
+        for (std::size_t w = 0; w < row.bits.size(); ++w) value ^= std::popcount(row.bits[w] & values[w]) % 2;
+        if (value) values[i / 64] |= std::uint64_t{1} << (i % 64);
+        model[i] = value ? i + 1 : -i - 1;
+    }
+    return model;
+}
+}  // namespace
+
+std::optional<std::vector<int>> affine_model(const Cnf& cnf, std::span<const Equation> equations,
+                                             AffineMode mode, Stats& stats) {
+    const auto clauses = std::ranges::count(cnf.literals, 0);
+    std::vector<bool> covered(clauses + 1);
+    for (const auto& eq : equations) {
+        stats.affine_units += eq.vars.size() == 1;
+        stats.affine_rows += eq.vars.size() > 1;
+        for (const auto index : eq.clauses) {
+            if (!covered[index]) {
+                ++stats.affine_covered;
+                covered[index] = true;
+            }
+        }
+    }
+    if (stats.affine_covered != static_cast<std::size_t>(clauses)) return std::nullopt;
+    if (mode == AffineMode::sparse) return affine_sparse(cnf.variables, equations, stats);
+    return affine_packed(cnf.variables, equations, stats);
 }
 
 namespace {

@@ -12,6 +12,7 @@ enum class LocalSearch { backend, disabled, initial_small, initial_large, adapti
 
 struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
+    parity::AffineMode affine = parity::AffineMode::off;
     ChronologicalBacktracking chronological = ChronologicalBacktracking::compatible;
     bool native = false;
     bool hybrid_proof = false;

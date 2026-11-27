@@ -5,6 +5,7 @@
 namespace policy {
 enum class Mode { off, fixed, always, adaptive, adaptive_pivot };
 enum class ProgressMode { legacy, always, bounded };
+enum class FrobeniusMode { off, fixed, adaptive };
 
 struct Decision {
     parity::Mode algebra = parity::Mode::off;
@@ -23,4 +24,9 @@ struct Progress {
 };
 
 Progress plan_progress(ProgressMode mode, const Cnf& original, parity::Mode algebra);
+
+struct FrobeniusPlan {
+    bool recover = false, affine = false, parity_graph = false, miter = false;
+};
+FrobeniusPlan plan_frobenius(FrobeniusMode mode, const Cnf& original, const Decision& sample);
 }
