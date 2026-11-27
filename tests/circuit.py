@@ -129,6 +129,23 @@ def packed_cases(exe, tmp):
     failed = run([*args, *fixed, "--assume", "-1", source], {20})
     assert "witness=0" in failed.stderr and proof.stat().st_size > 0
 
+    # The timed path chooses values for unused inputs after measuring output support.
+    timed = run([*args, "--packed=timed", source], {10})
+    assert "stop=hit support=8 free_inputs=8" in timed.stderr
+    assert all(read_model(timed.stdout.splitlines(), 20)[i] for i in range(1, 9))
+    net = Aag(20)
+    output = 2
+    for i in range(2, 21):
+        output = net.conjunction(output, 2 * i)
+    net.write(source, [output, output ^ 1])
+    timed = run([*args, "--packed=timed", source], {10})
+    assert "stop=free_inputs support=20 free_inputs=20" in timed.stderr
+    view, cnf = tmp / "packed.hc", tmp / "packed.cnf"
+    run([*args, "--packed=timed", "--expect", "1=1", "--emit-view", view, "--emit-cnf", cnf, source], {20})
+    check_unsat(argparse.Namespace(view=view, cnf=cnf, proof=proof, cadical=CADICAL,
+                                   drat=DRAT, cake=CAKE, assume=[]),
+                read_aiger(source), None, [(0, True), (1, True)], tmp)
+
 
 def arithmetic_miters(exe, tmp):
     left, right, proof = (tmp / name for name in ("arith-left.aag", "arith-right.aag", "arithmetic.proof"))

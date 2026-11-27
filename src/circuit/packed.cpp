@@ -2,35 +2,79 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstdlib>
 
 namespace circuit {
 namespace {
+using Clock = std::chrono::steady_clock;
+
+std::vector<bool> input_support(const Graph& graph) {
+    std::vector<bool> live(graph.nodes.size());
+    live[graph.outputs.front() / 2] = true;
+    for (std::size_t i = graph.nodes.size(); i-- > graph.inputs + 1;) {
+        if (live[i]) {
+            const auto& [op, args] = graph.nodes[i];
+            for (std::size_t j = 0; j < num_args(op); ++j) live[args[j] / 2] = true;
+        }
+    }
+    live.resize(graph.inputs + 1);
+    return live;
+}
+
 template<std::size_t words>
-std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, std::size_t& batches) {
+std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
+                                       PackedLimit mode, bool diagnose) {
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
-    if ((graph.inputs > 17 && assumptions.empty()) || graph.nodes.size() > 100'000 || graph.outputs.size() != 1) {
+    const bool legacy = mode == PackedLimit::legacy;
+    const bool timed = mode == PackedLimit::timed;
+    const auto deadline = timed ? Clock::now() + std::chrono::milliseconds(200) : Clock::time_point::max();
+    stats.words_per_batch = words;
+    if (graph.outputs.size() != 1) {
+        stats.stop = "output_count";
         return std::nullopt;
     }
+    const std::size_t max_nodes = legacy ? 100'000 : 250'000;
+    if (!diagnose && graph.inputs > 17 && assumptions.empty()) return std::nullopt;
+    if (!diagnose && graph.nodes.size() > max_nodes) return std::nullopt;
+    const auto support = diagnose ? input_support(graph) : std::vector<bool>{};
+    stats.support = std::ranges::count(support, true) - (!support.empty() && support[0]);
     constexpr std::array<std::uint64_t, 6> columns{
         0xaaaaaaaaaaaaaaaaULL, 0xccccccccccccccccULL, 0xf0f0f0f0f0f0f0f0ULL,
         0xff00ff00ff00ff00ULL, 0xffff0000ffff0000ULL, 0xffffffff00000000ULL};
     std::vector<int> model(graph.inputs, 0);
     for (const int literal : assumptions) {
         auto& fixed = model[std::abs(literal) - 1];  // query() validated the input index.
-        if (fixed == -literal) return std::nullopt;
+        if (fixed == -literal) {
+            stats.stop = "conflicting_assumptions";
+            return std::nullopt;
+        }
         fixed = literal;
     }
     std::vector<std::size_t> free;
     for (std::size_t i = 0; i < model.size(); ++i) {
         if (!model[i]) {
+            if (timed && !support[i + 1]) {
+                model[i] = -static_cast<int>(i + 1);
+                continue;
+            }
             free.push_back(i);
-            if (free.size() > 17) return std::nullopt;
+            if (!diagnose && free.size() > 17) return std::nullopt;
         }
     }
+    stats.free_inputs = free.size();
+    if (free.size() > 17) {
+        stats.stop = "free_inputs";
+        return std::nullopt;
+    }
+    if (graph.nodes.size() > max_nodes) {
+        stats.stop = "nodes";
+        return std::nullopt;
+    }
     const auto assignments = std::size_t{1} << free.size();
-    const auto limit = std::min((assignments + 63) / 64, gate_budget / graph.nodes.size());
+    const auto total_words = (assignments + 63) / 64;
+    const auto limit = timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
     using Block = std::array<std::uint64_t, words>;
     std::vector<Block> values(graph.nodes.size());
     for (std::size_t i = 0; i < model.size(); ++i) values[i + 1].fill(-std::uint64_t(model[i] > 0));
@@ -38,8 +82,14 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         values[free[i] + 1].fill(columns[i]);
     }
     for (std::size_t block = 0; block < limit; block += words) {
+        if (timed && Clock::now() >= deadline) {
+            stats.stop = "time_budget";
+            return std::nullopt;
+        }
         const auto used = std::min(words, limit - block);
-        batches += used;
+        stats.batches += used;
+        stats.assignments += std::min(used * 64, assignments - block * 64);
+        stats.node_visits += words * (graph.nodes.size() - graph.inputs - 1);
         for (std::size_t i = columns.size(); i < free.size(); ++i) {
             for (std::size_t w = 0; w < words; ++w)
                 values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
@@ -56,23 +106,34 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
         const Signal root = graph.outputs.front();
         for (std::size_t w = 0; w < used; ++w) {
-            const auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
+            auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
+            if (assignments < 64) hits &= (std::uint64_t{1} << assignments) - 1;
             if (!hits) continue;
             const auto assignment = 64 * (block + w) + std::countr_zero(hits);
             for (std::size_t i = 0; i < free.size(); ++i) {
                 const int variable = static_cast<int>(free[i] + 1);
                 model[free[i]] = (assignment >> i) & 1 ? variable : -variable;
             }
+            stats.stop = "hit";
             return model;
         }
     }
+    stats.stop = limit == total_words ? "exhausted" : "work_budget";
     return std::nullopt;
 }
 }  // namespace
 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
                                                 std::size_t& batches, bool wide) {
-    if (wide && graph.inputs >= 9) return search<8>(graph, assumptions, batches);
-    return search<1>(graph, assumptions, batches);
+    PackedStats stats;
+    auto witness = wide && graph.inputs >= 9 ? search<8>(graph, assumptions, stats, PackedLimit::legacy, false)
+                                            : search<1>(graph, assumptions, stats, PackedLimit::legacy, false);
+    batches += stats.batches;
+    return witness;
+}
+
+std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
+                                                PackedStats& stats, PackedLimit limit) {
+    return search<1>(graph, assumptions, stats, limit, true);
 }
 }  // namespace circuit

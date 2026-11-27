@@ -34,7 +34,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
-    "Circuit input: --aiger [--packed=auto|off] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -92,7 +92,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_anf = false, native_card = false, card_selected = false;
         bool native_pb = false, pb_selected = false;
         bool native_xnf = false;
-        std::optional<bool> packed;
+        auto packed = circuit::PackedLimit::legacy;
+        bool packed_enabled = true;
+        bool explicit_packed = false;
         bool counting = true;
         bool input_cubes = false;
         auto share = GateSharing::off;
@@ -133,8 +135,15 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 timing = true;
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
-            } else if (token == "--packed=off" || token == "--packed=auto") {
-                packed = token == "--packed=auto";
+            } else if (token.starts_with("--packed=")) {
+                explicit_packed = true;
+                const auto limit = token.substr(9);
+                packed_enabled = limit != "off";
+                if (!packed_enabled) packed = circuit::PackedLimit::legacy;
+                else if (limit == "auto") packed = circuit::PackedLimit::legacy;
+                else if (limit == "larger") packed = circuit::PackedLimit::larger;
+                else if (limit == "timed") packed = circuit::PackedLimit::timed;
+                else throw std::runtime_error("unknown packed search mode");
             } else if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
                 explicit_xor = true;
@@ -257,7 +266,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
         const bool aiger = circuit_input.enabled;
-        if (packed && !aiger) {
+        if (explicit_packed && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
         }
         circuit_input.enabled |= native_anf || native_card || native_pb || native_xnf;
@@ -411,14 +420,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             if (circuit_input.compile_only) {
                 return 0;
             }
-            if (aiger && packed.value_or(true) && !eliminate_anf && !selection && !explicit_xor &&
+            if (aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
                 !explicit_decomposition && !force_hybrid) {
-                std::size_t batches = 0;
+                circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
-                witness = circuit::packed_witness(query_graph, options.assumptions, batches);
+                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed);
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-                std::cerr << "c packed_stats batches=" << batches << " witness=" << bool(witness)
-                          << " seconds=" << packed_seconds << '\n';
+                std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << bool(witness)
+                          << " seconds=" << packed_seconds << " stop=" << stats.stop
+                          << " support=" << stats.support << " free_inputs=" << stats.free_inputs
+                          << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
+                          << " node_visits=" << stats.node_visits << '\n';
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
