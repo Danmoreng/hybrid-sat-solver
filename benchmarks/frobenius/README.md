@@ -9,7 +9,7 @@ Der Ausgangsbuild aus `17369d0` und Kissat 4.0.4 wurden vor dem ersten Neubau un
 | SHA CNF, 12 Bit, isoliert | 7,355 s | 42,148 s lokal | 109,71 / 43,27 ms beim Autor |
 | Gemischte CNFs, 30 s | 22/30, PAR-2 510,03 s | 24/30, PAR-2 415,56 s | |
 
-Einzelwerte der [SHA-Reihe](baseline-sha.csv) und der [gemischten CNFs](baseline-mixed.csv). Die veröffentlichten SHA-Zeiten stammen vom Ryzen 9 5950X. Die ältere und neuere SHA-Tabelle verwenden dieselben Eingaben. Bei elf gemischten Fällen weicht die öffentliche Anzahl der Variablen von der älteren Tabelle ab.
+Entscheidungen stehen in [M21](m21.md) und [M22](m22.md). Einzelwerte der [SHA-Reihe](baseline-sha.csv) und der [gemischten CNFs](baseline-mixed.csv). Die veröffentlichten SHA-Zeiten stammen vom Ryzen 9 5950X. Die ältere und neuere SHA-Tabelle verwenden dieselben Eingaben. Bei elf gemischten Fällen weicht die öffentliche Anzahl der Variablen von der älteren Tabelle ab.
 
 ## Reproduktion
 
