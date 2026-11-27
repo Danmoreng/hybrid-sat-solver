@@ -6,10 +6,11 @@
 #include <string_view>
 
 namespace circuit {
-enum class Recovery { off, word, wide, xor_gates, mux_gates, cone };
+enum class Recovery { off, word, wide, xor_gates, mux_gates, cone, large };
 struct RecoveryStats {
     std::size_t gates = 0, inputs = 0, batches = 0;
     std::size_t xor_gates = 0, mux_gates = 0, covered = 0, total = 0;
+    std::size_t majority_gates = 0, driver_conflicts = 0, setup_us = 0, model_rejected = 0;
     std::array<int, 2> cube_inputs{};
 };
 
