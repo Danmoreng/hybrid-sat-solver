@@ -7,17 +7,27 @@
 
 namespace circuit {
 enum class Recovery { off, word, wide, xor_gates, mux_gates, cone, large };
+enum class RecoveryIndex { separate, shared, keyed, keyed_shared };
+struct RecoveryPhases {
+    std::size_t collect_us = 0, index_us = 0, and_orientation_us = 0;
+    std::size_t majority_us = 0, mux_us = 0, parity_index_us = 0, parity_orientation_us = 0;
+    std::size_t cover_us = 0, order_us = 0, lift_us = 0, validate_us = 0;
+    bool shared_index = false, keyed_sort = false;
+};
 struct RecoveryStats {
     std::size_t gates = 0, inputs = 0, batches = 0;
     std::size_t xor_gates = 0, mux_gates = 0, covered = 0, total = 0;
     std::size_t majority_gates = 0, driver_conflicts = 0, setup_us = 0, model_rejected = 0;
-    std::size_t budget_ms = 0, forecast_us = 0;
+    PackedStats packed;
+    RecoveryPhases phases;
+    double packed_seconds = 0;
     std::array<int, 2> cube_inputs{};
 };
 
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
                                                 std::vector<int>* phases = nullptr, bool choose_cubes = false,
-                                                bool adaptive_budget = false);
+                                                bool adaptive_budget = false, const PackedPolicy& policy = {},
+                                                RecoveryIndex index = RecoveryIndex::separate);
 bool refute_cnf_miter(const Cnf& formula, const char* proof, std::string_view digest, std::ostream& diagnostics);
 
 struct SharedCnf {

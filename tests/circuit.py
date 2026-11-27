@@ -153,6 +153,34 @@ def packed_cases(exe, tmp):
                                    drat=DRAT, cake=CAKE, assume=[]),
                 read_aiger(source), None, [(0, True), (1, True)], tmp)
 
+    net = Aag(22)
+    output = 2
+    for var in range(2, 23):
+        output = net.conjunction(output, 2 * var)
+    net.write(source, [output ^ 1])
+    adaptive_args = [*args, "--frobenius=adaptive"]
+    capped = run([*adaptive_args, source], {10})
+    assert "stop=free_inputs support=22 free_inputs=22" in capped.stderr
+    assert "max_free_inputs=20" in capped.stderr and "c packed_fallback" in capped.stderr
+    tuned_args = [*args, "--frobenius=ryzen"]
+    tuned_small = run([*tuned_args, source], {10})
+    assert "max_free_inputs=20" in tuned_small.stderr and "budget_limit_ms=900" in tuned_small.stderr
+    tuned_override = run([*tuned_args, "--packed-max-free=22", source], {10})
+    assert "stop=hit support=22 free_inputs=22" in tuned_override.stderr
+    extended = run([*adaptive_args, "--packed-max-free=22", source], {10})
+    assert "stop=hit support=22 free_inputs=22" in extended.stderr
+    assert "assignments=512" in extended.stderr and "c packed_fallback" not in extended.stderr
+    assert not any(read_model(extended.stdout.splitlines(), 22).values())
+    fixed = [part for var in range(1, 23) for part in ("--assume", str(-var))]
+    zero = run([*adaptive_args, *fixed, "--packed-max-free=0", source], {10})
+    assert "free_inputs=0" in zero.stderr and "assignments=1" in zero.stderr
+    for invalid in ("-1", "33", "184467440737095516160"):
+        run([*adaptive_args, f"--packed-max-free={invalid}", source], {2})
+    extended_budget = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=2000", source], {10})
+    assert extended_budget.stdout == extended.stdout and "budget_limit_ms=2000" in extended_budget.stderr
+    for invalid in ("199", "15001", "5s"):
+        run([*adaptive_args, f"--packed-budget-ms={invalid}", source], {2})
+
 
 def large_cnf_recovery(exe, tmp):
     circuit = Aag(5)
@@ -172,11 +200,82 @@ def large_cnf_recovery(exe, tmp):
         answer = run(command, {10})
         model.write_text(answer.stdout)
         verify(cnf, model)
+        shared = run([*command[:-1], "--timing", "--cnf-recovery-index=shared", cnf], {10})
+        assert "c recovery_phases" in shared.stderr and "shared_index=1" in shared.stderr
+        assert shared.stdout == answer.stdout
+        for mode in ("keyed", "keyed-shared"):
+            keyed = run([*command[:-1], "--timing", f"--cnf-recovery-index={mode}", cnf], {10})
+            assert "keyed_sort=1" in keyed.stderr and keyed.stdout == answer.stdout
+    formula.clauses = original
+    formula.write(cnf)
+    answer = run([*command[:-1], "--frobenius=adaptive", "--packed-max-free=0", cnf], {10})
+    assert "stop=free_inputs" in answer.stderr and "max_free_inputs=0" in answer.stderr
+    model.write_text(answer.stdout)
+    verify(cnf, model)
+    forced = run([*command[:-1], "--packed-kernel=avx512-grouped", "--packed-disable-avx512", cnf], {10})
+    assert "requested_kernel=avx512-grouped executed_kernel=wide-grouped isa_fallback=1" in forced.stderr
+    model.write_text(forced.stdout)
+    verify(cnf, model)
     formula.clauses = [*original, (-1, -2, -3, -4, -5)]
     formula.write(cnf)
     answer = run(command, {20})
     assert "model_rejected=1" in answer.stderr
     check_unsat_proof(cnf, proof, DRAT, CAKE)
+    shared = run([*command[:-1], "--cnf-recovery-index=shared", cnf], {20})
+    assert "model_rejected=1" in shared.stderr
+    check_unsat_proof(cnf, proof, DRAT, CAKE)
+    combined = run([*command[:-1], "--cnf-recovery-index=keyed-shared", cnf], {20})
+    assert "model_rejected=1" in combined.stderr
+    check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+def packed_intervals(exe, tmp):
+    net = Aag(10)
+    left = net.conjunction(net.xor(2, 4), net.disjunction(6, 8))
+    right = net.disjunction(net.xor(10, 12), net.conjunction(14, 17))
+    output = net.xor(net.mux(18, left, right), 20)
+    source = tmp / "interval.aag"
+    net.write(source, [output ^ 1])
+    graph = read_aiger(source)
+    outputs = [evaluate(graph, [bool(index & (1 << var)) for var in range(10)])[0]
+               for index in range(1024)]
+    args = [exe, "--aiger", "--copt=rewrite", "--expect", "0=1", "--packed=timed"]
+    kernels = ("graph", "wide", "wide-grouped", "avx2", "avx2-grouped", "avx512", "avx512-grouped",
+               "avx512-ternary-grouped", "avx512vl-ternary-grouped")
+    for begin, count in ((0, 1024), (67, 733), (513, 3)):
+        checksum = 0xcbf29ce484222325
+        for word in range(begin // 64, (begin + count + 63) // 64):
+            mask = sum(int(outputs[index]) << (index % 64)
+                       for index in range(max(64 * word, begin), min(64 * (word + 1), begin + count)))
+            checksum = ((checksum ^ mask) * 0x100000001b3) & ((1 << 64) - 1)
+        hits = sum(outputs[begin:begin + count])
+        expected = f"c packed_interval begin={begin} count={count} hits={hits} checksum={checksum}"
+        for kernel in kernels:
+            command = [*args, f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", source]
+            assert run(command, {0}).stdout.strip() == expected
+            if kernel in ("avx2", "avx2-grouped", "avx512", "avx512-grouped", "avx512-ternary-grouped"):
+                assert run([*command[:-1], "--packed-fold-parity", source], {0}).stdout.strip() == expected
+
+    blocked = run([*args, "--packed-kernel=avx512", "--packed-disable-avx512", "--packed-interval=513:3", source], {0})
+    assert blocked.stdout.strip() == expected
+    assert "requested_kernel=avx512 executed_kernel=wide isa_fallback=1" in blocked.stderr
+    run([*args, "--packed-interval=1023:2", source], {2})
+    run([*args, "--packed-interval=0:0", source], {2})
+    scalar = run([*args, "--packed-kernel=graph", source], {10})
+    simd = run([*args, "--packed-kernel=avx512-grouped", source], {10})
+    assert scalar.stdout == simd.stdout
+
+    net.write(source, [1])
+    constant = run([*args, "--packed-kernel=avx512", "--packed-interval=0:1", source], {0})
+    assert "count=1 hits=1" in constant.stdout
+    if sys.maxsize > 2**32:
+        large = Aag(32)
+        output = 2
+        for var in range(2, 33):
+            output = large.conjunction(output, 2 * var)
+        large.write(source, [output ^ 1])
+        last = run([*args[:-1], "--frobenius=adaptive", "--packed-max-free=32",
+                    "--packed-kernel=avx2", "--packed-interval=4294967291:5", source], {0})
+        assert "begin=4294967291 count=5 hits=4" in last.stdout
 
 
 def arithmetic_cnf_miter(exe, tmp):
@@ -256,6 +355,7 @@ if __name__ == "__main__":
         checks = exhaustive(args.candidate, temp)
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
+        packed_intervals(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)
         arithmetic_cnf_miter(args.candidate, temp)
         arithmetic_miters(args.candidate, temp)

@@ -72,7 +72,7 @@ def gmp_environment():
                  "package": package.name, "package_sha256": sha256(package)}, options
 
 
-def build(jobs):
+def build(jobs, cms_dynamic=False):
     lock = json.loads(LOCK.read_text())
     SOURCES.mkdir(parents=True, exist_ok=True)
     log_dir = DEPS / "logs"
@@ -126,7 +126,8 @@ def build(jobs):
     cms = SOURCES / "cryptominisat"
     run("configure-cryptominisat", [
         "cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-        "-DBUILD_SHARED_LIBS=OFF", "-DSTATIC_BINARY=ON", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        "-DBUILD_SHARED_LIBS=OFF", f"-DSTATIC_BINARY={'OFF' if cms_dynamic else 'ON'}",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         f"-DFETCHCONTENT_SOURCE_DIR_CADICAL={SOURCES / 'cms-cadical'}",
         f"-DFETCHCONTENT_SOURCE_DIR_CADIBACK={SOURCES / 'cadiback'}", *extra,
     ], cms, env)
@@ -163,11 +164,13 @@ def build(jobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=min(4, len(os.sched_getaffinity(0))))
+    parser.add_argument("--cms-dynamic", action="store_true",
+                        help="link CryptoMiniSat's executable to the shared system libraries")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     try:
-        build(args.jobs)
+        build(args.jobs, cms_dynamic=args.cms_dynamic)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 

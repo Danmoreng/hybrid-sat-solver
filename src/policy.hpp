@@ -5,7 +5,7 @@
 namespace policy {
 enum class Mode { off, fixed, always, adaptive, adaptive_pivot };
 enum class ProgressMode { legacy, always, bounded };
-enum class FrobeniusMode { off, fixed, adaptive };
+enum class FrobeniusMode { off, fixed, adaptive, ryzen };
 
 struct Decision {
     parity::Mode algebra = parity::Mode::off;

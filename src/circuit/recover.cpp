@@ -178,7 +178,10 @@ std::optional<Recovered> order(const std::vector<Definition>& drivers, const std
     return net;
 }
 
-std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, const std::vector<int>& inputs) {
+std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, const std::vector<int>& inputs,
+                                     RecoveryPhases* phases = nullptr) {
+    using Clock = std::chrono::steady_clock;
+    const auto begin = phases ? Clock::now() : Clock::time_point{};
     std::vector<unsigned char> values(net.graph.nodes.size());
     for (std::size_t i = 0; i < inputs.size(); ++i) values[i + 1] = inputs[i] > 0;
     const auto read = [&](Signal pin) { return values[pin / 2] ^ (pin & 1); };
@@ -188,7 +191,13 @@ std::optional<std::vector<int>> lift(const Cnf& formula, const Recovered& net, c
     }
     std::vector<int> model;
     for (int i = 1; i <= formula.variables; ++i) model.push_back(read(net.variables[i]) ? i : -i);
-    return satisfies_cnf(formula, model) ? std::optional(std::move(model)) : std::nullopt;
+    const auto checking = phases ? Clock::now() : Clock::time_point{};
+    const bool valid = satisfies_cnf(formula, model);
+    if (phases) {
+        phases->lift_us = std::chrono::duration_cast<std::chrono::microseconds>(checking - begin).count();
+        phases->validate_us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - checking).count();
+    }
+    return valid ? std::optional(std::move(model)) : std::nullopt;
 }
 
 void clauses(const Cnf& formula, const auto& visit) {
@@ -272,11 +281,18 @@ private:
     std::size_t remaining_ = 300'000;
 };
 
-void mux_definitions(const std::vector<Triple>& rows, DriverScan& scan, bool ascending) {
-    std::unordered_set<Triple, TripleHash> clauses;
+using TripleIndex = std::unordered_set<Triple, TripleHash>;
+
+TripleIndex index_triples(std::span<const Triple> rows, bool reserve = false) {
+    TripleIndex clauses;
+    if (reserve) clauses.reserve(rows.size());
     for (const auto [a, b, c] : rows) {
         clauses.insert(sorted_clause(a, b, c));
     }
+    return clauses;
+}
+
+void mux_definitions(const TripleIndex& clauses, DriverScan& scan, bool ascending) {
     std::map<std::pair<int, int>, std::array<std::vector<int>, 2>> halves;
     for (const Triple& row : clauses) {
         for (std::size_t fixed = 0; fixed < row.size(); ++fixed) {
@@ -498,7 +514,7 @@ std::optional<std::vector<int>> recover_mixed(const Cnf& formula, Recovery mode,
     }
     DriverScan scan(drivers, ascending);
     if (mode >= Recovery::mux_gates) {
-        mux_definitions(rows, scan, ascending);
+        mux_definitions(index_triples(rows), scan, ascending);
     }
     xor_definitions(formula, encoding.units, drivers, scan, ascending);
     measure_cover(formula, drivers, stats);
@@ -577,11 +593,8 @@ std::vector<parity::Equation> packed_equations(const Cnf& formula) {
     return rows;
 }
 
-void majority_definitions(std::span<const Triple> rows, std::vector<Definition>& drivers, bool ascending,
+void majority_definitions(const TripleIndex& index, std::vector<Definition>& drivers, bool ascending,
                           RecoveryStats& stats) {
-    std::unordered_set<Triple, TripleHash> index;
-    index.reserve(rows.size());
-    for (auto [a, b, c] : rows) index.insert(sorted_clause(a, b, c));
     using Pair = std::pair<int, int>;
     std::vector<std::vector<Pair>> pairs(drivers.size());
     for (const auto& row : index) {
@@ -735,18 +748,44 @@ struct RecoveredDefinitionSet {
     std::vector<int> units;
 };
 
-std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, RecoveryStats& stats) {
+std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, RecoveryStats& stats,
+                                                          RecoveryIndex mode = RecoveryIndex::separate) {
     if (formula.variables > 150'000 || formula.literals.size() > 4'000'000) return std::nullopt;
+    stats.phases.shared_index = mode == RecoveryIndex::shared || mode == RecoveryIndex::keyed_shared;
+    stats.phases.keyed_sort = mode == RecoveryIndex::keyed || mode == RecoveryIndex::keyed_shared;
+    using Clock = std::chrono::steady_clock;
+    auto stamp = Clock::now();
+    const auto mark = [&](std::size_t& phase) {
+        const auto now = Clock::now();
+        phase = std::chrono::duration_cast<std::chrono::microseconds>(now - stamp).count();
+        stamp = now;
+    };
     Encoding encoding;
     collect(formula, encoding, true);
+    mark(stats.phases.collect_us);
     if (encoding.units.empty() || encoding.triples.empty()) return std::nullopt;
     auto rows = encoding.triples;
     for (auto& row : rows) std::ranges::sort(row);
-    std::ranges::sort(rows);
-    std::ranges::sort(encoding.triples, {}, [](Triple row) {
-        std::ranges::sort(row);
-        return row;
-    });
+    if (stats.phases.keyed_sort) {
+        struct KeyedTriple {
+            Triple key, original;
+        };
+        std::vector<KeyedTriple> keyed;
+        keyed.reserve(rows.size());
+        for (std::size_t i = 0; i < rows.size(); ++i) keyed.push_back({rows[i], encoding.triples[i]});
+        std::ranges::sort(keyed, {}, &KeyedTriple::key);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            rows[i] = keyed[i].key;
+            encoding.triples[i] = keyed[i].original;
+        }
+    } else {
+        std::ranges::sort(rows);
+        std::ranges::sort(encoding.triples, {}, [](Triple row) {
+            std::ranges::sort(row);
+            return row;
+        });
+    }
+    mark(stats.phases.index_us);
     std::vector<Definition> drivers(formula.variables + 1);
     orient(encoding, drivers, true);
     const auto definitions = std::ranges::count_if(drivers, [](const Definition& def) { return def.out; });
@@ -760,33 +799,53 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
         collect(formula, encoding, true);
         orient(encoding, drivers, true, true);
     }
-    majority_definitions(rows, drivers, ascending, stats);
+    mark(stats.phases.and_orientation_us);
+    std::optional<TripleIndex> index;
+    // Keep the MUX index's iteration order because it caps the branches considered.
+    if (stats.phases.shared_index) index.emplace(index_triples(rows));
+    if (index) majority_definitions(*index, drivers, ascending, stats);
+    else majority_definitions(index_triples(rows, true), drivers, ascending, stats);
+    mark(stats.phases.majority_us);
     DriverScan scan(drivers, ascending, true);
-    mux_definitions(rows, scan, ascending);
-    orient_parities(packed_equations(formula), drivers, ascending, stats);
+    if (index) mux_definitions(*index, scan, ascending);
+    else mux_definitions(index_triples(rows), scan, ascending);
+    index.reset();
+    mark(stats.phases.mux_us);
+    const auto equations = packed_equations(formula);
+    mark(stats.phases.parity_index_us);
+    orient_parities(equations, drivers, ascending, stats);
+    mark(stats.phases.parity_orientation_us);
     std::ranges::sort(encoding.units);
     large_cover(formula, drivers, stats);
+    mark(stats.phases.cover_us);
     return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units)};
 }
 
-std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget) {
+std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget,
+                                              const PackedPolicy& policy, RecoveryIndex index) {
     const auto start = std::chrono::steady_clock::now();
-    const auto definitions = recover_definitions(formula, stats);
+    const auto definitions = recover_definitions(formula, stats, index);
     if (!definitions) return std::nullopt;
+    const auto ordering = std::chrono::steady_clock::now();
     auto net = order(definitions->drivers, definitions->units);
+    stats.phases.order_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - ordering).count();
     stats.setup_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - start).count();
     if (!net) return std::nullopt;
     stats.inputs = net->graph.inputs;
-    if (adaptive_budget && stats.covered * 20 < stats.total * 19) return std::nullopt;
-    PackedStats packed;
-    const auto witness = packed_witness(net->graph, {}, packed,
+    if (adaptive_budget && stats.covered * 20 < stats.total * 19) {
+        stats.packed.stop = "coverage";
+        return std::nullopt;
+    }
+    const auto begin = std::chrono::steady_clock::now();
+    const auto kernel = policy.recovery_kernel.value_or(adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
+    const auto witness = packed_witness(net->graph, {}, stats.packed,
                                         adaptive_budget ? PackedLimit::adaptive : PackedLimit::timed,
-                                        adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
-    stats.batches = packed.batches;
-    stats.budget_ms = packed.budget_ms;
-    stats.forecast_us = static_cast<std::size_t>(packed.forecast_seconds * 1'000'000);
-    auto model = witness ? lift(formula, *net, *witness) : std::nullopt;
+                                        kernel, policy);
+    stats.packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    stats.batches = stats.packed.batches;
+    auto model = witness ? lift(formula, *net, *witness, &stats.phases) : std::nullopt;
     stats.model_rejected = witness && !model;
     return model;
 }
@@ -867,8 +926,9 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
 }  // namespace
 
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
-                                                std::vector<int>* phases, bool choose_cubes, bool adaptive_budget) {
-    if (mode == Recovery::large) return recover_large(formula, stats, adaptive_budget);
+                                                std::vector<int>* phases, bool choose_cubes, bool adaptive_budget,
+                                                const PackedPolicy& policy, RecoveryIndex index) {
+    if (mode == Recovery::large) return recover_large(formula, stats, adaptive_budget, policy, index);
     if (mode >= Recovery::xor_gates) {
         return recover_mixed(formula, mode, stats, phases, choose_cubes);
     }

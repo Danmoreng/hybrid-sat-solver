@@ -8,8 +8,9 @@
 #include <tuple>
 
 #if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+#include <cpuid.h>
 #include <immintrin.h>
-#define CIRCUIT_PACKED_AVX2 1
+#define CIRCUIT_PACKED_X86 1
 #endif
 
 namespace circuit {
@@ -75,6 +76,9 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped) {
 }
 
 constexpr std::uint64_t inverted(Signal pin) { return -std::uint64_t(pin & 1); }
+constexpr std::uint64_t low_mask(std::size_t count) {
+    return count == 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << count) - 1;
+}
 
 template<std::size_t words>
 using Block = std::array<std::uint64_t, words>;
@@ -90,8 +94,17 @@ void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array
     }
 }
 
-#ifdef CIRCUIT_PACKED_AVX2
+#ifdef CIRCUIT_PACKED_X86
 using WideValues = std::vector<Block<8>>;
+
+bool avx512_state_enabled() {
+    unsigned eax, ebx, ecx, edx;
+    if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx) || !(ecx & bit_OSXSAVE)) return false;
+    unsigned xcr0, high;
+    asm("xgetbv" : "=a"(xcr0), "=d"(high) : "c"(0));
+    constexpr unsigned zmm_state = (1U << 1) | (1U << 2) | (1U << 5) | (1U << 6) | (1U << 7);
+    return (xcr0 & zmm_state) == zmm_state;
+}
 
 [[gnu::target("avx2")]]
 __m256i load_pin(const WideValues& values, Signal pin, std::size_t offset) {
@@ -100,9 +113,22 @@ __m256i load_pin(const WideValues& values, Signal pin, std::size_t offset) {
                             _mm256_set1_epi64x(-std::int64_t(pin & 1)));
 }
 
+template<bool fold_parity>
 [[gnu::target("avx2")]]
 void avx_gate(WideValues& values, std::size_t output, std::array<Signal, 3> pins, Op op) {
     for (std::size_t offset = 0; offset < 8; offset += 4) {
+        if constexpr (fold_parity) {
+            if (op == Op::parity) {
+                const auto* a = values[pins[0] / 2].data() + offset;
+                const auto* b = values[pins[1] / 2].data() + offset;
+                const auto value = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(a)),
+                                                     _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b)));
+                const auto invert = -std::int64_t((pins[0] ^ pins[1]) & 1);
+                _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset),
+                                    _mm256_xor_si256(value, _mm256_set1_epi64x(invert)));
+                continue;
+            }
+        }
         const auto left = load_pin(values, pins[0], offset);
         const auto right = load_pin(values, pins[1], offset);
         const auto result = op == Op::conjunction ? _mm256_and_si256(left, right)
@@ -113,16 +139,92 @@ void avx_gate(WideValues& values, std::size_t output, std::array<Signal, 3> pins
     }
 }
 
+template<bool fold_parity>
 [[gnu::target("avx2")]]
 void avx_batch(WideValues& values, const Graph& graph, const EvaluationPlan& plan, bool materialize) {
     if (materialize) {
         for (const auto& instruction : plan.instructions) {
-            avx_gate(values, instruction.output, instruction.args, instruction.op);
+            avx_gate<fold_parity>(values, instruction.output, instruction.args, instruction.op);
         }
     } else {
         for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
             const auto& [op, args] = graph.nodes[i];
-            avx_gate(values, i, args, op);
+            avx_gate<fold_parity>(values, i, args, op);
+        }
+    }
+}
+
+[[gnu::target("avx512f")]]
+__m512i load_pin_512(const WideValues& values, Signal pin) {
+    return _mm512_xor_si512(_mm512_loadu_si512(values[pin / 2].data()),
+                            _mm512_set1_epi64(-std::int64_t(pin & 1)));
+}
+
+template<bool ternary, bool fold_parity>
+[[gnu::target("avx512f")]]
+void avx512_gate(WideValues& values, std::size_t output, const std::array<Signal, 3>& pins, Op op) {
+    if constexpr (fold_parity) {
+        if (op == Op::parity) {
+            const auto left = _mm512_loadu_si512(values[pins[0] / 2].data());
+            const auto right = _mm512_loadu_si512(values[pins[1] / 2].data());
+            // 0xc3 gives the complement of a XOR b, independent of its third input.
+            const auto result = (pins[0] ^ pins[1]) & 1
+                ? _mm512_ternarylogic_epi64(left, right, left, 0xc3) : _mm512_xor_si512(left, right);
+            _mm512_storeu_si512(values[output].data(), result);
+            return;
+        }
+    }
+    auto left = load_pin_512(values, pins[0]);
+    auto right = load_pin_512(values, pins[1]);
+    // Preserve the AVX2 operation boundaries for the register-width comparison.
+    asm("" : "+v"(left), "+v"(right));
+    __m512i result;
+    if (op == Op::conjunction) {
+        result = _mm512_and_si512(left, right);
+    } else if (op == Op::parity) {
+        result = _mm512_xor_si512(left, right);
+    } else {
+        auto third = load_pin_512(values, pins[2]);
+        asm("" : "+v"(third));
+        if constexpr (ternary) {
+            // For a=0 select c at indices 1,3. For a=1 select b at indices 6,7.
+            result = _mm512_ternarylogic_epi64(left, right, third, 0xca);
+        } else {
+            auto selected_right = _mm512_and_si512(left, right);
+            auto selected_third = _mm512_andnot_si512(left, third);
+            asm("" : "+v"(selected_right), "+v"(selected_third));
+            result = _mm512_or_si512(selected_right, selected_third);
+        }
+    }
+    _mm512_storeu_si512(values[output].data(), result);
+}
+
+template<bool ternary, bool fold_parity>
+[[gnu::target("avx512f")]]
+void avx512_batch(WideValues& values, const Graph& graph, const EvaluationPlan& plan, bool materialize) {
+    if (materialize) {
+        for (const auto& instruction : plan.instructions) {
+            avx512_gate<ternary, fold_parity>(values, instruction.output, instruction.args, instruction.op);
+        }
+    } else {
+        for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
+            const auto& [op, args] = graph.nodes[i];
+            avx512_gate<ternary, fold_parity>(values, i, args, op);
+        }
+    }
+}
+
+[[gnu::target("avx2,avx512f,avx512vl")]]
+void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
+    for (const auto& [op, output, pins] : plan.instructions) {
+        for (std::size_t offset = 0; offset < 8; offset += 4) {
+            auto left = load_pin(values, pins[0], offset);
+            auto right = load_pin(values, pins[1], offset);
+            asm("" : "+v"(left), "+v"(right));
+            const auto result = op == Op::conjunction ? _mm256_and_si256(left, right)
+                : op == Op::parity ? _mm256_xor_si256(left, right)
+                : _mm256_ternarylogic_epi64(left, right, load_pin(values, pins[2], offset), 0xca);
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset), result);
         }
     }
 }
@@ -143,14 +245,25 @@ std::vector<bool> input_support(const Graph& graph) {
 
 template<std::size_t words>
 std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
-                                       PackedLimit mode, PackedKernel kernel, bool diagnose) {
+                                       PackedLimit mode, PackedKernel kernel, bool diagnose,
+                                       const PackedPolicy& policy = {}) {
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
     const bool legacy = mode == PackedLimit::legacy;
     const bool adaptive = mode == PackedLimit::adaptive;
     const bool timed = mode >= PackedLimit::timed;
+    const auto& interval = policy.interval;
+    stats.requested_kernel = kernel;
     const auto started = timed ? Clock::now() : Clock::time_point{};
-    stats.budget_ms = adaptive ? 900 : timed ? 200 : 0;
+    const bool ryzen_frontier = adaptive && policy.ryzen_profile && graph.nodes.size() >= 30'000;
+    const auto profile_support = ryzen_frontier ? 26 : 20;
+    stats.budget_limit_ms = adaptive
+        ? std::clamp(policy.max_budget_ms.value_or(PackedPolicy::default_budget_ms),
+                     PackedPolicy::min_budget_ms, PackedPolicy::supported_budget_ms)
+        : timed ? PackedPolicy::min_budget_ms : 0;
+    stats.budget_ms = stats.budget_limit_ms;
+    stats.max_free_inputs = adaptive ? std::min(policy.max_free_inputs.value_or(profile_support),
+                                                PackedPolicy::supported_free_inputs) : 17;
     auto deadline = timed ? started + std::chrono::milliseconds(stats.budget_ms) : Clock::time_point::max();
     stats.words_per_batch = words;
     if (graph.outputs.size() != 1) {
@@ -186,7 +299,13 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
     }
     stats.free_inputs = free.size();
-    if (free.size() > (adaptive ? 20U : 17U)) {
+    if (ryzen_frontier && !policy.max_budget_ms && free.size() > 20) {
+        constexpr std::array<std::size_t, 6> ceilings{5000, 5000, 5000, 7000, 15000, 15000};
+        stats.budget_limit_ms = ceilings[std::min(free.size(), std::size_t{26}) - 21];
+        stats.budget_ms = stats.budget_limit_ms;
+        deadline = started + std::chrono::milliseconds(stats.budget_ms);
+    }
+    if (free.size() > stats.max_free_inputs) {
         stats.stop = "free_inputs";
         return std::nullopt;
     }
@@ -196,18 +315,40 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     }
     const auto assignments = std::size_t{1} << free.size();
     const auto total_words = (assignments + 63) / 64;
-    const auto limit = timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
+    if (interval && (interval->begin >= assignments || interval->count > assignments - interval->begin ||
+                     interval->count == 0)) {
+        stats.stop = "interval_out_of_range";
+        return std::nullopt;
+    }
+    const auto first_assignment = interval ? interval->begin : 0;
+    const auto end_assignment = interval ? interval->begin + interval->count : assignments;
+    const auto first_block = first_assignment / (64 * words) * words;
+    const auto limit = interval ? (end_assignment + 63) / 64
+        : timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
     if (kernel == PackedKernel::adaptive) {
         kernel = free.size() >= 15 && graph.nodes.size() >= 60'000 ? PackedKernel::avx2_grouped : PackedKernel::avx2;
     }
+    const bool ternary = kernel == PackedKernel::avx512_ternary_grouped;
+    const bool narrow_ternary = kernel == PackedKernel::avx512vl_ternary_grouped;
     const bool grouped = kernel == PackedKernel::grouped || kernel == PackedKernel::wide_grouped ||
-                         kernel == PackedKernel::avx2_grouped;
+                         kernel == PackedKernel::avx2_grouped || kernel == PackedKernel::avx512_grouped ||
+                         ternary || narrow_ternary;
     const bool materialize = kernel == PackedKernel::compact || grouped;
-#ifdef CIRCUIT_PACKED_AVX2
+    const bool request_avx2 = kernel == PackedKernel::avx2 || kernel == PackedKernel::avx2_grouped;
+    const bool request_avx512 = kernel == PackedKernel::avx512 || kernel == PackedKernel::avx512_grouped ||
+                                 ternary || narrow_ternary;
+#ifdef CIRCUIT_PACKED_X86
     static const bool have_avx2 = __builtin_cpu_supports("avx2");
-    stats.avx2 = words == 8 && have_avx2 &&
-                 (kernel == PackedKernel::avx2 || kernel == PackedKernel::avx2_grouped);
+    static const bool have_avx512 = __builtin_cpu_supports("avx512f") && avx512_state_enabled();
+    static const bool have_avx512vl = __builtin_cpu_supports("avx512vl");
+    stats.avx2 = words == 8 && have_avx2 && request_avx2;
+    stats.avx512 = words == 8 && have_avx512 && request_avx512 && !policy.disable_avx512 &&
+                   (!narrow_ternary || (have_avx2 && have_avx512vl));
 #endif
+    const bool simd = stats.avx2 || stats.avx512;
+    stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
+    stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
+    if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
     const auto plan = materialize ? make_plan(graph, grouped) : EvaluationPlan{};
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
@@ -218,45 +359,70 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
         values[free[i] + 1].fill(columns[i]);
     }
-    for (std::size_t block = 0; block < limit; block += words) {
-        if (timed && Clock::now() >= deadline) {
+    for (std::size_t block = first_block; block < limit; block += words) {
+        if (timed && !interval && Clock::now() >= deadline) {
             stats.stop = "time_budget";
             return std::nullopt;
         }
         const auto used = std::min(words, limit - block);
         stats.batches += used;
-        stats.assignments += std::min(used * 64, assignments - block * 64);
+        stats.assignments += std::min((block + used) * 64, end_assignment) - std::max(block * 64, first_assignment);
+        stats.executed_kernel = kernel;
         stats.node_visits += words * (graph.nodes.size() - graph.inputs - 1);
         for (std::size_t i = columns.size(); i < free.size(); ++i) {
             for (std::size_t w = 0; w < words; ++w)
                 values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
         }
         const auto eval_start = diagnose ? Clock::now() : Clock::time_point{};
-#ifdef CIRCUIT_PACKED_AVX2
+#ifdef CIRCUIT_PACKED_X86
         if constexpr (words == 8) {
-            if (stats.avx2) avx_batch(values, graph, plan, materialize);
+            if (stats.avx2) {
+                if (stats.folded_parity) avx_batch<true>(values, graph, plan, materialize);
+                else avx_batch<false>(values, graph, plan, materialize);
+            }
+            if (stats.avx512) {
+                if (narrow_ternary) avx512vl_batch(values, plan);
+                else if (ternary) {
+                    if (stats.folded_parity) avx512_batch<true, true>(values, graph, plan, materialize);
+                    else avx512_batch<true, false>(values, graph, plan, materialize);
+                } else {
+                    if (stats.folded_parity) avx512_batch<false, true>(values, graph, plan, materialize);
+                    else avx512_batch<false, false>(values, graph, plan, materialize);
+                }
+            }
         }
 #endif
-        if (!stats.avx2 && materialize) {
+        if (!simd && materialize) {
             for (const auto& instruction : plan.instructions) {
                 execute_gate(values, instruction.output, instruction.args, instruction.op);
             }
-        } else if (!stats.avx2) {
+        } else if (!simd) {
             for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
                 const auto& [op, args] = graph.nodes[i];
                 execute_gate(values, i, args, op);
             }
         }
         if (diagnose) stats.evaluation_seconds += std::chrono::duration<double>(Clock::now() - eval_start).count();
-        if (adaptive && stats.batches >= 32 && !stats.forecast_seconds) {
+        if (adaptive && !interval && stats.batches >= 32 && !stats.forecast_seconds) {
             stats.forecast_seconds = stats.evaluation_seconds * total_words / stats.batches;
             const double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
-            stats.budget_ms = static_cast<std::size_t>(std::clamp(estimate_ms, 200.0, 900.0));
+            stats.budget_ms = static_cast<std::size_t>(std::clamp(
+                estimate_ms, static_cast<double>(PackedPolicy::min_budget_ms), static_cast<double>(stats.budget_limit_ms)));
             deadline = started + std::chrono::milliseconds(stats.budget_ms);
         }
         for (std::size_t w = 0; w < used; ++w) {
             auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);
-            if (assignments < 64) hits &= (std::uint64_t{1} << assignments) - 1;
+            if (interval) {
+                const auto word_start = (block + w) * 64;
+                if (word_start + 64 <= first_assignment) continue;
+                const auto lower = std::max(first_assignment, word_start) - word_start;
+                const auto upper = std::min(end_assignment - word_start, std::size_t{64});
+                hits &= low_mask(upper) & ~low_mask(lower);
+                stats.interval_hits += std::popcount(hits);
+                stats.interval_checksum = (stats.interval_checksum ^ hits) * 0x100000001b3ULL;
+                continue;
+            }
+            if (assignments < 64) hits &= low_mask(assignments);
             if (!hits) continue;
             const auto assignment = 64 * (block + w) + std::countr_zero(hits);
             for (std::size_t i = 0; i < free.size(); ++i) {
@@ -267,7 +433,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             return model;
         }
     }
-    stats.stop = limit == total_words ? "exhausted" : "work_budget";
+    stats.stop = interval ? "interval" : limit == total_words ? "exhausted" : "work_budget";
     return std::nullopt;
 }
 }  // namespace
@@ -283,8 +449,9 @@ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<con
 }
 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
-                                                PackedStats& stats, PackedLimit limit, PackedKernel kernel) {
-    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true);
-    return search<1>(graph, assumptions, stats, limit, kernel, true);
+                                                PackedStats& stats, PackedLimit limit, PackedKernel kernel,
+                                                const PackedPolicy& policy) {
+    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true, policy);
+    return search<1>(graph, assumptions, stats, limit, kernel, true, policy);
 }
 }  // namespace circuit

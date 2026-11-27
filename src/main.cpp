@@ -35,7 +35,11 @@ constexpr auto usage =
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
     "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
-    "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped\n"
+    "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped|avx512|avx512-grouped\n"
+    "Ternary evaluation: --packed-kernel=avx512-ternary-grouped|avx512vl-ternary-grouped\n"
+    "Packed diagnostics: --packed-interval=START:COUNT (AIGER) [--packed-disable-avx512]\n"
+    "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
+    "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–15000, default 900)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -43,13 +47,14 @@ constexpr auto usage =
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
+    "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
-    "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive\n"
+    "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive|ryzen\n"
     "Specialist scheduling: --progress=legacy|always|bounded\n"
     "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
@@ -77,6 +82,46 @@ int parse_literal(std::string_view text) {
     return literal;
 }
 
+std::size_t parse_packed_number(std::string_view text, std::size_t minimum, std::size_t maximum,
+                               std::string_view option) {
+    std::size_t number;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+    if (error != std::errc{} || end != text.data() + text.size() || number < minimum || number > maximum) {
+        throw std::runtime_error(std::string(option) + " requires an integer in [" +
+                                 std::to_string(minimum) + ", " + std::to_string(maximum) + "]");
+    }
+    return number;
+}
+
+void log_packed_stats(const circuit::PackedStats& stats, bool witness, double seconds) {
+    const auto requested = circuit::packed_kernel_names[static_cast<unsigned>(stats.requested_kernel)];
+    const auto executed = stats.executed_kernel
+        ? circuit::packed_kernel_names[static_cast<unsigned>(*stats.executed_kernel)] : "none";
+    std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << witness
+              << " seconds=" << seconds << " stop=" << stats.stop
+              << " support=" << stats.support << " free_inputs=" << stats.free_inputs
+              << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
+              << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+              << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
+              << " avx2=" << stats.avx2 << " avx512=" << stats.avx512
+              << " requested_kernel=" << requested << " executed_kernel=" << executed
+              << " isa_fallback=" << stats.isa_fallback << " budget_ms=" << stats.budget_ms
+              << " folded_parity=" << stats.folded_parity
+              << " budget_limit_ms=" << stats.budget_limit_ms
+              << " forecast_seconds=" << stats.forecast_seconds
+              << " max_free_inputs=" << stats.max_free_inputs << '\n';
+}
+
+void log_recovery_phases(const circuit::RecoveryPhases& phases) {
+    std::cerr << "c recovery_phases collect_us=" << phases.collect_us << " index_us=" << phases.index_us
+              << " and_orientation_us=" << phases.and_orientation_us << " majority_us=" << phases.majority_us
+              << " mux_us=" << phases.mux_us << " parity_index_us=" << phases.parity_index_us
+              << " parity_orientation_us=" << phases.parity_orientation_us << " cover_us=" << phases.cover_us
+              << " order_us=" << phases.order_us << " lift_us=" << phases.lift_us
+              << " validate_us=" << phases.validate_us << " shared_index=" << phases.shared_index
+              << " keyed_sort=" << phases.keyed_sort << '\n';
+}
+
 int solve_command(int argc, char** argv, Clock::time_point entry) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << usage;
@@ -99,10 +144,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool native_xnf = false;
         auto packed = circuit::PackedLimit::legacy;
         auto packed_kernel = circuit::PackedKernel::graph;
+        circuit::PackedPolicy packed_policy;
         bool packed_enabled = true;
         bool explicit_packed = false, explicit_kernel = false;
         bool counting = true;
         bool input_cubes = false;
+        auto recovery_index = circuit::RecoveryIndex::separate;
         std::optional<bool> cnf_arithmetic;
         auto share = GateSharing::off;
         auto recovery = circuit::Recovery::wide;
@@ -121,6 +168,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
                 explicit_recovery = true;
+            } else if (token.starts_with("--cnf-recovery-index=")) {
+                constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared"};
+                const auto found = std::ranges::find(modes, token.substr(21));
+                if (found == modes.end()) throw std::runtime_error("unknown CNF recovery index mode");
+                recovery_index = static_cast<circuit::RecoveryIndex>(found - modes.begin());
             } else if (token == "--cnf-arithmetic=miter" || token == "--cnf-arithmetic=off") {
                 cnf_arithmetic = token == "--cnf-arithmetic=miter";
             } else if (token == "--counting=off" || token == "--counting=auto") {
@@ -136,7 +188,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 share = static_cast<GateSharing>(found - modes.begin());
                 explicit_sharing = true;
             } else if (token.starts_with("--frobenius=")) {
-                constexpr std::array modes{"off", "fixed", "adaptive"};
+                constexpr std::array modes{"off", "fixed", "adaptive", "ryzen"};
                 const auto match = std::ranges::find(modes, token.substr(12));
                 if (match == modes.end()) throw std::runtime_error("unknown Frobenius profile");
                 frobenius = static_cast<policy::FrobeniusMode>(match - modes.begin());
@@ -151,11 +203,30 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 buffered = token == "--cnf-io=buffered";
             } else if (token.starts_with("--packed-kernel=")) {
                 explicit_kernel = true;
-                constexpr std::array kernels{"graph", "compact", "grouped", "wide", "wide-grouped", "avx2",
-                                             "avx2-grouped"};
+                const auto& kernels = circuit::packed_kernel_names;
                 const auto match = std::ranges::find(kernels, token.substr(16));
                 if (match == kernels.end()) throw std::runtime_error("unknown packed evaluation kernel");
                 packed_kernel = static_cast<circuit::PackedKernel>(match - kernels.begin());
+            } else if (token == "--packed-disable-avx512") {
+                packed_policy.disable_avx512 = true;
+            } else if (token == "--packed-fold-parity") {
+                packed_policy.fold_parity = true;
+            } else if (token.starts_with("--packed-interval=")) {
+                const auto value = token.substr(18);
+                const auto separator = value.find(':');
+                if (separator == std::string_view::npos) {
+                    throw std::runtime_error("--packed-interval requires START:COUNT");
+                }
+                constexpr auto maximum = std::size_t{1} << circuit::PackedPolicy::supported_free_inputs;
+                packed_policy.interval = circuit::PackedInterval{
+                    parse_packed_number(value.substr(0, separator), 0, maximum - 1, "interval start"),
+                    parse_packed_number(value.substr(separator + 1), 1, maximum, "interval count")};
+            } else if (token.starts_with("--packed-max-free=")) {
+                packed_policy.max_free_inputs = parse_packed_number(token.substr(18), 0,
+                    circuit::PackedPolicy::supported_free_inputs, "--packed-max-free");
+            } else if (token.starts_with("--packed-budget-ms=")) {
+                packed_policy.max_budget_ms = parse_packed_number(token.substr(19), circuit::PackedPolicy::min_budget_ms,
+                    circuit::PackedPolicy::supported_budget_ms, "--packed-budget-ms");
             } else if (token.starts_with("--packed=")) {
                 explicit_packed = true;
                 const auto limit = token.substr(9);
@@ -293,10 +364,24 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
         const bool aiger = circuit_input.enabled;
-        if ((explicit_packed || explicit_kernel) && !aiger) {
+        if (explicit_packed && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
         }
-        const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive;
+        if (explicit_kernel && !aiger) {
+            if (frobenius == policy::FrobeniusMode::off && recovery != circuit::Recovery::large) {
+                throw std::runtime_error("--packed-kernel requires AIGER or large CNF recovery");
+            }
+            packed_policy.recovery_kernel = packed_kernel;
+        }
+        if (packed_policy.interval && (!aiger || options.proof || circuit_input.compile_only)) {
+            throw std::runtime_error("--packed-interval requires an AIGER packed query without proof or compile-only");
+        }
+        packed_policy.ryzen_profile = frobenius == policy::FrobeniusMode::ryzen;
+        const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive || packed_policy.ryzen_profile;
+        if ((packed_policy.max_free_inputs || packed_policy.max_budget_ms) &&
+            (!adaptive_frobenius || (aiger && explicit_packed))) {
+            throw std::runtime_error("packed support and budget options require the adaptive Frobenius packed search");
+        }
         if (aiger && frobenius != policy::FrobeniusMode::off) {
             if (!explicit_packed) packed = adaptive_frobenius ? circuit::PackedLimit::adaptive : circuit::PackedLimit::timed;
             if (!explicit_kernel) packed_kernel = circuit::PackedKernel::adaptive;
@@ -354,6 +439,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         std::size_t primary_inputs = 0;
         std::optional<std::vector<int>> witness;
         double packed_seconds = 0;
+        bool packed_attempted = false;
         if (circuit_input.enabled) {
             anf::System equations;
             circuit::Graph query_graph;
@@ -455,20 +541,28 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             if (circuit_input.compile_only) {
                 return 0;
             }
-            if (aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
-                !explicit_decomposition && !force_hybrid) {
+            const bool use_packed = aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
+                                    !explicit_decomposition && !force_hybrid;
+            if (packed_policy.interval && !use_packed) {
+                throw std::runtime_error("packed interval disabled by query options");
+            }
+            if (use_packed) {
                 circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
-                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel);
+                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel,
+                                                  packed_policy);
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-                std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << bool(witness)
-                          << " seconds=" << packed_seconds << " stop=" << stats.stop
-                          << " support=" << stats.support << " free_inputs=" << stats.free_inputs
-                          << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
-                          << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
-                          << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
-                          << " avx2=" << stats.avx2 << " budget_ms=" << stats.budget_ms
-                          << " forecast_seconds=" << stats.forecast_seconds << '\n';
+                packed_attempted = true;
+                log_packed_stats(stats, bool(witness), packed_seconds);
+                if (packed_policy.interval) {
+                    if (stats.stop != "interval") {
+                        throw std::runtime_error("packed interval failed: " + std::string(stats.stop));
+                    }
+                    std::cout << "c packed_interval begin=" << packed_policy.interval->begin
+                              << " count=" << stats.assignments << " hits=" << stats.interval_hits
+                              << " checksum=" << stats.interval_checksum << '\n';
+                    return 0;
+                }
             }
             options.assumptions.clear();
         } else if (may_bind_certificate) {
@@ -593,7 +687,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             circuit::RecoveryStats stats;
             if (recovery != circuit::Recovery::off && (!options.hybrid_proof || mixed_recovery)) {
                 witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes,
-                                                    adaptive_frobenius);
+                                                    adaptive_frobenius, packed_policy, recovery_index);
+                if (recovery == circuit::Recovery::large && timing) {
+                    log_recovery_phases(stats.phases);
+                }
+                if (!stats.packed.stop.empty()) {
+                    packed_attempted = true;
+                    log_packed_stats(stats.packed, bool(witness), stats.packed_seconds);
+                }
             }
             if (!witness && !stats.cube_inputs.front() && additional_recovery) {
                 stats = {};
@@ -610,7 +711,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " covered=" << stats.covered << " total=" << stats.total
                           << " majority=" << stats.majority_gates << " driver_conflicts=" << stats.driver_conflicts
                           << " setup_us=" << stats.setup_us << " model_rejected=" << stats.model_rejected
-                          << " budget_ms=" << stats.budget_ms << " forecast_us=" << stats.forecast_us
+                          << " budget_ms=" << stats.packed.budget_ms
+                          << " forecast_us=" << static_cast<std::size_t>(stats.packed.forecast_seconds * 1'000'000)
                           << " phases=" << recovery_phases.size()
                           << " cube_first=" << cube_inputs[0] << " cube_second=" << cube_inputs[1] << '\n';
             }
@@ -665,6 +767,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             } else if (decompose != decomposition::Mode::off) {
                 result = decomposition::solve(original, options, decompose, partition);
             } else {
+                if (packed_attempted) {
+                    std::cerr << "c packed_fallback start_seconds="
+                              << std::chrono::duration<double>(Clock::now() - entry).count() << '\n';
+                }
                 result = solve_cnf(shared ? shared->formula : original, options);
                 result.algebra_seconds += share_seconds;
             }
@@ -672,6 +778,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 circuit::lift_shared_model(original, *shared, result.model);
             }
         }
+        const auto backend_seconds = result.solve_seconds;
         result.solve_seconds += packed_seconds + arithmetic_seconds;
         if (decompose != decomposition::Mode::off || cube_inputs.front()) {
             decomposition::log(std::cerr, partition);
@@ -710,7 +817,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         std::cerr << std::setprecision(10) << "c phase_seconds"
                   << " parse=" << parse_seconds << " selector=" << selector_seconds << " bind=" << bind_seconds
                   << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
-                  << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds << '\n';
+                  << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds
+                  << " backend_solve=" << backend_seconds << '\n';
         if (options.local_search) {
             std::cerr << "c cdcl_stats conflicts=" << result.search.conflicts << " decisions=" << result.search.decisions
                       << " propagations=" << result.search.propagations << " ticks=" << result.search.ticks

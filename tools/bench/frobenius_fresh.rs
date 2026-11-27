@@ -23,4 +23,13 @@ fn main() {
     assert_eq!(instance.free_bits.iter().map(|(word, bit, _)| word * 32 + bit)
                .collect::<Vec<_>>(), bits);
     instance.aig.write_aiger_binary(Path::new(&args[4]), "").unwrap();
+    if let Some(cnf) = args.get(5) {
+        let active = instance.aig.active_coi();
+        assert_eq!(instance.aig.input_vars.len(), bits.len());
+        for (index, &var) in instance.aig.input_vars.iter().enumerate() {
+            assert_eq!(var as usize, index + 1);
+            assert!(active[var as usize]);
+        }
+        instance.aig.write_dimacs(Path::new(cnf), false).unwrap();
+    }
 }
