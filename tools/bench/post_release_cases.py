@@ -10,8 +10,6 @@ from frobenius import ROOT, UPSTREAM, need, sha256
 from frobenius_fresh import instance, permute_cnf
 from validate.model import formula_rows
 
-OUT = ROOT / "results/post-release/inputs"
-MANIFESTS = ROOT / "benchmarks/post-release"
 PIN = "96b57c7b7e3ed8261f5b647f6253edf97d0c2528"
 SHA = {
     "development": [
@@ -38,6 +36,18 @@ CIRCUITS = {
         ("adder-mux-19-holdout", 19, 384, 935832),
     ],
 }
+FRONTIER_SHA = {
+    "development": [
+        (25, 861201, 1), (29, 861202, 0), (29, 861203, 2),
+        (30, 861204, 1), (32, 861205, 0), (32, 861206, 2),
+    ],
+    "holdout": [(26, 918401, 0), (29, 918402, 1), (31, 918403, 2), (32, 918404, 2)],
+}
+FRONTIER_CIRCUITS = {
+    "development": [("adder-mux-18-frontier-dev", 18, 96, 861231),
+                    ("adder-mux-24-frontier-dev", 24, 384, 861232)],
+    "holdout": [("adder-mux-16-frontier-holdout", 16, 9, 918431)],
+}
 
 
 def entry(path, **metadata):
@@ -56,8 +66,8 @@ def shuffle_cnf(source, target, seed):
             output.write(" ".join(map(str, clause)) + " 0\n")
 
 
-def build_generator(rustc):
-    directory = OUT / "generator"
+def build_generator(rustc, output):
+    directory = output / "generator"
     directory.mkdir(parents=True, exist_ok=True)
     for name in ("aig.rs", "sha256.rs"):
         upstream = f"{PIN}:sha256-64r-nonce-scaling/src/{name}"
@@ -68,10 +78,9 @@ def build_generator(rustc):
     return generator
 
 
-def sha_cases(split, generator):
-    out = OUT / split
+def sha_cases(split, specs, generator, out, permute_widths):
     rows = []
-    for width, seed, third in SHA[split]:
+    for width, seed, third in specs:
         data = instance(width, seed, third, split)
         task = f"{data['id']}-{('early', 'middle', 'late')[third]}-{seed}"
         data.update(id=task, task=task, family="sha256", expected="SAT")
@@ -81,7 +90,7 @@ def sha_cases(split, generator):
         rows.extend([entry(aig, **dict(data, id=task + "-aig", format="aig")),
                      entry(cnf, **dict(data, id=task + "-cnf", format="cnf",
                                        primary_variables=list(range(1, width + 1))))])
-        if width in {8, 12, 16, 21, 22}:
+        if width in permute_widths:
             shuffled, renamed = (out / f"{task}-{name}.cnf" for name in ("shuffled", "renamed"))
             shuffle_cnf(cnf, shuffled, seed + 10_000)
             mapping = permute_cnf(cnf, renamed, seed + 20_000)
@@ -94,10 +103,9 @@ def sha_cases(split, generator):
     return rows
 
 
-def circuit_cases(split, encoder):
-    out = OUT / split
+def circuit_cases(split, specs, encoder, out):
     rows = []
-    for task, width, depth, seed in CIRCUITS[split]:
+    for task, width, depth, seed in specs:
         rng = random.Random(seed)
         network = Aag(width)
         pins = list(range(2, 2 * width + 1, 2))
@@ -139,18 +147,29 @@ def circuit_cases(split, encoder):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--rustc", type=Path, required=True)
+    generator_source = cli.add_mutually_exclusive_group(required=True)
+    generator_source.add_argument("--rustc", type=Path)
+    generator_source.add_argument("--generator", type=Path, help="reuse the pinned generator executable")
     cli.add_argument("--encoder", type=Path, default=ROOT / "build/post-release-reference/hybrid-sat")
+    cli.add_argument("--campaign", choices=("post-release", "frontier32"), default="post-release")
     cli.add_argument("--freeze", action="store_true")
     args = cli.parse_args()
-    generator = build_generator(args.rustc.resolve())
-    MANIFESTS.mkdir(parents=True, exist_ok=True)
-    for split in SHA:
-        manifest = MANIFESTS / f"{split}.json"
+    if args.campaign == "frontier32":
+        sha, circuits, permute_widths = FRONTIER_SHA, FRONTIER_CIRCUITS, {25, 26}
+    else:
+        sha, circuits, permute_widths = SHA, CIRCUITS, {8, 12, 16, 21, 22}
+    output = ROOT / "results" / args.campaign / "inputs"
+    manifests = ROOT / "benchmarks" / args.campaign
+    generator = args.generator.resolve() if args.generator else build_generator(args.rustc.resolve(), output)
+    manifests.mkdir(parents=True, exist_ok=True)
+    for split in sha:
+        manifest = manifests / f"{split}.json"
         if args.freeze:
             need(not manifest.exists(), f"manifest already frozen: {manifest}")
-        (OUT / split).mkdir(parents=True, exist_ok=True)
-        rows = sha_cases(split, generator) + circuit_cases(split, args.encoder.resolve())
+        inputs = output / split
+        inputs.mkdir(parents=True, exist_ok=True)
+        rows = (sha_cases(split, sha[split], generator, inputs, permute_widths)
+                + circuit_cases(split, circuits[split], args.encoder.resolve(), inputs))
         if args.freeze:
             manifest.write_text(json.dumps(rows, indent=2) + "\n")
         else:

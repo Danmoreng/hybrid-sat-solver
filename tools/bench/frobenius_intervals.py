@@ -17,18 +17,22 @@ def fields(text, label):
 
 
 def measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, trial_dir):
-    trial_dir.mkdir(parents=True)
+    trial_dir.mkdir(parents=True, exist_ok=True)
+    saved = trial_dir / "trial.json"
     if args.track == "cnf":
         front = ["--cnf-circuit=large", f"--cnf-recovery-index={args.cnf_index}", f"--packed-fuse={fusion}"]
     else:
-        front = AIG
+        front = [arg if arg != "--copt=rewrite" else f"--copt={args.aig_copt}" for arg in AIG]
     flags = ["--packed-fold-parity"] if folded else []
     if codegen != "off":
         flags.append(f"--packed-codegen={codegen}")
     profile = "--frobenius=ryzen" if args.track == "cnf" else "--frobenius=adaptive"
-    process = execute([binary, *front, profile, f"--packed-max-free={args.max_free}",
-                       f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", *flags, case["path"]],
-                      trial_dir, "solver", args.timeout, MEMORY, args.cpu)
+    if saved.exists():
+        process = json.loads(saved.read_text())["process"]
+    else:
+        process = execute([binary, *front, profile, f"--packed-max-free={args.max_free}",
+                           f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", *flags, case["path"]],
+                          trial_dir, "solver", args.timeout, MEMORY, args.cpu)
     stdout, stderr = (read_log(trial_dir, process[key]) for key in ("stdout", "stderr"))
     failure = failure_kind(process, stdout, stderr)
     need(failure is None and process["exit_code"] == 0, f"{trial_dir}: {failure or stderr}")
@@ -56,11 +60,12 @@ def measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, t
     if known and (known["begin"], known["count"]) == (begin, count):
         need((hits, interval["checksum"], order) == (known["hits"], known["checksum"], known["input_order"]),
              f"independent fingerprint differs in {trial_dir}")
-    record(trial_dir / "trial.json", dict(process=process, packed=packed, interval=interval, input_order=order))
+    if not saved.exists():
+        record(saved, dict(process=process, packed=packed, interval=interval, input_order=order))
     return dict(begin=begin, assignments=count, hits=hits, checksum=interval["checksum"], input_order=order,
                 plan_s=float(packed["plan_seconds"]), eval_s=evaluation,
                 assignments_s=count / evaluation, ns_assignment=1e9 * evaluation / count,
-                packed_s=float(packed["seconds"]), wall_s=process["wall_seconds"],
+                packed_s=float(packed["seconds"]), wall_s=process["wall_seconds"], cpu_s=process["cpu_seconds"],
                 rss_kib=process["peak_rss_kib"], scratch_slots=int(packed["scratch_slots"]),
                 node_visits=int(packed["node_visits"]), plan_gates=int(packed.get("plan_gates", 0)),
                 fused_maj3=int(packed.get("fused_maj3", 0)), fused_xor3=int(packed.get("fused_xor3", 0)),
@@ -78,8 +83,12 @@ def main():
     cli.add_argument("--public", nargs="+", default=[])
     cli.add_argument("--track", choices=("aig", "cnf"), default="aig")
     cli.add_argument("--cnf-index", default="compact")
+    cli.add_argument("--aig-copt", choices=("off", "rewrite", "auto"), default="rewrite")
     cli.add_argument("--cases-file", type=Path, default=ROOT / "benchmarks/frobenius/ryzen-fresh-development.json")
-    cli.add_argument("--public-witness", action="store_true", help="center intervals near the known public nonce")
+    starts = cli.add_mutually_exclusive_group()
+    starts.add_argument("--public-witness", action="store_true", help="center intervals near the known public nonce")
+    starts.add_argument("--start", action="append", type=lambda number: int(number, 0),
+                        help="evaluate an exact start offset (decimal or 0x hex, repeatable)")
     cli.add_argument("--require-hits", action="store_true")
     cli.add_argument("--fusion", action="append", choices=("off", "maj3", "xor3", "both"))
     cli.add_argument("--codegen", action="append", choices=("off", "avx2", "avx512"),
@@ -94,6 +103,7 @@ def main():
     cli.add_argument("--timeout", type=float, default=10)
     args = cli.parse_args()
     need(args.assignments > 0 and args.repetitions > 0 and args.timeout > 0, "positive work and timeout required")
+    need(not args.start or len(args.start) == len(set(args.start)), "interval starts must be distinct")
     need(len(set(args.kernel)) == len(args.kernel), "kernel list has duplicates")
     need(not args.fusion or args.track == "cnf", "fusion is available for CNF recovery")
     need(not args.public_witness or not args.fresh, "the known nonce applies only to the public ladder")
@@ -117,23 +127,41 @@ def main():
         source = Path(case["path"]).resolve()
         need(source.suffix == "." + args.track and sha256(source) == case["unpacked_sha256"], f"invalid input {source}")
         case["path"] = str(source)
+        domain = 1 << input_width(case)
+        count = min(domain, args.assignments)
+        if args.start:
+            need(all(0 <= begin <= domain - count for begin in args.start), f"interval outside {case['id']}")
+            begins = args.start
+        elif args.public_witness:
+            nonce = 0x9E3779B9 & (domain - 1)
+            begins = [min(domain - count, max(0, nonce - count // 2 + 7))]
+        else:
+            begins = [(domain - count) // 3]
+        case["interval_count"] = count
+        case["interval_starts"] = begins
     binary = args.binary.resolve()
     output = args.output.resolve()
-    output.mkdir(parents=True)
-    record(output / "run.json", dict(binary=str(binary), binary_sha256=sha256(binary),
-                                     cases=selected, variants=choices, cpu=args.cpu, max_free=args.max_free,
-                                     repeats=args.repetitions, max_assignments=args.assignments, timeout=args.timeout,
-                                     track=args.track, cnf_index=args.cnf_index, public_witness=args.public_witness,
-                                     require_hits=args.require_hits, runner_sha256=sha256(Path(__file__))))
+    output.mkdir(parents=True, exist_ok=True)
+    config = dict(binary=str(binary), binary_sha256=sha256(binary), cases=selected, variants=choices,
+                  cpu=args.cpu, max_free=args.max_free, repeats=args.repetitions, timeout=args.timeout,
+                  track=args.track, cnf_index=args.cnf_index, aig_copt=args.aig_copt,
+                  public_witness=args.public_witness, require_hits=args.require_hits,
+                  runner_sha256=sha256(Path(__file__)))
+    run = output / "run.json"
+    if run.exists():
+        previous = json.loads(run.read_text())
+        need(all(previous.get(key) == value for key, value in json.loads(json.dumps(config)).items()
+                 if key != "runner_sha256"), "saved interval settings differ")
+    else:
+        record(run, config)
     with (output / "trials.csv").open("w") as result:
         writer = None
-        for index, case in enumerate(selected):
-            domain = 1 << input_width(case)
-            count = min(domain, args.assignments)
-            begin = (domain - count) // 3
-            if args.public_witness:
-                nonce = 0x9E3779B9 & (domain - 1)
-                begin = min(domain - count, max(0, nonce - count // 2 + 7))
+        windows = ((case, begin) for case in selected for begin in case["interval_starts"])
+        for index, (case, begin) in enumerate(windows):
+            count = case["interval_count"]
+            case_dir = output / case["id"]
+            if len(case["interval_starts"]) > 1:
+                case_dir /= str(begin)
             expected = None
             for trial in range(args.repetitions):
                 rotation = (index + trial) % len(choices)
@@ -143,7 +171,7 @@ def main():
                         variant += "+" + fusion
                     if codegen != "off":
                         variant += "+codegen-" + codegen
-                    directory = output / case["id"] / variant / str(trial)
+                    directory = case_dir / variant / str(trial)
                     metrics = measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, directory)
                     fingerprint = (metrics["hits"], metrics["checksum"], metrics["input_order"])
                     if expected is None:
@@ -156,7 +184,7 @@ def main():
                         writer.writeheader()
                     writer.writerow(row)
                     result.flush()
-                    print(f"{case['id']} {variant} {trial} {metrics['assignments_s']:.0f} assignments/s", flush=True)
+                    print(f"{case['id']} at {begin} {variant} {trial} {metrics['assignments_s']:.0f} assignments/s", flush=True)
 
 
 if __name__ == "__main__":
