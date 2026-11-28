@@ -4,13 +4,13 @@ The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standar
 
 ## Benchmarks
 
-The current frontier profile verified **32/32 SHA-256 CNFs and 32/32 direct AIGs** on one Ryzen 5 7600 core. At 32 unknown bits, CNF went from 149.07 to **67.96 seconds (2.19× faster)** and AIG went from 144.69 to **70.24 seconds (2.06× faster)** compared with M56. Independent checks verified every solution against its original input and SHA-256 digest.
+**Current** verified **32/32 SHA-256 CNFs and 32/32 direct AIGs** on one Ryzen 5 7600 core. With 32 unknown bits, the final build took **66.61 seconds for CNF** and **68.19 seconds for AIG** under the standard frontier settings. Independent checks verified each original input and SHA-256 digest.
 
-[![Four benchmark panels showing Current, Kissat, CryptoMiniSat, and the published Frobenius reference. Current solves the 32-bit cases in 68.0 seconds for CNF and 70.2 seconds for AIG.](benchmarks/gemini-followup/ryzen7600-current.png)](benchmarks/gemini-followup/ryzen7600-current.svg)
+[![Current SHA-256 benchmarks showing time to the first verified witness, fixed-work throughput, and the published Frobenius reference](benchmarks/astra-search-order/search-order.png)](benchmarks/astra-search-order/search-order.svg)
 
-The same-host comparisons use identical inputs on the Ryzen 5 7600. Published Frobenius reference measurements use a Ryzen 9 5950X. Current and M56 each verified 29 of 30 mixed CNF inputs.
+The chart shows both search orders. Ascending is the default. Early AVX-512 code generation is opt-in and reduced the public 18-bit AIG solve from 187.6 to 85.4 ms. The published Frobenius solve times come from a Ryzen 9 5950X.
 
-[Current results and reproduction commands](benchmarks/gemini-followup/README.md) · [Current per-case measurements](benchmarks/gemini-followup/confirmation.csv) · [M56 report](benchmarks/frontier32/README.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
+[Current benchmark report and reproduction commands](benchmarks/astra-search-order/README.md) · [Public solve measurements](benchmarks/astra-search-order/public-solves.csv) · [Fixed-work measurements](benchmarks/astra-search-order/fixed-work.csv)
 
 ## Build and test
 

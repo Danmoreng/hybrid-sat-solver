@@ -43,12 +43,15 @@ constexpr auto usage =
     "AVX-512 result forwarding experiment: --packed-codegen-residents=0|1|2|4|8|16|24|28\n"
     "AVX-512 short displacement experiment: --packed-codegen-bases=0..8\n"
     "Packed loop: --packed-loop=auto|original|incremental|batched [--packed-loop-profile]\n"
+    "AIG crossover experiment: --packed-aig-crossover=combined|early-jit\n"
+    "Packed counter order: --packed-search-order=ascending|bit-reversed\n"
+    "Interval policy: --packed-interval-policy=diagnostic|production\n"
     "Generated plan schedule: --packed-order=auto|grouped|source|locality|reuse [--packed-codegen-forward]\n"
     "Scratch-slot reuse: --packed-slot-reuse=lifo|lowest\n"
     "Additional AIG cuts: --packed-aig-luts=off|count|select|ternary\n"
     "AIG cut planner: --packed-cut-planner=rows|lookup|bounded [--packed-cut-profile]\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
-    "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both\n"
+    "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both|auto\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
     "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–285000, default 900)\n"
     "Allow a long search for eligible wide generated plans: --packed-frontier (requires --packed-wall-ms)\n"
@@ -154,7 +157,21 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " budget_limit_ms=" << stats.budget_limit_ms << " frontier_budget=" << stats.frontier_budget
               << " forecast_seconds=" << stats.forecast_seconds
               << " sample_assignments_s=" << stats.sampled_assignments_per_second
-              << " max_free_inputs=" << stats.max_free_inputs << '\n';
+              << " max_free_inputs=" << stats.max_free_inputs
+              << " search_order=" << circuit::packed_search_order_names[static_cast<unsigned>(stats.search_order)]
+              << " gate_schedule=" << circuit::packed_order_names[static_cast<unsigned>(stats.gate_schedule)]
+              << " witness_counter=" << (stats.witness_counter ? std::to_string(*stats.witness_counter) : "-") << '\n';
+}
+
+void log_packed_input_order(const auto& variables, int offset = 0) {
+    std::cerr << "c packed_input_order variables=";
+    bool first = true;
+    for (const auto variable : variables) {
+        if (!first) std::cerr << ',';
+        first = false;
+        std::cerr << variable + offset;
+    }
+    std::cerr << '\n';
 }
 
 void print_packed_interval(const circuit::PackedInterval& interval, const circuit::PackedStats& stats) {
@@ -206,6 +223,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool packed_frontier = false;
         bool packed_enabled = true;
         bool explicit_packed = false, explicit_kernel = false;
+        bool early_aig_crossover = false, explicit_aig_fusion = false;
         bool counting = true;
         bool input_cubes = false;
         auto recovery_index = circuit::RecoveryIndex::separate;
@@ -320,8 +338,21 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_policy.codegen_bases = static_cast<std::size_t>(value[0] - '0');
             } else if (token == "--packed-codegen-forward") {
                 packed_policy.codegen_forward = true;
+            } else if (token.starts_with("--packed-aig-crossover=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "combined" && value != "early-jit") throw std::runtime_error("unknown AIG crossover policy");
+                early_aig_crossover = value == "early-jit";
+            } else if (token.starts_with("--packed-search-order=")) {
+                const auto& names = circuit::packed_search_order_names;
+                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
+                if (found == names.end()) throw std::runtime_error("unknown packed search order");
+                packed_policy.search_order = static_cast<circuit::PackedSearchOrder>(found - names.begin());
+            } else if (token.starts_with("--packed-interval-policy=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "diagnostic" && value != "production") throw std::runtime_error("unknown packed interval policy");
+                packed_policy.interval_production_policy = value == "production";
             } else if (token.starts_with("--packed-order=")) {
-                constexpr std::array names{"auto", "grouped", "source", "locality", "reuse"};
+                const auto& names = circuit::packed_order_names;
                 const auto found = std::ranges::find(names, token.substr(15));
                 if (found == names.end()) throw std::runtime_error("unknown packed plan schedule");
                 packed_policy.order = static_cast<circuit::PackedOrder>(found - names.begin());
@@ -343,10 +374,18 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_policy.profile_cuts = true;
             } else if (token.starts_with("--packed-fuse=") || token.starts_with("--packed-aig-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
-                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
-                if (found == names.end()) throw std::runtime_error("unknown packed gate fusion mode");
-                auto& fusion = token.starts_with("--packed-aig-") ? packed_policy.aig_fusion : packed_policy.fusion;
-                fusion = static_cast<circuit::PackedFusion>(found - names.begin());
+                const auto value = token.substr(token.find('=') + 1);
+                const bool aig_fusion = token.starts_with("--packed-aig-");
+                if (aig_fusion && value == "auto") {
+                    explicit_aig_fusion = false;
+                    packed_policy.aig_fusion = circuit::PackedFusion::both;
+                } else {
+                    const auto found = std::ranges::find(names, value);
+                    if (found == names.end()) throw std::runtime_error("unknown packed gate fusion mode");
+                    explicit_aig_fusion |= aig_fusion;
+                    auto& fusion = aig_fusion ? packed_policy.aig_fusion : packed_policy.fusion;
+                    fusion = static_cast<circuit::PackedFusion>(found - names.begin());
+                }
             } else if (token.starts_with("--packed-interval=")) {
                 const auto value = token.substr(18);
                 const auto separator = value.find(':');
@@ -515,6 +554,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
         const bool aiger = circuit_input.enabled;
+        if (early_aig_crossover && !aiger) {
+            throw std::runtime_error("--packed-aig-crossover requires direct AIGER input");
+        }
         if (explicit_packed && !aiger) {
             throw std::runtime_error("--packed requires --aiger");
         }
@@ -523,6 +565,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 throw std::runtime_error("--packed-kernel requires AIGER or large CNF recovery");
             }
             packed_policy.recovery_kernel = packed_kernel;
+        }
+        if (packed_policy.interval_production_policy && !packed_policy.interval) {
+            throw std::runtime_error("production interval policy requires --packed-interval");
         }
         const bool cnf_interval = packed_policy.interval && !aiger;
         const bool dimacs = !aiger && !native_anf && !native_card && !native_pb && !native_xnf && !options.native;
@@ -642,9 +687,18 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (circuit_input.enabled) {
             const bool use_packed = aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
                                     !explicit_decomposition && !force_hybrid;
+            const bool production_aig_search = use_packed && adaptive_frobenius && !options.proof &&
+                                               (!packed_policy.interval || packed_policy.interval_production_policy);
+            const bool try_aig_crossover = early_aig_crossover && production_aig_search && circuit_input.auto_mode &&
+                !circuit_input.compile_only && circuit_input.miter.empty() && circuit_input.expected.size() == 1 &&
+                circuit_input.cnf.empty() && circuit_input.aig.empty() && circuit_input.view.empty() &&
+                circuit_input.anf_trace.empty() && !explicit_kernel && !explicit_packed &&
+                packed_policy.codegen == circuit::PackedCodegen::automatic && !packed_policy.disable_avx512 &&
+                packed_policy.aig_luts == circuit::AigLutMode::off && circuit::packed_avx512_codegen_available();
             circuit::PreparationStats preparation{
                 .timing = timing,
-                .packed_solve = use_packed && adaptive_frobenius && !options.proof && !packed_policy.interval,
+                .packed_solve = production_aig_search,
+                .early_aig_crossover = try_aig_crossover,
             };
             anf::System equations;
             circuit::Graph query_graph;
@@ -783,11 +837,20 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             if (use_packed) {
                 circuit::PackedStats stats;
                 const auto begin = std::chrono::steady_clock::now();
+                auto direct_policy = packed_policy;
+                direct_policy.early_aig_codegen = preparation.early_aig_codegen;
+                if (try_aig_crossover && !explicit_aig_fusion) {
+                    direct_policy.aig_fusion = preparation.skip_auto_aig_cuts ? circuit::PackedFusion::off
+                                                                            : circuit::PackedFusion::both;
+                }
                 witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel,
-                                                  packed_policy);
+                                                  direct_policy);
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
                 packed_attempted = true;
                 log_packed_stats(stats, bool(witness), packed_seconds);
+                if (packed_policy.interval || !stats.counter_inputs.empty() || witness) {
+                    log_packed_input_order(stats.counter_inputs, 1);
+                }
                 if (defer_encoding) {
                     if (!witness && !packed_policy.interval) encode_cnf();
                     emit_circuit();
@@ -819,12 +882,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             if (timing) log_recovery_phases(stats.phases);
             log_packed_stats(stats.packed, false, stats.packed_seconds);
             print_packed_interval(*packed_policy.interval, stats.packed);
-            std::cerr << "c packed_input_order variables=";
-            for (std::size_t i = 0; i < stats.interval_variables.size(); ++i) {
-                if (i) std::cerr << ',';
-                std::cerr << stats.interval_variables[i];
-            }
-            std::cerr << '\n';
+            log_packed_input_order(stats.counter_variables);
             if (!stats.interval_fixed_literals.empty()) {
                 std::cerr << "c packed_fixed_inputs literals=";
                 for (std::size_t i = 0; i < stats.interval_fixed_literals.size(); ++i) {
@@ -974,6 +1032,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (!stats.packed.stop.empty()) {
                     packed_attempted = true;
                     log_packed_stats(stats.packed, bool(witness), stats.packed_seconds);
+                    if (!stats.counter_variables.empty() || witness) log_packed_input_order(stats.counter_variables);
                 }
             }
             if (!witness && !stats.cube_inputs.front() && additional_recovery) {

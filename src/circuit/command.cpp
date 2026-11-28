@@ -169,10 +169,15 @@ Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Sta
                     support[std::abs(fixed)] = false;
                 }
                 preparation.free_inputs = std::count(support.begin() + 1, support.end(), true);
-                // The crossover controls favor rewrite starting at 19 free inputs on large cones.
-                const bool long_search = preparation.free_inputs >= 19 && preparation.live_gates >= 120'000;
+                const bool crossover = preparation.early_aig_crossover &&
+                    preparation.free_inputs >= 18 && preparation.free_inputs <= 19;
+                const bool long_search = preparation.free_inputs >= (crossover ? 18 : 19) &&
+                                         preparation.live_gates >= 120'000;
                 chosen = long_search ? Mode::rewrite : Mode::off;
-                preparation.reason = long_search ? "large_search" : "short_search";
+                preparation.skip_auto_aig_cuts = crossover;
+                preparation.early_aig_codegen = crossover && long_search;
+                preparation.reason = crossover ? (long_search ? "early_jit" : "small_cone")
+                                               : (long_search ? "large_search" : "short_search");
             }
         }
         preparation.selected = chosen;

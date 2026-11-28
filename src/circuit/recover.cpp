@@ -1128,7 +1128,7 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
                                         kernel, policy, net->ternary);
     stats.packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
     stats.batches = stats.packed.batches;
-    for (const auto index : stats.packed.interval_inputs) stats.interval_variables.push_back(net->inputs[index]);
+    for (const auto index : stats.packed.counter_inputs) stats.counter_variables.push_back(net->inputs[index]);
     auto model = witness ? lift(formula, *net, *witness, &stats.phases) : std::nullopt;
     stats.model_rejected = witness && !model;
     return model;

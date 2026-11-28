@@ -1,0 +1,127 @@
+{
+  "reference_source": "b4f2cb3c893388bf4ad8e6d5ba47e3ef4d9d3a4a",
+  "reference_results": "b9bf2b3",
+  "reference_binary_sha256": "01e68d6656ab1562b06623179f3cba192a76bc0e80d90f4b1fe02171455a9bd5",
+  "cpu": "AMD Ryzen 5 7600 logical CPU 5",
+  "idle_smt_sibling": 11,
+  "solver_timeout_s": 300,
+  "checker_timeout_s": 180,
+  "benchmark_plan_sha256": "2dda168fed678c170e1368bb1525dce22a55b90d488a81a9d2a645013fd7e828",
+  "study_design": {
+    "order_seeds": [
+      409801,
+      409802,
+      409803
+    ],
+    "order_widths": [
+      18,
+      20,
+      26,
+      29
+    ],
+    "crossover_widths": [
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "crossover_seed_base": 702300,
+    "crossover_thirds": [
+      0,
+      2
+    ],
+    "multi_witness_seed": 591812,
+    "multi_witness_widths": [
+      17,
+      21,
+      25
+    ],
+    "intervals": [
+      {
+        "id": "short",
+        "widths": [
+          17,
+          18,
+          19,
+          20,
+          21
+        ],
+        "count": 65536,
+        "starts": [
+          1571,
+          64413
+        ],
+        "repetitions": 5
+      },
+      {
+        "id": "wide",
+        "widths": [
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "count": 8388608,
+        "starts": [
+          15013,
+          7900123
+        ],
+        "repetitions": 3
+      },
+      {
+        "id": "sustained",
+        "widths": [
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "count": 134217728,
+        "starts": [
+          310319,
+          113246883
+        ],
+        "repetitions": 3
+      }
+    ]
+  },
+  "crossover_rule_sha256": "c575e794e820dd9734253436a59f6994b87b776f4fde83955a8517265e61de14",
+  "frobenius_solve_times_sha256": "80d8053a262c5b50b03fc1a99fb57bcbce9e0eebfe920c0a18e66231f33d1b7f",
+  "trial_binaries": {
+    "crossover": "9bd92bf6ce251f4fc42a53dd487adec348e22017ee67ac77891f0fadf593e405",
+    "search-order": "10f6be7bce02f448ba19215ecb87902cfcc736291eae7c35a3eae24fb75bed7b"
+  },
+  "chart_source_sha256": "093c62f14e398e55eb31ee9eebd019a79d3c61b87f7065c7463b1fa09f03aa1a",
+  "exports_sha256": {
+    "public-solves.csv": "ff3742ae88ff904dbec1f9403864ab385e22e1839a3fabeb184e120cce76b1fe",
+    "controls-and-fresh.csv": "a7fa9cbd1544a5d88c9cb9ac54da64869f6dd92553663901dee0e3c754a5838c",
+    "fixed-work.csv": "551033131ddb5563c499cd5548805e79932479332efc44a16e4a31d0c4869b3f",
+    "fresh-order.json": "188487abf1ba8c37ba83e5831a0d55a9d53fc80447c2045bcb55239e0d565d37",
+    "fresh-crossover.json": "6c24be9998decc9901650e340bc0fda25e79639026bee597bcd25b67c7361555"
+  },
+  "source_hashes": [
+    "25517140b83a6a886ab7bd7c02f951dac2e370657cc06858a77b03a700f8a080  src/circuit/circuit.hpp",
+    "71bbb2c16f91e627018b53f382ba4a4f0779c61c7ef2988468927165f0f665cc  src/circuit/command.cpp",
+    "8341450e3d424c95306b148b8ae8098bd8f7fa1dd4578acd62cc7f3fd4025eae  src/circuit/command.hpp",
+    "ad88aa2671a2078731ee3845996a1b6fc138fadc418fa3b6696b136051cbaaba  src/circuit/packed.cpp",
+    "4a99445309dd24403b07a5184dfaec059cf97738394a74773b80143682095d8d  src/circuit/recover.cpp",
+    "406f0ab06d470687865defe2b1fa4af40897d49f33e7b6b13aada3116feff11e  src/circuit/recover.hpp",
+    "7e5a6e931ca5c22b6de8920ca9effcdc0962e70c1a459fbf58be082be5cdeeb5  src/main.cpp"
+  ],
+  "dataset_protocol": "Counts and offsets are counter coordinates. The order maps those counters to input values.",
+  "historic_intervals": "Prior 296 measured intervals used CPU 2 or 3 and a fixed locality schedule. Fresh series use CPU 5.",
+  "coverage": {
+    "cnf-ascending": 32,
+    "cnf-bit-reversed": 32,
+    "aig-ascending": 32,
+    "aig-bit-reversed": 32
+  },
+  "fingerprints_passed": 664
+}

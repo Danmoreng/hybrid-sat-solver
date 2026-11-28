@@ -66,6 +66,9 @@ struct PackedInterval {
 enum class PackedFusion { off, majority, parity3, both, select, lut3 };
 enum class PackedCodegen { off, automatic, avx2, avx512 };
 enum class PackedOrder { automatic, grouped, source, locality, reuse };
+inline constexpr std::array packed_order_names{"auto", "grouped", "source", "locality", "reuse"};
+enum class PackedSearchOrder { ascending, bit_reversed };
+inline constexpr std::array packed_search_order_names{"ascending", "bit-reversed"};
 
 struct RecoveredTernary {
     Signal output;
@@ -93,6 +96,9 @@ struct PackedPolicy {
     PackedFusion aig_fusion = PackedFusion::off;
     PackedCodegen codegen = PackedCodegen::off;
     PackedOrder order = PackedOrder::automatic;
+    PackedSearchOrder search_order = PackedSearchOrder::ascending;
+    bool interval_production_policy = false;
+    bool early_aig_codegen = false;
     bool codegen_forward = false;
     std::optional<std::size_t> codegen_residents;
     std::optional<std::size_t> codegen_bases;
@@ -148,13 +154,17 @@ struct PackedStats {
     bool folded_parity = false;
     std::size_t interval_hits = 0;
     std::uint64_t interval_checksum = 0xcbf29ce484222325ULL;
-    std::vector<std::size_t> interval_inputs;
+    std::vector<std::size_t> counter_inputs;
+    PackedSearchOrder search_order = PackedSearchOrder::ascending;
+    PackedOrder gate_schedule = PackedOrder::source;
+    std::optional<std::size_t> witness_counter;
     double forecast_seconds = 0, sampled_assignments_per_second = 0;
     std::size_t budget_ms = 0;
     std::size_t budget_limit_ms = 0;
     bool frontier_budget = false;
     std::string_view stop;
 };
+bool packed_avx512_codegen_available();
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, PackedStats& stats,
                                                PackedLimit limit, PackedKernel kernel = PackedKernel::graph,
                                                const PackedPolicy& policy = {},

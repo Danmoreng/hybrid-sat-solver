@@ -10,6 +10,9 @@ namespace circuit {
 struct PreparationStats {
     bool timing = false;
     bool packed_solve = false;
+    bool early_aig_crossover = false;
+    bool skip_auto_aig_cuts = false;
+    bool early_aig_codegen = false;
     bool measured = false;
     double read_seconds = 0;
     double query_seconds = 0;

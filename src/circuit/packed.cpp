@@ -480,6 +480,8 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool timed = mode >= PackedLimit::timed;
     const auto& interval = policy.interval;
     stats.requested_kernel = kernel;
+    stats.search_order = policy.search_order;
+    const bool production_interval = interval && policy.interval_production_policy;
     const auto started = timed || policy.progress ? Clock::now() : Clock::time_point{};
     const bool ryzen_frontier = adaptive && policy.ryzen_profile && graph.nodes.size() >= 30'000;
     const auto profile_support = ryzen_frontier ? 26 : 20;
@@ -565,7 +567,9 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         stats.stop = "interval_out_of_range";
         return std::nullopt;
     }
-    if (interval) stats.interval_inputs = free;
+    // Counter bits address the same free inputs during filling and witness reconstruction.
+    if (policy.search_order == PackedSearchOrder::bit_reversed) std::ranges::reverse(free);
+    if (diagnose) stats.counter_inputs = free;
     const auto first_assignment = interval ? interval->begin : 0;
     const auto end_assignment = interval ? interval->begin + interval->count : assignments;
     const auto first_block = first_assignment / (64 * words) * words;
@@ -581,11 +585,12 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         codegen = PackedCodegen::off;
 #ifdef CIRCUIT_PACKED_CODEGEN
         std::size_t codegen_support = 26;
-        if (policy.frontier_deadline) {
+        if (policy.frontier_deadline || production_interval) {
             // The fused frontier profiles repay code generation earlier on large circuits.
             if (policy.aig_fusion != PackedFusion::off) codegen_support = 20;
             else if (!fused.empty()) codegen_support = 18;
         }
+        if (policy.early_aig_codegen) codegen_support = 18;
         if (adaptive && free.size() >= codegen_support && graph.nodes.size() >= 60'000) {
             const bool choose_avx512 = (kernel == PackedKernel::adaptive || is_avx512(kernel)) &&
                                        have_avx512 && !policy.disable_avx512;
@@ -623,7 +628,8 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool frontier = adaptive && policy.frontier_deadline && !interval && free.size() >= 27 &&
                           graph.nodes.size() >= 60'000 && compile_code;
     if (policy.frontier_deadline && !apply_budget(frontier)) return std::nullopt;
-    const auto aig_fusion = interval || (adaptive && free.size() >= 18 && graph.nodes.size() >= 30'000)
+    const auto aig_fusion = (interval && !production_interval) ||
+                            (adaptive && free.size() >= 18 && graph.nodes.size() >= 30'000)
         ? policy.aig_fusion : PackedFusion::off;
     // Short searches and ordinary callers keep the existing setup cost.
     const bool tuned_codegen = compile_code && codegen == PackedCodegen::avx512 && policy.ryzen_profile &&
@@ -637,6 +643,10 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     }
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
                              aig_fusion != PackedFusion::off;
+    if (materialize) {
+        stats.gate_schedule = plan_order == PackedOrder::automatic
+            ? (grouped ? PackedOrder::grouped : PackedOrder::source) : plan_order;
+    }
     bool simd = stats.avx2 || stats.avx512;
     stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
@@ -820,6 +830,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
                 const int variable = static_cast<int>(free[i] + 1);
                 model[free[i]] = (assignment >> i) & 1 ? variable : -variable;
             }
+            stats.witness_counter = assignment;
             stats.stop = "hit";
             return model;
         }
@@ -828,6 +839,15 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     return std::nullopt;
 }
 }  // namespace
+
+bool packed_avx512_codegen_available() {
+#if defined(CIRCUIT_PACKED_CODEGEN) && defined(CIRCUIT_PACKED_X86)
+    static const bool available = __builtin_cpu_supports("avx512f") && avx512_state_enabled();
+    return available;
+#else
+    return false;
+#endif
+}
 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
                                                 std::size_t& batches, bool wide) {

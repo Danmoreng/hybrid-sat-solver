@@ -452,6 +452,113 @@ def packed_intervals(exe, tmp):
         assert "begin=4294967291 count=5 hits=4" in last.stdout
 
 
+
+def ranked_outputs(outputs, order):
+    if order == "ascending" or len(outputs) == 1:
+        return outputs
+    bits = (len(outputs) - 1).bit_length()
+    return [outputs[int(f"{index:0{bits}b}"[::-1], 2)] for index in range(len(outputs))]
+
+
+def packed_search_orders(exe, tmp):
+    source = tmp / "search-order.aag"
+    args = [exe, "--aiger", "--copt=off", "--expect", "0=1", "--packed=timed"]
+
+    def circuit(width, accepted):
+        net = Aag(width)
+        terms = []
+        for value in accepted:
+            term = 1
+            for pin in range(width):
+                term = net.conjunction(term, 2 * (pin + 1) + int(not (value >> pin & 1)))
+            terms.append(term)
+        output = 0
+        for term in terms:
+            output = net.disjunction(output, term)
+        net.write(source, [output])
+
+    counter_sequence = (0, 4, 2, 6, 1, 5, 3, 7)
+    for bits in range(8):
+        circuit(3, [bits])
+        ordered = [value == bits for value in counter_sequence]
+        result = run([*args, "--packed-search-order=bit-reversed", "--packed-interval=0:8", source], {0})
+        assert result.stdout.strip() == fingerprint(ordered, 0, 8)
+        assert "c packed_input_order variables=3,2,1" in result.stderr
+
+    for width, fixed, accepted in ((0, None, [0]), (1, None, [1]), (3, None, [1, 4]),
+                                   (7, None, [5, 100]), (9, None, [3, 320]),
+                                   (10, 2, [7, 770]), (3, None, [])):
+        circuit(width, accepted)
+        effective_width = width - int(fixed is not None) if accepted else 0
+        free_pins = [pin for pin in range(1, width + 1) if pin != fixed] if accepted else []
+        assignments = [sum(((counter >> bit) & 1) << (pin - 1) for bit, pin in enumerate(free_pins))
+                       | (1 << (fixed - 1) if fixed else 0) for counter in range(1 << effective_width)]
+        flags = ["--assume", str(fixed)] if fixed else []
+        for order in ("ascending", "bit-reversed"):
+            expected_assignments = ranked_outputs(assignments, order)
+            outputs = [value in accepted for value in expected_assignments]
+            expected_pins = free_pins if order == "ascending" else free_pins[::-1]
+            stop = len(outputs)
+            intervals = {(0, stop), (max(0, stop - 3), min(stop, 3))}
+            if stop > 64:
+                intervals.add((57, min(stop - 57, 21)))
+            if stop > 512:
+                intervals.add((509, min(stop - 509, 19)))
+            for kernel, loop in (("graph", "original"), ("avx2-grouped", "incremental"),
+                                 ("avx512-ternary-grouped", "batched")):
+                command = [*args, *flags, f"--packed-search-order={order}", f"--packed-kernel={kernel}",
+                           f"--packed-loop={loop}"]
+                for begin, count in sorted(intervals):
+                    result = run([*command, f"--packed-interval={begin}:{count}", source], {0})
+                    assert result.stdout.strip() == fingerprint(outputs, begin, count)
+                    assert "c packed_input_order variables=" + ",".join(map(str, expected_pins)) + "\n" in result.stderr
+                answer = run([*command, source], {10 if accepted else 20})
+                if accepted:
+                    model = read_model(answer.stdout.splitlines(), width)
+                    actual = sum(int(model[var]) << (var - 1) for var in range(1, width + 1))
+                    assert actual == expected_assignments[outputs.index(True)]
+                    assert f"witness_counter={outputs.index(True)}" in answer.stderr
+                else:
+                    assert "stop=exhausted" in answer.stderr and "c packed_fallback " in answer.stderr
+
+    circuit(3, [1])
+    run([*args, "--packed-search-order=unknown", source], {2})
+    run([*args, "--packed-interval-policy=production", source], {2})
+    diagnostic = run([exe, "--aiger", "--copt=auto", "--expect", "0=1", "--frobenius=ryzen",
+                      "--packed-interval=0:8", source], {0})
+    production = run([exe, "--aiger", "--copt=auto", "--expect", "0=1", "--frobenius=ryzen",
+                      "--packed-interval=0:8", "--packed-interval-policy=production", source], {0})
+    assert diagnostic.stdout == production.stdout
+    assert "copt_decision mode=rewrite" in diagnostic.stderr
+    assert "copt_decision mode=off" in production.stderr
+
+    circuit(18, [(1 << 18) - 1])
+    crossover = [exe, "--aiger", "--copt=auto", "--expect", "0=1", "--frobenius=ryzen",
+                 "--packed-aig-fuse=auto", "--packed-codegen=auto", "--packed-interval-policy=production",
+                 "--packed-aig-crossover=early-jit", "--packed-interval=262107:37"]
+    expected = run([*crossover, source], {0})
+    assert "hits=1" in expected.stdout
+    assert "copt_decision mode=off" in expected.stderr
+    assert ("reason=small_cone" in expected.stderr or "reason=short_search" in expected.stderr)
+    forced = run([*crossover, "--packed-disable-avx512", source], {0})
+    assert forced.stdout == expected.stdout and "reason=short_search" in forced.stderr
+    custom = run([*crossover, "--packed-aig-luts=count", source], {0})
+    assert custom.stdout == expected.stdout and "reason=short_search" in custom.stderr
+
+    if sys.maxsize > 2**32:
+        net = Aag(32)
+        output = 1
+        for i in range(512):
+            output = net.conjunction(output, 2 * (1 + i % 32))
+        net.write(source, [output])
+        command = [exe, "--aiger", "--copt=off", "--expect", "0=1", "--frobenius=ryzen",
+                   "--packed-max-free=32", "--packed-budget-ms=200", "--packed-budget-mode=fixed"]
+        for order in ("ascending", "bit-reversed"):
+            answer = run([*command, f"--packed-search-order={order}", source], {10})
+            assert "stop=time_budget" in answer.stderr and "c packed_fallback " in answer.stderr
+            assert all(read_model(answer.stdout.splitlines(), 32).values())
+
+
 def generated_schedules(exe, tmp):
     source = tmp / "generated-schedules.aag"
     net = Aag(12)
@@ -635,6 +742,21 @@ def recovered_intervals(exe, tmp):
                                     "--packed-interval=5:21", source], {0})
                     assert measured.stdout.strip() == fingerprint(reference, 5, 21)
                     assert f"packed_input_order variables={free_vars}" in measured.stderr
+                    reversed_reference = ranked_outputs(reference, "bit-reversed")
+                    reversed_result = run([*args, "--cnf-recovery-index=compact-support", "--packed-fuse=both",
+                                           "--packed-search-order=bit-reversed", "--packed-interval=5:21", source], {0})
+                    assert reversed_result.stdout.strip() == fingerprint(reversed_reference, 5, 21)
+                    assert "packed_input_order variables=" + ",".join(free_vars.split(",")[::-1]) in reversed_result.stderr
+                    if any(reversed_reference):
+                        answer = run([*args, "--cnf-recovery-index=compact-support", "--packed-fuse=both",
+                                      "--packed-search-order=bit-reversed", source], {10})
+                        rank = reversed_reference.index(True)
+                        model_values = read_model(answer.stdout.splitlines(), formula.variables)
+                        assert f"witness_counter={rank}" in answer.stderr
+                        assert all(model_values[mapping[var]] == bool((rank >> bit) & 1)
+                                   for bit, var in enumerate(free[::-1]))
+                        model.write_text(answer.stdout)
+                        verify(source, model)
                     assert "fixed_inputs=2" in measured.stderr
                     assert "packed_fixed_inputs literals=" + ",".join(map(str, sorted(units))) in measured.stderr
                     renamed.clauses.append((-units[0],))
@@ -753,6 +875,7 @@ if __name__ == "__main__":
         packed_cases(args.candidate, temp)
         direct_aig_encoding(args.candidate, temp)
         packed_intervals(args.candidate, temp)
+        packed_search_orders(args.candidate, temp)
         generated_schedules(args.candidate, temp)
         direct_aig_fusion(args.candidate, temp)
         additional_aig_cuts(args.candidate, temp)
