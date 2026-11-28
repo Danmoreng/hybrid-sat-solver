@@ -2,6 +2,16 @@
 
 The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standard SAT status and witness lines. An optional binary DRAT trace covers the original CNF. The Python harness runs the candidate and upstream baselines on a single CPU, checks models and certificates independently, and keeps raw evidence.
 
+## Benchmarks
+
+The Ryzen 5 7600 series compares the opt-in `--frobenius=ryzen` profile, the frozen baseline, Kissat 4.0.4, and CryptoMiniSat 5.18.0. Local CNF comparisons use identical input bytes on one core. The published Frobenius results use a Ryzen 9 5950X.
+
+[![Four benchmark panels showing local SHA-256 CNF times, published CNF times, AIG times on both hosts, and verified outcomes on the mixed SAT/UNSAT suite](benchmarks/frobenius/ryzen7600-benchmarks.png)](benchmarks/frobenius/ryzen7600-benchmarks.svg)
+
+The Ryzen profile verified 26 of 32 cases in both SHA-256 formats. On the same local CNFs, Kissat verified 16 and CryptoMiniSat verified 13. On the mixed suite, the three solvers verified 29, 24, and 27 of 30 cases, respectively.
+
+[Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Reproduction guide](benchmarks/frobenius/ryzen7600-reproduce.md) · [CryptoMiniSat trials](benchmarks/frobenius/ryzen7600-cryptominisat-full.csv) · [Original Intel measurements](benchmarks/frobenius/final.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
+
 ## Build and test
 
 The local reference environment is Linux x86-64 with a recent kernel supporting pidfds. It uses a C/C++20 toolchain, Git, CMake, Ninja, Make, Python 3.10 or later, pkg-config, and the OpenSSL, zlib, and GMP development files. The bootstrap can fetch and extract the GMP development archive locally on Debian/Ubuntu when pkg-config cannot find GMP. Source downloads and builds use the pinned commits in [dependencies.lock.json](dependencies.lock.json).
@@ -162,8 +172,6 @@ The larger public comparison includes a [30-second development baseline](docs/pu
 
 The M13–M20 evaluation includes arithmetic equivalence, circuit recovery, and specialist scheduling. Its experiment reports include the verified baseline, structured comparisons and the 300-second public confirmation. [Performance measurement protocol](docs/performance-protocol.md)
 
-The public Frobenius benchmark campaign covers SHA-256 CNF and AIG inputs and a mixed SAT/UNSAT suite. The Ryzen 5 7600 report compares the opt-in `--frobenius=ryzen` profile with the frozen baseline and Kissat. [Original Intel measurements](benchmarks/frobenius/final.md) · [Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Reproduction guide](benchmarks/frobenius/ryzen7600-reproduce.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
-
 ### Proof format selection
 
 `--policy=adaptive --proof-format=auto` writes binary DRAT for an unscoped clausal query when the effective policy selects pure CDCL. It uses certified hybrid output for XOR or scoped DIMACS and supports decomposition proof bundles. The component checker accepts each of these formats. `--cdcl-chrono=backend` and `--cdcl-chrono=off` expose separate controls for the proof-format ablation. Search-time XOR propagation retains its stack-compatible backtracking.
@@ -252,3 +260,7 @@ The separate width comparison used CPU 1 and default CNF settings. On the origin
 python3 tools/bench/structure_compare.py --old /path/to/previous/hybrid-sat --cpu 4 --output results/cnf-analogue-repeat --analogue-manifest results/m12/analogue/instances.json
 python3 tools/bench/recovered_circuits.py --original results/m12/materialized/analogue/24-sha4-planted/query.cnf --cpu 1 --output results/cnf-width-repeat
 ```
+
+## License
+
+Hybrid SAT Solver is available under the [MIT License](LICENSE). Third-party benchmarks and dependencies carry their own licenses.

@@ -412,3 +412,20 @@ Local results use the Ryzen 5 7600. Published values are direct AIG times on the
 After both SHA series completed, Release and Debug each passed 12/12 CTest targets on the frozen binaries. Debug used the default sanitizer settings, with no environment override for leak detection. A checksum pass confirmed both candidate binaries, the Ryzen baseline, transferred Kissat, and the two frozen manifests after testing.
 
 On public SHA inputs, the Ryzen profile verified five more CNFs and six more AIGs than the Ryzen baseline. The same-build SIMD comparisons in M37–M38 support retaining AVX2 as the default. The identical-binary comparison in M34 measured a 2.28× Ryzen improvement over the Intel host at 12 bits. These results characterize this benchmark suite and measurement protocol.
+
+## CryptoMiniSat follow-up and overview figure
+
+The full follow-up used the pinned CryptoMiniSat 5.18.0 revision and binary hash listed in the pilot. Its CNF and mixed inputs match the M42 input hashes. Each instance ran in a new process on CPU 5 of the Ryzen 5 7600. The follow-up used the same core, limits, and verification protocols as M42 in a separate measurement session.
+
+For SHA CNF, CryptoMiniSat used `--threads 1 --verb 0 --seed 0`. The runner checked models against the original DIMACS and independently recomputed the digest. CryptoMiniSat verified all cases through 13 bits. The 13-bit case took 298.160 s. The 14-, 15-, and 16-bit cases reached the 300 s limit and the remaining cases were skipped by the three-timeout rule.
+
+For the mixed suite, the solver used one thread, its default seed 0, quiet output, and binary XLRUP proof output (`--xlrup 2`). The verifier accepted ten UNSAT proofs and checked seventeen SAT models. `sha256_64r_k16_sat` and `sha256_64r_k20_sat` reached the shared 1 GiB proof-size limit after 24.063 and 28.043 s, respectively. `sha256_64r_k16_unsat` reached the 30 s solver limit. The runner resumed from saved trials after recording the first proof-size limit. Both segments used the same solver, checker, and resource limits.
+
+| CryptoMiniSat suite | Verified | Timeouts | Proof-size limits | Skipped | PAR-2, s |
+|---|---:|---:|---:|---:|---:|
+| Public SHA CNF, 300 s | 13/32 | 3 | 0 | 16 | 12,324.950 |
+| Mixed CNF, 30 s | 27/30 | 1 | 2 | 0 | 195.047 |
+
+Every unverified mixed result contributes 60 s to PAR-2. The mixed-suite scores for the Ryzen profile and Kissat come from M42. The Frobenius, Kissat, and CryptoMiniSat reference values at the top right come from Luke Hutchison's CNF results on the Ryzen 9 5950X. The AIG panel uses the published direct AIG results and the two local AIG profiles.
+
+[README figure (SVG)](ryzen7600-benchmarks.svg) · [CryptoMiniSat trials](ryzen7600-cryptominisat-full.csv) · [Published reference values](published-5950x-sha.csv) · [Upstream benchmark table](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)

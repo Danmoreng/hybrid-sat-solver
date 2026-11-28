@@ -71,3 +71,22 @@ python3 tools/bench/frobenius_ryzen_summary.py "$out/final-trials.csv" --against
 ```
 
 Repeat the same command in the same output directory to resume. SHA variants skip higher widths after three consecutive timeouts. SHA timeouts and rule-skipped cases contribute 600 s to PAR-2. Mixed-suite timeouts contribute 60 s. An interrupted attempt with no result record is retried on resumption.
+
+## CryptoMiniSat extension and README figure
+
+Build CryptoMiniSat 5.18.0 from the dependency lock with `tools/build_deps.py`. The runner's `cryptominisat` alias checks the local executable against the dependency build record. It runs one thread with seed 0 from the original CNF. SHA uses model and digest checks. The mixed suite requests a binary XLRUP proof and checks each UNSAT certificate with the pinned verifier. The shared 1 GiB output-file cap can end a run before 30 s. The mixed report records a proof-size limit separately from a timeout and charges the same PAR-2 penalty for each unverified result.
+
+```bash
+cms='cryptominisat cryptominisat'
+"${bench[@]}" cnf "$out/cms-full-cnf" --cpu "$SAT_CPU" --timeout 300 --repetitions 1 --stop 3 --variant "$cms"
+"${bench[@]}" mixed "$out/cms-full-mixed" --cpu "$SAT_CPU" --timeout 30 --repetitions 1 --variant "$cms"
+python3 tools/bench/frobenius.py export "$out/cms-trials.csv" "$out/cms-full-cnf" "$out/cms-full-mixed"
+```
+
+Render the figure from the checked-in trials and pinned reference values with Python 3.10 or later. The SVG renderer is only needed to update the README's PNG.
+
+```bash
+figure=benchmarks/frobenius/ryzen7600-benchmarks
+python3 tools/bench/ryzen_benchmark_chart.py "$figure.svg"
+rsvg-convert --width 2712 --output "$figure.png" "$figure.svg"
+```
