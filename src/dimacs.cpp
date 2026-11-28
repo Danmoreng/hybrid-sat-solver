@@ -1,5 +1,6 @@
 #include "dimacs.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <limits>
@@ -35,7 +36,7 @@ int integer(std::string_view token) {
     return value;
 }
 
-Cnf parse_dimacs(const auto& line_reader, bool native) {
+Cnf parse_dimacs(const auto& line_reader, bool native, bool reserve_literals) {
     Cnf cnf;
     int declared_clauses = -1;
     int clauses = 0;
@@ -59,6 +60,12 @@ Cnf parse_dimacs(const auto& line_reader, bool native) {
             declared_clauses = integer(count);
             if (cnf.variables < 0 || cnf.variables == std::numeric_limits<int>::max() || declared_clauses < 0) {
                 throw std::runtime_error("invalid DIMACS dimensions");
+            }
+            if (reserve_literals) {
+                // A clause declaration is untrusted. Limit the optimistic reservation to 8 MiB.
+                constexpr std::size_t literals_per_clause = 5, cap = 2'000'000;
+                cnf.literals.reserve(literals_per_clause *
+                    std::min(static_cast<std::size_t>(declared_clauses), cap / literals_per_clause));
             }
             continue;
         }
@@ -97,7 +104,7 @@ Cnf parse_dimacs(const auto& line_reader, bool native) {
 }
 }  // namespace
 
-Cnf read_dimacs(std::istream& input, bool native) {
+Cnf read_dimacs(std::istream& input, bool native, bool reserve_literals) {
     std::string line;
     auto result = parse_dimacs([&](std::string_view& row) {
         if (!std::getline(input, line)) {
@@ -105,14 +112,14 @@ Cnf read_dimacs(std::istream& input, bool native) {
         }
         row = line;
         return true;
-    }, native);
+    }, native, reserve_literals);
     if (!input.eof() || input.bad()) {
         throw std::runtime_error("could not read DIMACS input");
     }
     return result;
 }
 
-Cnf read_dimacs(std::string_view input, bool native) {
+Cnf read_dimacs(std::string_view input, bool native, bool reserve_literals) {
     return parse_dimacs([&](std::string_view& row) {
         if (input.empty()) {
             return false;
@@ -121,7 +128,7 @@ Cnf read_dimacs(std::string_view input, bool native) {
         row = input.substr(0, end);
         input.remove_prefix(end == std::string_view::npos ? input.size() : end + 1);
         return true;
-    }, native);
+    }, native, reserve_literals);
 }
 
 std::string read_dimacs_snapshot(std::istream& input) {

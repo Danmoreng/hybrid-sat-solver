@@ -66,7 +66,7 @@ constexpr auto usage =
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
     "CNF counting refutation: --counting=auto|off\n"
     "Direct AIG encoding: --aig-encode=lazy|eager\n"
-    "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
+    "Timing diagnostics: --timing [--cnf-io=legacy|reserved|buffered|buffered-reserved]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive|ryzen\n"
     "Specialist scheduling: --progress=legacy|always|bounded\n"
@@ -184,7 +184,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
     }
     try {
         SolveOptions options;
-        bool timing = false, buffered = false, lazy_aig_encoding = true;
+        bool timing = false, buffered = false, reserve_literals = false, lazy_aig_encoding = true;
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
         auto progress = policy::ProgressMode::legacy;
@@ -262,8 +262,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto value = token.substr(token.find('=') + 1);
                 if (value != "lazy" && value != "eager") throw std::runtime_error("unknown direct AIG encoding mode");
                 lazy_aig_encoding = value == "lazy";
-            } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
-                buffered = token == "--cnf-io=buffered";
+            } else if (token.starts_with("--cnf-io=")) {
+                const auto mode = token.substr(token.find('=') + 1);
+                if (mode != "legacy" && mode != "reserved" && mode != "buffered" && mode != "buffered-reserved") {
+                    throw std::runtime_error("unknown CNF reader mode");
+                }
+                buffered = mode.starts_with("buffered");
+                reserve_literals = mode.ends_with("reserved");
             } else if (token.starts_with("--packed-kernel=")) {
                 explicit_kernel = true;
                 const auto& kernels = circuit::packed_kernel_names;
@@ -767,14 +772,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         } else if (may_bind_certificate) {
             if (buffered) {
                 snapshot = read_dimacs_snapshot(input);
-                original = read_dimacs(std::string_view(snapshot), options.native);
+                original = read_dimacs(std::string_view(snapshot), options.native, reserve_literals);
             } else {
                 std::istringstream legacy(std::string(std::istreambuf_iterator<char>(input), {}));
-                original = read_dimacs(legacy, options.native);
+                original = read_dimacs(legacy, options.native, reserve_literals);
                 snapshot = std::move(legacy).str();
             }
+        } else if (buffered) {
+            const auto bytes = read_dimacs_snapshot(input);
+            original = read_dimacs(std::string_view(bytes), options.native, reserve_literals);
         } else {
-            original = read_dimacs(input, options.native);
+            original = read_dimacs(input, options.native, reserve_literals);
         }
         if (cnf_interval) {
             circuit::RecoveryStats stats;

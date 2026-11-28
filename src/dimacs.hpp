@@ -13,7 +13,7 @@ struct Cnf {
     std::vector<std::vector<int>> xors;
 };
 
-Cnf read_dimacs(std::istream& input, bool native = false);
-Cnf read_dimacs(std::string_view input, bool native = false);
+Cnf read_dimacs(std::istream& input, bool native = false, bool reserve_literals = false);
+Cnf read_dimacs(std::string_view input, bool native = false, bool reserve_literals = false);
 std::string read_dimacs_snapshot(std::istream& input);
 bool satisfies_cnf(const Cnf& formula, std::span<const int> model);
