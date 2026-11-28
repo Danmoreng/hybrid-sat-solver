@@ -114,7 +114,7 @@ Three same-core paired repeats on the public CNF ladder reproduced the 27-bit re
 |---|---:|---:|---:|---:|
 | Release | 11.018 | 0/3 | 75 s cap | — |
 | Support only | 9.785 | 0/3 | 75 s cap | — |
-| Fixed 60 s | 10.104 | 3/3 | 30.875 [30.307, 31.118] | 31.135 |
+| Fixed 60 s | 10.104 | 3/3 | 30.875 [30.307, 31.118] | 31.335 |
 | Forecast with 75 s caller allowance | 9.875 | 3/3 | 30.679 [30.398, 31.900] | 31.138 |
 
 Each successful 27-bit trial visited 104,299,008 assignments, including the final SIMD batch. Independent checkers and the SHA digest verified all six answers. The fixed-budget median evaluation time was 30.783 s, or 3.39 million assignments/s. Forecast trials sampled 2.86–2.92 million assignments/s at startup and received a 56.19 s effective packed limit. The support-only trials spent 15 s in packed search, visited about 50.6 million assignments and then entered the complete backend with about 60 s remaining. Peak RSS medians at 27 bits were 109,896 KiB for release, 108,816 KiB for support only, 26,712 KiB with the fixed budget and 28,596 KiB with the forecast budget.
@@ -129,3 +129,17 @@ python3 tools/bench/frobenius.py run cnf results/post-release/m47-repeat \
 ```
 
 The measured Release SHA-256 was `c688b9dd91131cde5e41927f1cc8cd5c182233abaa78fc98fab5070400964deb`. Release and ASan/UBSan passed all 12 targets, including budget parsing, the reserved wall allowance and upper-end interval arithmetic. The paired boundary trials are in `results/post-release/m47-budget.csv`.
+
+The development screen assigned each comparison to one physical core and kept its SMT sibling idle. Shards ran concurrently on distinct cores. Use these results for transfer and coverage, separate from the single-core paired medians above.
+
+| Fresh task | Forecast CNF (s) | Forecast AIG (s) | Stock / support-only outcomes |
+|---|---:|---:|---|
+| 26 bits, early | 2.54 | 2.70 | All verified |
+| 27 bits, early | 10.70 | 12.91 | Stock timed out in both formats. Support-only verified both. |
+| 27 bits, middle | 21.31 | 22.64 | All timed out |
+| 27 bits, late | 36.38 | 36.25 | All timed out |
+| 28 bits, early | 15.64 | 19.14 | All timed out |
+
+Both longer-budget variants verified all ten fresh lower-frontier representations. The public 27-bit AIG also verified under both larger budgets, in 34.78 s fixed and 33.95 s forecast. The public 29- and 31-bit tasks and fresh 30-bit middle and 32-bit late tasks timed out in both formats across all 28 sampled configurations. Fixed trials entered the backend about 60.07 s after command entry. Forecast trials entered at 54.00 s, leaving about 18 s of their nominal 72 s allowance. Under the larger budget both profiles still verified the pigeonhole UNSAT control with a proof. The difficult 16-bit SHA UNSAT control timed out with either profile at 30 s. The additional validated coverage justifies opt-in use. Default extension remains unsupported by this screen.
+
+Development records are in `results/post-release/m47-development-{lower,upper}.csv`. The corresponding run directories include exact flags, solver and checker times, fallback diagnostics, outcomes and peak RSS.
