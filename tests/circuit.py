@@ -257,7 +257,7 @@ def packed_cases(exe, tmp):
         run([*adaptive_args, f"--packed-max-free={invalid}", source], {2})
     extended_budget = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=2000", source], {10})
     assert extended_budget.stdout == extended.stdout and "budget_limit_ms=2000" in extended_budget.stderr
-    for invalid in ("199", "60001", "5s"):
+    for invalid in ("199", "285001", "5s"):
         run([*adaptive_args, f"--packed-budget-ms={invalid}", source], {2})
     fixed = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=60000", "--packed-budget-mode=fixed", source], {10})
     assert "budget_limit_ms=60000" in fixed.stderr
@@ -267,6 +267,14 @@ def packed_cases(exe, tmp):
     run([*adaptive_args, "--packed-budget-mode=fixed", source], {2})
     run([*adaptive_args, "--packed-wall-ms=1999", source], {2})
     run([*adaptive_args, "--packed-wall-ms=600001", source], {2})
+    run([*adaptive_args, "--packed-frontier", source], {2})
+    run([*adaptive_args, "--packed-frontier", "--packed-wall-ms=300000", "--packed-interval=0:1", source], {2})
+    adopted_ceiling = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=285000",
+                          "--packed-budget-mode=fixed", source], {10})
+    assert adopted_ceiling.stdout == extended.stdout and "budget_limit_ms=285000" in adopted_ceiling.stderr
+    narrow = run([*adaptive_args, "--packed-frontier", "--packed-wall-ms=300000", "--packed-max-free=32",
+                  "--packed-budget-ms=285000", "--packed-budget-mode=fixed", source], {10})
+    assert "budget_limit_ms=900 frontier_budget=0" in narrow.stderr and "c packed_fallback" in narrow.stderr
 
 
 def large_cnf_recovery(exe, tmp):

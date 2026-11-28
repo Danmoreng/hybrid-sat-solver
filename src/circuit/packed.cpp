@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <numeric>
 #include <tuple>
@@ -328,17 +329,14 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool timed = mode >= PackedLimit::timed;
     const auto& interval = policy.interval;
     stats.requested_kernel = kernel;
-    const auto started = timed ? Clock::now() : Clock::time_point{};
+    const auto started = timed || policy.progress ? Clock::now() : Clock::time_point{};
     const bool ryzen_frontier = adaptive && policy.ryzen_profile && graph.nodes.size() >= 30'000;
     const auto profile_support = ryzen_frontier ? 26 : 20;
-    stats.budget_limit_ms = adaptive
-        ? std::clamp(policy.max_budget_ms.value_or(PackedPolicy::default_budget_ms),
-                     PackedPolicy::min_budget_ms, PackedPolicy::supported_budget_ms)
-        : timed ? PackedPolicy::min_budget_ms : 0;
-    stats.budget_ms = stats.budget_limit_ms;
-    stats.max_free_inputs = adaptive ? std::min(policy.max_free_inputs.value_or(profile_support),
-                                                PackedPolicy::supported_free_inputs) : 17;
-    auto deadline = timed ? started + std::chrono::milliseconds(stats.budget_ms) : Clock::time_point::max();
+    const auto support_limit = std::min(policy.max_free_inputs.value_or(
+        policy.frontier_deadline ? PackedPolicy::supported_free_inputs : profile_support),
+        PackedPolicy::supported_free_inputs);
+    stats.max_free_inputs = adaptive ? support_limit : 17;
+    auto deadline = Clock::time_point::max();
     stats.words_per_batch = words;
     if (graph.outputs.size() != 1) {
         stats.stop = "output_count";
@@ -373,28 +371,37 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
     }
     stats.free_inputs = free.size();
-    if (ryzen_frontier && !policy.max_budget_ms && free.size() > 20) {
-        constexpr std::array<std::size_t, 6> ceilings{5000, 5000, 5000, 7000, 15000, 15000};
-        stats.budget_limit_ms = ceilings[std::min(free.size(), std::size_t{26}) - 21];
-        stats.budget_ms = stats.budget_limit_ms;
-        deadline = started + std::chrono::milliseconds(stats.budget_ms);
-    }
-    if (adaptive && policy.search_deadline && !interval) {
-        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-            *policy.search_deadline - started).count();
-        stats.budget_limit_ms = std::min(stats.budget_limit_ms,
-                                       static_cast<std::size_t>(std::max(std::chrono::milliseconds::rep{0}, remaining)));
-        stats.budget_ms = stats.budget_limit_ms;
-        if (stats.budget_ms < PackedPolicy::min_budget_ms) {
-            stats.stop = "wall_limit";
-            return std::nullopt;
+    const auto apply_budget = [&](bool frontier) {
+        stats.frontier_budget = frontier;
+        auto budget = timed ? PackedPolicy::min_budget_ms : 0;
+        if (adaptive) {
+            std::size_t ordinary = PackedPolicy::default_budget_ms;
+            if (ryzen_frontier && free.size() > 20) {
+                constexpr std::array<std::size_t, 6> ceilings{5000, 5000, 5000, 7000, 15000, 15000};
+                ordinary = ceilings[std::min(free.size(), std::size_t{26}) - 21];
+            }
+            if (frontier) {
+                budget = policy.max_budget_ms.value_or(PackedPolicy::supported_budget_ms);
+            } else if (policy.frontier_deadline) {
+                budget = std::min(ordinary, policy.max_budget_ms.value_or(ordinary));
+                stats.max_free_inputs = std::min(support_limit, static_cast<std::size_t>(profile_support));
+            } else {
+                budget = policy.max_budget_ms.value_or(ordinary);
+            }
+            budget = std::clamp(budget, PackedPolicy::min_budget_ms, PackedPolicy::supported_budget_ms);
         }
-        deadline = started + std::chrono::milliseconds(stats.budget_ms);
-    }
-    if (free.size() > stats.max_free_inputs) {
-        stats.stop = "free_inputs";
-        return std::nullopt;
-    }
+        const auto& wall = frontier ? policy.frontier_deadline : policy.search_deadline;
+        if (adaptive && wall && !interval) {
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(*wall - started).count();
+            budget = std::min(budget, static_cast<std::size_t>(std::max(std::chrono::milliseconds::rep{0}, remaining)));
+        }
+        stats.budget_ms = stats.budget_limit_ms = budget;
+        if (timed) deadline = started + std::chrono::milliseconds(budget);
+        if (timed && budget < PackedPolicy::min_budget_ms) stats.stop = "wall_limit";
+        else if (free.size() > stats.max_free_inputs) stats.stop = "free_inputs";
+        return stats.stop.empty();
+    };
+    if ((!policy.frontier_deadline || free.size() > support_limit) && !apply_budget(false)) return std::nullopt;
     if (graph.nodes.size() > max_nodes) {
         stats.stop = "nodes";
         return std::nullopt;
@@ -454,6 +461,10 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
 #else
     constexpr bool compile_code = false;
 #endif
+    // Reserve the longer allowance for wide searches with a viable generated route.
+    const bool frontier = adaptive && policy.frontier_deadline && !interval && free.size() >= 27 &&
+                          graph.nodes.size() >= 60'000 && compile_code;
+    if (policy.frontier_deadline && !apply_budget(frontier)) return std::nullopt;
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code;
     const bool simd = stats.avx2 || stats.avx512;
     stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
@@ -470,6 +481,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
     }
 #endif
+    if (frontier && !stats.generated_bytes && !apply_budget(false)) return std::nullopt;
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
     const Signal root = materialize ? plan.root : graph.outputs.front();
     stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
@@ -478,6 +490,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
         values[free[i] + 1].fill(columns[i]);
     }
+    auto next_progress = started + std::chrono::seconds(3);
     for (std::size_t block = first_block; block < limit; block += words) {
         if (timed && !interval && Clock::now() >= deadline) {
             stats.stop = "time_budget";
@@ -536,12 +549,19 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             }
         }
         if (diagnose) stats.evaluation_seconds += std::chrono::duration<double>(Clock::now() - eval_start).count();
+        if (policy.progress && stats.batches % 65536 == 0 && Clock::now() >= next_progress) {
+            const auto now = Clock::now();
+            const auto elapsed = std::chrono::duration<double>(now - started).count();
+            std::fprintf(stderr, "c packed_progress seconds=%.3f assignments=%zu eval_seconds=%.3f\n",
+                         elapsed, stats.assignments, stats.evaluation_seconds);
+            next_progress = now + std::chrono::seconds(3);
+        }
         if (adaptive && !interval && stats.batches >= 32 && !stats.forecast_seconds && stats.evaluation_seconds > 0) {
             stats.sampled_assignments_per_second = stats.assignments / stats.evaluation_seconds;
             stats.forecast_seconds = assignments / stats.sampled_assignments_per_second;
-            if (!policy.fixed_budget) {
+            if (!policy.fixed_budget || (policy.frontier_deadline && !stats.frontier_budget)) {
                 double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
-                if (policy.search_deadline) {
+                if (policy.search_deadline || policy.frontier_deadline) {
                     const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
                     const auto remaining = (assignments - stats.assignments) / stats.sampled_assignments_per_second;
                     estimate_ms = elapsed + remaining * 1500 + 20;
