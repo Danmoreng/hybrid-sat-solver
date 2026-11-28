@@ -27,6 +27,7 @@ CNF = ["--policy=adaptive-pivot", "--proof-format=auto-binary", "--xor-split=roo
        "--cdcl-chrono=backend", "--local-search=adaptive"]
 MEMORY = 8 * 1024**3
 FILE = 1024**3
+CMS_SHA = ["--threads", "1", "--verb", "0", "--seed", "0"]
 
 
 def record(path, value):
@@ -62,7 +63,7 @@ def check_digest(case, witness):
     need(hashlib.sha256(message).hexdigest() == case["digest"], f"incorrect SHA-256 digest for {witness}")
 
 
-def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
+def sha_case(case, binary, flags, directory, timeout, cpu, kissat, *, cryptominisat=False):
     directory.mkdir(parents=True, exist_ok=True)
     source = Path(case["path"])
     aiger = source.suffix == ".aig"
@@ -81,7 +82,12 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
     remaining = timeout - (time.monotonic() - started)
     if remaining <= 0:
         return dict(event="TIMEOUT", conversion=conversion, wall_seconds=time.monotonic() - started)
-    command = [binary, "-q", formula] if kissat else [binary, *(AIG if aiger else CNF), *flags, *assumptions, source]
+    if kissat:
+        command = [binary, "-q", formula]
+    elif cryptominisat:
+        command = [binary, *CMS_SHA, source]
+    else:
+        command = [binary, *(AIG if aiger else CNF), *flags, *assumptions, source]
     process = execute(command, directory, "solver", remaining, MEMORY, cpu, file_bytes=FILE)
     wall = time.monotonic() - started
     output = directory / process["stdout"]
@@ -125,9 +131,13 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
                 digest=digest_status, checker_seconds=check_s, total_seconds=wall + check_s)
 
 
-def mixed_case(case, binary, flags, directory, timeout, cpu, kissat, tools):
-    profile = "kissat" if kissat else "adaptive-structured-gated"
-    tool = "kissat" if kissat else "candidate"
+def mixed_case(case, binary, flags, directory, timeout, cpu, kissat, tools, *, cryptominisat=False):
+    if cryptominisat:
+        profile, tool = "cms-default", "cryptominisat"
+    elif kissat:
+        profile, tool = "kissat", "kissat"
+    else:
+        profile, tool = "adaptive-structured-gated", "candidate"
     selected = dict(tools, **{tool: dict(path=str(binary), sha256=sha256(Path(binary)))})
     attempts = [directory, *sorted(directory.parent.glob(directory.name + "-retry*"))]
     if attempts[-1].exists():
@@ -176,11 +186,11 @@ def variants(specs, manifest, tools=None):
         need(name.replace("-", "").replace("_", "").isalnum() and name not in selected, f"invalid variant {name}")
         need(words, f"missing binary for {name}")
         alias = words[0]
-        if alias == "kissat-local":
-            need(len(words) == 1, "the locally built Kissat variant takes no flags")
+        if alias in {"kissat-local", "cryptominisat"}:
+            need(len(words) == 1, f"the {alias} variant takes no extra flags")
             if tools is None:
                 tools, _ = artifacts(CANDIDATE)
-            artifact = tools["kissat"]
+            artifact = tools["kissat" if alias == "kissat-local" else alias]
             binary = Path(artifact["path"]).resolve()
             digest = artifact["sha256"]
         else:
@@ -193,6 +203,8 @@ def variants(specs, manifest, tools=None):
                 need(digest == manifest["kissat"]["binary_sha256"] and len(words) == 1, "wrong Kissat configuration")
         selected[name] = dict(binary=str(binary), sha256=digest, flags=words[1:],
                               kissat=binary == KISSAT or alias == "kissat-local")
+        if alias == "cryptominisat":
+            selected[name]["cryptominisat"] = True
     return selected
 
 
@@ -203,6 +215,9 @@ def run(args, manifest):
         need(sha256(Path(case["path"])) == case["unpacked_sha256"], f"wrong input for {case['id']}")
     tools = artifacts(CANDIDATE)[0] if args.track == "mixed" else None
     selected = variants(args.variant, manifest, tools)
+    if any(variant.get("cryptominisat") for variant in selected.values()):
+        need(all(Path(case["path"]).suffix == ".cnf" and not case.get("assumptions") for case in rows),
+             "CryptoMiniSat requires plain CNFs without separate assumptions")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     config = dict(track=args.track, cpu=args.cpu, timeout=args.timeout, repetitions=args.repetitions,
@@ -236,7 +251,11 @@ def run(args, manifest):
                     variant = selected[name]
                     trial = directory / str(repetition)
                     argv = (case, variant["binary"], variant["flags"], trial, args.timeout, args.cpu, variant["kissat"])
-                    row = mixed_case(*argv, tools) if tools else sha_case(*argv)
+                    cryptominisat = variant.get("cryptominisat", False)
+                    if tools is None:
+                        row = sha_case(*argv, cryptominisat=cryptominisat)
+                    else:
+                        row = mixed_case(*argv, tools, cryptominisat=cryptominisat)
                     record(summary, row)
                     print(case["id"], name, repetition, row["event"], row["wall_seconds"], flush=True)
                 need(row["event"] in {"SOLVED", "TIMEOUT", "SKIPPED"}, f"failed validation or run at {summary}")
@@ -296,7 +315,7 @@ def main():
     measure.add_argument("cases", nargs="*")
     measure.add_argument("--cases-file", type=Path, help="manifest of derived or synthetic control cases")
     measure.add_argument("--variant", action="append", required=True, metavar="'NAME BINARY [FLAGS]'",
-                         help="binary path or alias: candidate, reference, kissat, kissat-local")
+                         help="binary path or alias: candidate, reference, kissat, kissat-local, cryptominisat")
     measure.add_argument("--cpu", type=int, default=4)
     measure.add_argument("--timeout", type=float, default=10)
     measure.add_argument("--repetitions", type=int, default=3)
