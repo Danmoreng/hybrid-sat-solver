@@ -7,9 +7,23 @@
 
 namespace circuit {
 
+struct PreparationStats {
+    bool timing = false;
+    bool packed_solve = false;
+    bool measured = false;
+    double read_seconds = 0;
+    double query_seconds = 0;
+    double optimize_seconds = 0;
+    Mode selected = Mode::off;
+    std::string_view reason{};
+    std::size_t free_inputs = 0;
+    std::size_t live_gates = 0;
+};
+
 struct Command {
     bool enabled = false;
     bool compile_only = false;
+    bool auto_mode = false;
     Mode mode = Mode::off;
     std::filesystem::path miter;
     std::filesystem::path view;
@@ -23,7 +37,8 @@ struct Command {
 
     bool parse(std::string_view arg, int& index, int argc, char** argv);
     void validate(const char* input, const char* proof) const;
-    Graph prepare(std::istream& left, std::span<const int> assumptions, Stats& stats) const;
+    Graph prepare(std::istream& left, std::span<const int> assumptions, Stats& stats,
+                  PreparationStats& preparation) const;
     void emit(const Graph& graph, const Cnf& formula) const;
 };
 

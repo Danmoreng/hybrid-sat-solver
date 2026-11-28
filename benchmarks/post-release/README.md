@@ -46,3 +46,32 @@ python3 tools/bench/frobenius.py export "$out/m44-trials.csv" "$out/m44-reader" 
 ```
 
 The local CSV retains individual runs, checker time, and peak RSS. For public 8 bits, reader times ranged from 60.301 to 71.671 ms and stock times from 191.718 to 232.090 ms. At 12 bits, the ranges were 59.968–62.349 ms and 193.732–194.986 ms, respectively.
+
+## M45 · Automatic rewriting · Opt-in
+
+Use `--frobenius=ryzen --copt=auto` for direct packed AIG solves. The policy chooses rewrite when the query has at least 19 unassigned live inputs and 120,000 live gates. The output cone and input assumptions determine the thresholds. Explicit selections retain precedence. Automatic mode uses rewrite for compile, artifact, proof and miter requests. Use `--timing` to separate reading, query construction, optimization, encoding and packed evaluation.
+
+Five rotated repeats per case on the same binary put automatic mode within 10% of the better forced median on 25 of 26 cases. The median ratio was 1.005. The worst case was the public two-bit input at 16.08 ms versus 14.31 ms with forced rewrite. On the public 18-bit input, automatic mode ran 8.6% slower than forced rewrite. A fresh 18-bit SHA case favored off by 1.20×, as did both 18-input adder/MUX circuits. All 408 comparison and timing trials verified. Release and ASan/UBSan passed 12/12 targets.
+
+| Public AIG | Off (ms) | Rewrite (ms) | Auto (ms) | Paired auto / faster (median and range) |
+|---|---:|---:|---:|---:|
+| 2 bits | 15.37 | 14.31 | 16.08 | 1.124 [1.065, 1.194] |
+| 8 bits | 16.48 | 61.50 | 16.91 | 1.020 [0.975, 1.087] |
+| 12 bits | 16.74 | 61.34 | 16.85 | 1.019 [0.987, 1.028] |
+| 17 bits | 73.20 | 97.58 | 73.17 | 1.005 [0.993, 1.051] |
+| 18 bits | 140.47 | 129.79 | 140.90 | 1.080 [1.032, 1.098] |
+| 19 bits | 269.26 | 221.58 | 223.33 | 0.998 [0.994, 1.027] |
+| 20 bits | 273.82 | 205.45 | 206.42 | 1.009 [0.974, 1.048] |
+| 21 bits | 793.06 | 559.47 | 554.67 | 0.987 [0.980, 1.052] |
+
+In separate 12-bit diagnostic runs, automatic mode spent 3.80 ms reading, 1.75 ms constructing the query, 3.07 ms optimizing, 1.46 ms encoding and 1.78 ms evaluating. Forced rewrite increased optimization to 48.40 ms and reduced evaluation to 1.24 ms. At 20 bits, automatic mode spent 3.81, 1.81, 50.06, 1.21 and 136.29 ms in those phases. Forced off spent 247.26 ms in evaluation.
+
+```bash
+python3 tools/bench/frobenius.py run aig results/post-release/m45-repeat \
+  2 8 12 14 16 17 18 19 20 21 --cpu 5 --timeout 10 --repetitions 5 \
+  --variant 'off candidate --frobenius=ryzen --copt=off' \
+  --variant 'rewrite candidate --frobenius=ryzen --copt=rewrite' \
+  --variant 'auto candidate --frobenius=ryzen --copt=auto'
+```
+
+The measured Release binary SHA-256 was `81d1be76229173b8c7f3897ff6233341a2f24cca8d2de87007eb317762489dd6`. Raw records are in `results/post-release/m45-auto-trials.csv`. The separate forced-only comparison is in `m45-forced-trials.csv`.

@@ -1,5 +1,6 @@
 #include "circuit/circuit.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <initializer_list>
 #include <stdexcept>
@@ -81,6 +82,22 @@ Graph query(const Graph& left, const Graph* right,
     }
     result.outputs.push_back(root);
     return result;
+}
+
+std::vector<bool> input_support(const Graph& graph, std::size_t* live_gates) {
+    std::vector<bool> live(graph.nodes.size());
+    live[graph.outputs.front() / 2] = true;
+    for (std::size_t i = graph.nodes.size(); i-- > graph.inputs + 1;) {
+        if (live[i]) {
+            const auto& [op, args] = graph.nodes[i];
+            for (std::size_t j = 0; j < num_args(op); ++j) live[args[j] / 2] = true;
+        }
+    }
+    if (live_gates) {
+        *live_gates = std::count(live.begin() + graph.inputs + 1, live.end(), true);
+    }
+    live.resize(graph.inputs + 1);
+    return live;
 }
 
 Cnf encode(const Graph& graph, bool assert_output) {

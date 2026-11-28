@@ -168,6 +168,27 @@ def binary_parser(exe, tmp):
     assert "s VERIFIED UNSAT" in verified.stdout
 
 
+def automatic_rewrite(exe, tmp):
+    src, cnf, proof = (tmp / name for name in ("auto.aag", "auto.cnf", "auto.proof"))
+    net = Aag(24)
+    root = net.conjunction(2, 4)
+    net.write(src, [root])
+    command = [exe, "--aiger", "--frobenius=ryzen", "--expect", "0=1", "--assume", "1"]
+    chosen = run([*command, "--copt=rewrite", "--copt=auto", "--timing", src], {10})
+    assert "mode=off reason=short_search free_inputs=1 live_gates=2" in chosen.stderr
+    assert "c circuit_seconds read=" in chosen.stderr
+    forced = run([*command, "--copt=auto", "--copt=rewrite", src], {10})
+    assert "c copt_decision" not in forced.stderr
+    model = read_model(chosen.stdout.splitlines(), 24)
+    assert query_value(read_aiger(src), None, [(0, True)], [1], [model[i] for i in range(1, 25)])
+    compiled = run([*command, "--copt=auto", "--compile-only", "--emit-cnf", cnf, src], {0})
+    assert "mode=rewrite reason=query_contract" in compiled.stderr
+    net.write(src, [net.conjunction(root, root ^ 1)])
+    proved = run([*command, "--copt=auto", "--proof", proof, "--emit-cnf", cnf, src], {20})
+    assert "mode=rewrite reason=query_contract" in proved.stderr
+    check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+
 def packed_cases(exe, tmp):
     # The only satisfying assignment in the free low byte is in the last 64-lane batch.
     net = Aag(20)
@@ -419,4 +440,5 @@ if __name__ == "__main__":
         arithmetic_miters(args.candidate, temp)
         parser(args.candidate, temp)
         binary_parser(args.candidate, temp)
+        automatic_rewrite(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

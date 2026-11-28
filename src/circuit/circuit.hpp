@@ -109,6 +109,7 @@ void write_view(const Graph& graph, std::ostream& out);
 Graph query(const Graph& left, const Graph* right,
             std::span<const std::pair<std::size_t, bool>> expected, std::span<const int> assumptions);
 Graph optimize(const Graph& graph, Mode mode, Stats& stats);
+std::vector<bool> input_support(const Graph& graph, std::size_t* live_gates = nullptr);
 Cnf encode(const Graph& graph, bool assert_output);
 void write_cnf(const Cnf& cnf, std::ostream& out);
 

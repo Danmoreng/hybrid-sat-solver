@@ -79,7 +79,7 @@ python3 tools/bench/report.py --run-dir results/m35-native
 
 `--aiger` accepts combinational ASCII `.aag` and binary `.aig`, including complemented edges, sparse ASCII IDs and reordered acyclic AND definitions. Latches and nonzero property sections are rejected. Inputs and outputs are matched by their order in the file. Repeated `--expect INDEX=BIT` flags assert zero-based outputs. `--miter RIGHT` asks whether any outputs differ for a shared input. Repeated `--assume LIT` flags restrict the one-based primary inputs. A SAT witness contains exactly those primary inputs.
 
-The `--copt` profiles are `off`, `hash`, `rewrite` and `sweep`. The off profile still limits the encoding to the asserted output cone. All modes accept `--emit-view`, `--emit-aig` and `--emit-cnf` to preserve intermediate representations. Use `--compile-only` with an output artifact to stop after translation.
+The `--copt` profiles are `off`, `hash`, `rewrite`, `sweep` and `auto`. With `--frobenius=ryzen --copt=auto`, ordinary packed AIG solving chooses based on the live output cone and free inputs. Automatic mode uses rewrite for compilation, artifacts, miters and proofs. The off profile still limits the encoding to the asserted output cone. All modes accept `--emit-view`, `--emit-aig` and `--emit-cnf` to preserve intermediate representations. Use `--compile-only` with an output artifact to stop after translation.
 
 ```sh
 build/release/hybrid-sat --aiger --copt=rewrite --miter right.aag \

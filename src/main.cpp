@@ -34,7 +34,7 @@ constexpr auto usage =
     "Usage: hybrid-sat [--xor=off|extract|root|rebuild|trail|pivot|pivot-sparse|pivot-auto] [--native-xor] "
     "[--assume LIT] [--proof FILE] [--proof-format=drat|xor|xor-binary|auto|auto-binary] INPUT\n"
     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
-    "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+    "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep|auto] (--expect INDEX=BIT | --miter FILE)\n"
     "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped|avx512|avx512-grouped\n"
     "Ternary evaluation: --packed-kernel=avx512-ternary-grouped|avx512vl-ternary-grouped\n"
     "Packed diagnostics: --packed-interval=START:COUNT (AIGER) [--packed-disable-avx512]\n"
@@ -400,6 +400,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (circuit_input.enabled && options.native) {
             throw std::runtime_error("choose either native CNF-XOR or AIGER");
         }
+        if (circuit_input.auto_mode && !aiger) {
+            throw std::runtime_error("--copt=auto requires AIGER input");
+        }
         const bool scoped_dimacs = options.native || (!circuit_input.enabled && !options.assumptions.empty());
         if (options.degree_two && !explicit_xor && !selection) {
             options.mode = parity::Mode::root;
@@ -441,6 +444,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         double packed_seconds = 0;
         bool packed_attempted = false;
         if (circuit_input.enabled) {
+            const bool use_packed = aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
+                                    !explicit_decomposition && !force_hybrid;
+            circuit::PreparationStats preparation{
+                .timing = timing,
+                .packed_solve = use_packed && adaptive_frobenius && !options.proof && !packed_policy.interval,
+            };
             anf::System equations;
             circuit::Graph query_graph;
             if (native_xnf) {
@@ -506,7 +515,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                                  return step.carry && step.other != 0;
                              }) << " cut_pairs=" << trace.cut_pairs << " overflow_skips=" << trace.overflow_skips << '\n';
             } else {
-                query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats);
+                query_graph = circuit_input.prepare(input, options.assumptions, circuit_stats, preparation);
             }
             primary_inputs = query_graph.inputs;
             if (eliminate_anf) {
@@ -535,14 +544,24 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " exhausted=" << trace.exhausted << " multiplications=" << trace.multiplications
                           << " cones=" << trace.cones << " forecast_bytes=" << trace.forecast_bytes << '\n';
             }
+            const auto encode_start = preparation.measured ? Clock::now() : start;
             original = circuit::encode(query_graph, true);
+            if (preparation.measured) {
+                std::cerr << "c circuit_seconds read=" << preparation.read_seconds
+                          << " query=" << preparation.query_seconds
+                          << " optimize=" << preparation.optimize_seconds
+                          << " encode=" << std::chrono::duration<double>(Clock::now() - encode_start).count() << '\n';
+            }
+            if (!preparation.reason.empty()) {
+                std::cerr << "c copt_decision mode=" << (preparation.selected == circuit::Mode::off ? "off" : "rewrite")
+                          << " reason=" << preparation.reason << " free_inputs=" << preparation.free_inputs
+                          << " live_gates=" << preparation.live_gates << '\n';
+            }
             circuit_input.emit(query_graph, original);
             circuit::log_stats(std::cerr, circuit_stats, original);
             if (circuit_input.compile_only) {
                 return 0;
             }
-            const bool use_packed = aiger && packed_enabled && !eliminate_anf && !selection && !explicit_xor &&
-                                    !explicit_decomposition && !force_hybrid;
             if (packed_policy.interval && !use_packed) {
                 throw std::runtime_error("packed interval disabled by query options");
             }

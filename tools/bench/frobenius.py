@@ -97,7 +97,7 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat, *, cryptomini
     for line in stderr.splitlines():
         fields = line.split()
         if len(fields) > 2 and fields[0] == "c" and fields[1] in {
-            "packed_stats", "packed_fallback", "circuit_stats", "circuit_seconds",
+            "packed_stats", "packed_fallback", "circuit_stats", "circuit_seconds", "copt_decision",
             "phase_seconds", "recovered_circuit", "recovery_phases"
         }:
             phases[fields[1]] = dict(field.split("=", 1) for field in fields[2:])

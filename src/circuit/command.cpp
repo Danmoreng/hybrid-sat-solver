@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -99,12 +100,15 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
         xnf_trace = value();
     } else if (arg == "--arithmetic-proof") {
         arithmetic_proof = value();
+    } else if (arg == "--copt=auto") {
+        auto_mode = true;
     } else if (arg.starts_with("--copt=")) {
         constexpr std::array modes{"off", "hash", "rewrite", "sweep"};
         const auto match = std::ranges::find(modes, arg.substr(7));
         if (match == modes.end()) {
             throw std::runtime_error("unknown circuit optimization mode");
         }
+        auto_mode = false;
         mode = static_cast<Mode>(match - modes.begin());
     } else {
         return false;
@@ -115,7 +119,7 @@ bool Command::parse(std::string_view arg, int& index, int argc, char** argv) {
 void Command::validate(const char* input, const char* proof) const {
     const bool emits = !view.empty() || !cnf.empty() || !aig.empty() || !anf_trace.empty() || !pb_trace.empty() ||
         !xnf_trace.empty();
-    const bool options = compile_only || mode != Mode::off || !miter.empty() || !expected.empty() || emits ||
+    const bool options = compile_only || auto_mode || mode != Mode::off || !miter.empty() || !expected.empty() || emits ||
                          !arithmetic_proof.empty();
     if ((options && !enabled) || (compile_only && (proof || !emits))) {
         throw std::runtime_error("circuit options require --aiger and compile-only requires an emitted artifact");
@@ -146,7 +150,41 @@ void Command::validate(const char* input, const char* proof) const {
     }
 }
 
-Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Stats& stats) const {
+Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Stats& stats,
+                       PreparationStats& preparation) const {
+    using Clock = std::chrono::steady_clock;
+    const auto started = preparation.timing ? Clock::now() : Clock::time_point{};
+    const auto finish = [&](const Graph& first, const Graph* second) {
+        const auto read_done = preparation.timing ? Clock::now() : started;
+        const auto graph = query(first, second, expected, assumptions);
+        const auto query_done = preparation.timing ? Clock::now() : started;
+        auto chosen = mode;
+        if (auto_mode) {
+            chosen = Mode::rewrite;
+            preparation.reason = "query_contract";
+            const bool emits = !view.empty() || !cnf.empty() || !aig.empty() || !anf_trace.empty();
+            if (preparation.packed_solve && !compile_only && !emits && !second && expected.size() == 1) {
+                auto support = input_support(graph, &preparation.live_gates);
+                for (const auto fixed : assumptions) {
+                    support[std::abs(fixed)] = false;
+                }
+                preparation.free_inputs = std::count(support.begin() + 1, support.end(), true);
+                // The crossover controls favor rewrite starting at 19 free inputs on large cones.
+                const bool long_search = preparation.free_inputs >= 19 && preparation.live_gates >= 120'000;
+                chosen = long_search ? Mode::rewrite : Mode::off;
+                preparation.reason = long_search ? "large_search" : "short_search";
+            }
+        }
+        preparation.selected = chosen;
+        auto optimized = optimize(graph, chosen, stats);
+        if (preparation.timing) {
+            preparation.measured = true;
+            preparation.read_seconds = std::chrono::duration<double>(read_done - started).count();
+            preparation.query_seconds = std::chrono::duration<double>(query_done - read_done).count();
+            preparation.optimize_seconds = std::chrono::duration<double>(Clock::now() - query_done).count();
+        }
+        return optimized;
+    };
     if (!arithmetic_proof.empty()) {
         std::ifstream input(miter, std::ios::binary);
         if (!input) {
@@ -164,7 +202,7 @@ Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Sta
             return result;
         }
         output(arithmetic_proof, [](auto&) {});
-        return optimize(query(first.graph, &second.graph, expected, assumptions), mode, stats);
+        return finish(first.graph, &second.graph);
     }
     const auto first = read_aiger(left);
     if (!miter.empty()) {
@@ -173,9 +211,9 @@ Graph Command::prepare(std::istream& left, std::span<const int> assumptions, Sta
             throw std::runtime_error("could not open the second circuit");
         }
         const auto second = read_aiger(input);
-        return optimize(query(first, &second, expected, assumptions), mode, stats);
+        return finish(first, &second);
     }
-    return optimize(query(first, nullptr, expected, assumptions), mode, stats);
+    return finish(first, nullptr);
 }
 
 void Command::emit(const Graph& graph, const Cnf& formula) const {

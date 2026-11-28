@@ -230,19 +230,6 @@ void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
 }
 #endif
 
-std::vector<bool> input_support(const Graph& graph) {
-    std::vector<bool> live(graph.nodes.size());
-    live[graph.outputs.front() / 2] = true;
-    for (std::size_t i = graph.nodes.size(); i-- > graph.inputs + 1;) {
-        if (live[i]) {
-            const auto& [op, args] = graph.nodes[i];
-            for (std::size_t j = 0; j < num_args(op); ++j) live[args[j] / 2] = true;
-        }
-    }
-    live.resize(graph.inputs + 1);
-    return live;
-}
-
 template<std::size_t words>
 std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
                                        PackedLimit mode, PackedKernel kernel, bool diagnose,
