@@ -73,7 +73,7 @@ struct RecoveredTernary {
     PackedFusion operation;
 };
 
-enum class PackedLoop { original, incremental, batched };
+enum class PackedLoop { automatic, original, incremental, batched };
 enum class PackedCutPlanner { rows, lookup, bounded };
 enum class AigLutMode { off, count, select, ternary };
 
@@ -99,7 +99,7 @@ struct PackedPolicy {
     bool lowest_scratch_slot = false;
     bool pin_recovered_inputs = true;
     bool audit_recovered_clauses = false;
-    PackedLoop loop = PackedLoop::original;
+    PackedLoop loop = PackedLoop::automatic;
     bool profile_loop = false;
     PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
     bool profile_cuts = false;

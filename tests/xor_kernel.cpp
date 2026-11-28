@@ -2,6 +2,7 @@
 #include "algebra/pivot.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
 #include <iostream>
 #include <numeric>
@@ -62,6 +63,37 @@ void test_matrix(const Matrix& matrix, const std::vector<Equation>& rows, unsign
     }
     require(std::ranges::all_of(matrix.origins, [&](auto id) { return eval(rows[id], model); }),
             "invalid particular solution");
+}
+
+void test_extract_index() {
+    Cnf cnf{24, {1, 0, -1, 0, 1, 0, 5, -5, 0, 8, 8, 0, 0}, {}};
+    std::mt19937 random(591345);
+    for (unsigned width = 2; width <= pattern_width; ++width) {
+        for (unsigned mask = 0; mask < (1U << width); ++mask) {
+            if (width != 4 && (std::popcount(mask) & 1)) continue;
+            std::vector<int> clause;
+            for (unsigned pin = 0; pin < width; ++pin) {
+                const int variable = static_cast<int>(2 * pin + 2);
+                clause.push_back(mask & (1U << pin) ? -variable : variable);
+            }
+            std::ranges::shuffle(clause, random);
+            for (unsigned copies = 0; copies < 2; ++copies) {
+                cnf.literals.insert(cnf.literals.end(), clause.begin(), clause.end());
+                cnf.literals.push_back(0);
+            }
+        }
+    }
+    const auto clauses = std::ranges::count(cnf.literals, 0);
+    cnf.literals.resize(cnf.literals.size() + (100'000 - clauses), 0);
+    cnf.literals.insert(cnf.literals.end(), {24, 0});
+    const auto reference = extract(cnf, ExtractIndex::tree);
+    const auto candidate = extract(cnf, ExtractIndex::flat);
+    require(reference.size() == pattern_width + 3, "unexpected reference equations");
+    require(candidate.size() == reference.size(), "flat XOR group size differs");
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+        require(reference[i].vars == candidate[i].vars && reference[i].rhs == candidate[i].rhs &&
+                reference[i].clauses == candidate[i].clauses, "flat XOR clause provenance differs");
+    }
 }
 
 void test_pivots() {
@@ -189,6 +221,7 @@ void test_split() {
 }
 
 int main() {
+    test_extract_index();
     test_pivots();
     test_split();
     std::mt19937 random(846102);

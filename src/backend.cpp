@@ -86,7 +86,9 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
                         original.variables <= 32'768 && original.literals.size() <= 550'000;
     if (options.mode != Mode::off || affine) {
         equations = std::move(native);
-        auto recovered = parity::extract(original);
+        const auto extract_start = Clock::now();
+        auto recovered = parity::extract(original, options.extract_index);
+        stats.extract_us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - extract_start).count();
         stats.recovered = recovered.size();
         equations.insert(equations.end(), std::make_move_iterator(recovered.begin()),
                          std::make_move_iterator(recovered.end()));

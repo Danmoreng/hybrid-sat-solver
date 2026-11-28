@@ -42,7 +42,7 @@ constexpr auto usage =
     "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
     "AVX-512 result forwarding experiment: --packed-codegen-residents=0|1|2|4|8|16|24|28\n"
     "AVX-512 short displacement experiment: --packed-codegen-bases=0..8\n"
-    "Packed loop: --packed-loop=original|incremental|batched [--packed-loop-profile]\n"
+    "Packed loop: --packed-loop=auto|original|incremental|batched [--packed-loop-profile]\n"
     "Generated plan schedule: --packed-order=auto|grouped|source|locality|reuse [--packed-codegen-forward]\n"
     "Scratch-slot reuse: --packed-slot-reuse=lifo|lowest\n"
     "Additional AIG cuts: --packed-aig-luts=off|count|select|ternary\n"
@@ -76,6 +76,7 @@ constexpr auto usage =
     "CDCL experiments: [--cdcl-conflicts=N] --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
     "Oversized XOR experiment: --xor-split=root\n"
+    "XOR extraction index: --xor-extract=tree|flat\n"
     "Degree-two XOR components: --xor-graph=off|degree-two\n"
     "Fully affine DIMACS: --affine=off|sparse|packed\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
@@ -208,6 +209,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool counting = true;
         bool input_cubes = false;
         auto recovery_index = circuit::RecoveryIndex::separate;
+        bool explicit_recovery_index = false;
         auto recovery_detection = policy::RecoveryDetection::sampled;
         std::optional<bool> cnf_arithmetic;
         auto share = GateSharing::off;
@@ -243,6 +245,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto found = std::ranges::find(modes, token.substr(21));
                 if (found == modes.end()) throw std::runtime_error("unknown CNF recovery index mode");
                 recovery_index = static_cast<circuit::RecoveryIndex>(found - modes.begin());
+                explicit_recovery_index = true;
             } else if (token == "--cnf-arithmetic=miter" || token == "--cnf-arithmetic=off") {
                 cnf_arithmetic = token == "--cnf-arithmetic=miter";
             } else if (token == "--counting=off" || token == "--counting=auto") {
@@ -281,7 +284,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 buffered = mode.starts_with("buffered");
                 reserve_literals = mode.ends_with("reserved");
             } else if (token.starts_with("--packed-loop=")) {
-                constexpr std::array names{"original", "incremental", "batched"};
+                constexpr std::array names{"auto", "original", "incremental", "batched"};
                 const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
                 if (found == names.end()) throw std::runtime_error("unknown packed evaluation loop");
                 packed_policy.loop = static_cast<circuit::PackedLoop>(found - names.begin());
@@ -436,6 +439,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 anf_method = static_cast<anf::Method>(match - modes.begin());
             } else if (token == "--native-xor") {
                 options.native = true;
+            } else if (token.starts_with("--xor-extract=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "tree" && value != "flat") throw std::runtime_error("unknown XOR extraction index");
+                options.extract_index = value == "flat" ? parity::ExtractIndex::flat : parity::ExtractIndex::tree;
             } else if (token == "--xor-split=root") {
                 options.split_xor_root = true;
             } else if (token.starts_with("--affine=")) {
@@ -537,6 +544,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             throw std::runtime_error("--packed-aig-fuse requires direct AIGER input");
         }
         packed_policy.ryzen_profile = frobenius == policy::FrobeniusMode::ryzen;
+        if (packed_policy.ryzen_profile && !explicit_recovery_index) recovery_index = circuit::RecoveryIndex::compact_support;
         const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive || packed_policy.ryzen_profile;
         if ((packed_policy.max_free_inputs || packed_policy.max_budget_ms || packed_wall_ms ||
              packed_policy.fixed_budget || packed_frontier) &&
@@ -1101,7 +1109,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         if (options.mode != parity::Mode::off || options.affine != parity::AffineMode::off) {
             const auto& stats = result.xor_stats;
-            std::cerr << "c xor_stats recovered=" << stats.recovered << " components=" << stats.components
+            std::cerr << "c xor_stats recovered=" << stats.recovered << " extract_us=" << stats.extract_us << " components=" << stats.components
                       << " omitted=" << stats.omitted << " rank=" << stats.rank << " fill_in=" << stats.fill_in
                       << " root_skipped=" << stats.root_skipped << " root_clauses=" << stats.root_clauses << " propagations=" << stats.propagations
                       << " reasons=" << stats.reasons << " conflicts=" << stats.conflicts

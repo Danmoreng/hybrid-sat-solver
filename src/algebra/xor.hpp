@@ -14,6 +14,7 @@ namespace parity {
 
 enum class Mode { off, extract, root, rebuild, trail, pivot, pivot_sparse, pivot_auto };
 enum class AffineMode { off, sparse, packed };
+enum class ExtractIndex { tree, flat };
 inline bool uses_trail(Mode mode) { return mode >= Mode::rebuild; }
 constexpr std::size_t matrix_limit = 256;
 constexpr std::size_t pattern_width = 8;
@@ -50,6 +51,7 @@ struct Reduction {
 };
 
 struct Stats {
+    std::size_t extract_us = 0;
     std::size_t recovered = 0, components = 0, omitted = 0, rank = 0, fill_in = 0;
     std::size_t root_skipped = 0, root_clauses = 0, propagations = 0, reasons = 0, conflicts = 0;
     std::size_t backtracks = 0, rebuilds = 0, disabled = 0;
@@ -64,7 +66,7 @@ struct Stats {
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
 std::vector<Equation> native_equations(const Cnf& cnf);
-std::vector<Equation> extract(const Cnf& cnf);
+std::vector<Equation> extract(const Cnf& cnf, ExtractIndex index = ExtractIndex::flat);
 std::optional<std::vector<int>> affine_model(const Cnf& cnf, std::span<const Equation> equations,
                                              AffineMode mode, Stats& stats);
 void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);

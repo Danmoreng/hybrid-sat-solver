@@ -10,6 +10,7 @@
 #include <numeric>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 
 namespace parity {
@@ -40,15 +41,17 @@ std::vector<Equation> native_equations(const Cnf& cnf) {
     return rows;
 }
 
-std::vector<Equation> extract(const Cnf& cnf) {
+namespace {
+constexpr std::size_t extract_index_limit = 100'000;
+
+std::vector<Equation> extract_tree(const Cnf& cnf) {
     // Each sign mask is exactly the assignment falsifying that clause.
     // Bound the indexed prefix and keep every input clause in the SAT backend.
-    constexpr std::size_t index_limit = 100000;
     using Masks = std::map<unsigned, std::size_t>;
     std::map<std::vector<int>, Masks> patterns;
     std::vector<Equation> equations;
     std::size_t start = 0, id = 0;
-    for (std::size_t end = 0; end < cnf.literals.size() && id < index_limit; ++end) {
+    for (std::size_t end = 0; end < cnf.literals.size() && id < extract_index_limit; ++end) {
         if (cnf.literals[end]) {
             continue;
         }
@@ -100,6 +103,76 @@ std::vector<Equation> extract(const Cnf& cnf) {
         }
     }
     return equations;
+}
+
+std::vector<Equation> extract_flat(const Cnf& cnf) {
+    struct Pattern {
+        std::array<int, pattern_width> vars{};
+        unsigned mask = 0;
+        std::uint32_t id = 0;
+    };
+    std::vector<Pattern> patterns;
+    patterns.reserve(std::min(extract_index_limit, cnf.literals.size() / 3));
+    std::vector<Equation> equations;
+    std::size_t start = 0;
+    std::uint32_t id = 0;
+    for (std::size_t end = 0; end < cnf.literals.size() && id < extract_index_limit; ++end) {
+        if (cnf.literals[end]) continue;
+        ++id;
+        const auto clause = std::span(cnf.literals).subspan(start, end - start);
+        start = end + 1;
+        if (clause.empty() || clause.size() > pattern_width) continue;
+        if (clause.size() == 1) {
+            equations.push_back({{std::abs(clause.front())}, clause.front() > 0, {id}});
+            continue;
+        }
+        Pattern pattern{.id = id};
+        auto literals = std::span(pattern.vars).first(clause.size());
+        std::ranges::copy(clause, literals.begin());
+        std::ranges::sort(literals, {}, [](int lit) { return std::abs(lit); });
+        unsigned pin = 0;
+        for (; pin < literals.size(); ++pin) {
+            const int literal = literals[pin];
+            const int var = std::abs(literal);
+            if (pin && literals[pin - 1] == var) break;
+            literals[pin] = var;
+            pattern.mask |= unsigned(literal < 0) << pin;
+        }
+        if (pin == literals.size()) patterns.push_back(pattern);
+    }
+    std::ranges::sort(patterns, [](const Pattern& a, const Pattern& b) {
+        return std::tie(a.vars, a.mask, a.id) < std::tie(b.vars, b.mask, b.id);
+    });
+    for (auto first = patterns.begin(); first != patterns.end();) {
+        const auto& vars = first->vars;
+        const auto last = std::find_if(first + 1, patterns.end(), [&](const Pattern& p) { return p.vars != vars; });
+        const auto variables_end = std::find(vars.begin(), vars.end(), 0);
+        const auto width = variables_end - vars.begin();
+        const auto needed = 1U << (width - 1);
+        if (last - first >= needed) {
+            std::array<std::uint32_t, 1U << pattern_width> first_ids{};
+            for (auto record = first; record != last; ++record) {
+                auto& original = first_ids[record->mask];
+                if (!original) original = record->id;
+            }
+            for (unsigned forbidden = 0; forbidden < 2; ++forbidden) {
+                Equation row{{vars.begin(), variables_end}, !forbidden, {}};
+                for (unsigned mask = 0; mask < 1U << width; ++mask) {
+                    if (unsigned(std::popcount(mask) % 2) != forbidden) continue;
+                    if (!first_ids[mask]) break;
+                    row.clauses.push_back(first_ids[mask]);
+                }
+                if (row.clauses.size() == needed) equations.push_back(std::move(row));
+            }
+        }
+        first = last;
+    }
+    return equations;
+}
+}  // namespace
+
+std::vector<Equation> extract(const Cnf& cnf, ExtractIndex index) {
+    return index == ExtractIndex::flat ? extract_flat(cnf) : extract_tree(cnf);
 }
 
 namespace {

@@ -628,8 +628,13 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     // Short searches and ordinary callers keep the existing setup cost.
     const bool tuned_codegen = compile_code && codegen == PackedCodegen::avx512 && policy.ryzen_profile &&
                                free.size() >= 26 && graph.nodes.size() >= 60'000;
-    const auto plan_order = !compile_code ? PackedOrder::automatic
-        : tuned_codegen && policy.order == PackedOrder::automatic ? PackedOrder::reuse : policy.order;
+    auto plan_order = compile_code ? policy.order : PackedOrder::automatic;
+    if (plan_order == PackedOrder::automatic) {
+        if (tuned_codegen) plan_order = PackedOrder::reuse;
+        else if (compile_code && policy.ryzen_profile && policy.codegen_forward && codegen == PackedCodegen::avx512) {
+            plan_order = PackedOrder::locality;
+        }
+    }
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
                              aig_fusion != PackedFusion::off;
     bool simd = stats.avx2 || stats.avx512;
@@ -659,6 +664,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool scalar_luts = stats.aig_luts_applied != 0 && !stats.generated_bytes;
     if (scalar_luts && simd) {
         stats.avx2 = stats.avx512 = simd = false;
+        stats.folded_parity = false;
         stats.isa_fallback = true;
         kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     }
@@ -678,8 +684,14 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
     };
     constexpr std::size_t first_group_bit = columns.size() + std::countr_zero(words);
-    const bool incremental = policy.loop != PackedLoop::original;
-    const bool batch_clock = policy.loop == PackedLoop::batched && stats.plan_gates <= 2048;
+    const bool tiny_plan = stats.plan_gates <= 2048;
+    auto loop = policy.loop;
+    if (loop == PackedLoop::automatic) {
+        loop = policy.ryzen_profile && tiny_plan && free.size() > first_group_bit ? PackedLoop::batched
+                                                                                : PackedLoop::original;
+    }
+    const bool incremental = loop != PackedLoop::original;
+    const bool batch_clock = loop == PackedLoop::batched && tiny_plan;
     if (incremental) fill_input_words(first_block);
     auto next_progress = started + std::chrono::seconds(3);
     for (std::size_t block = first_block; block < limit; block += words) {
