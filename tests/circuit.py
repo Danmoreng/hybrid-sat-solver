@@ -110,6 +110,64 @@ def parser(exe, tmp):
     run([exe, "--aiger", "--expect", "0=1", path], {10})
 
 
+def write_binary(path, net, outputs):
+    maximum = net.inputs + len(net.definitions)
+    text = f"aig {maximum} {net.inputs} 0 {len(outputs)} {len(net.definitions)}\n"
+    data = bytearray((text + "".join(f"{lit}\n" for lit in outputs)).encode("ascii"))
+    for index, pair in enumerate(net.definitions, net.inputs + 1):
+        a, b = sorted(pair, reverse=True)
+        for value in (2 * index - a, a - b):
+            while value >= 128:
+                data.append(128 | (value & 127))
+                value >>= 7
+            data.append(value)
+    path.write_bytes(data)
+
+
+def binary_parser(exe, tmp):
+    binary, sparse, emitted, view, cnf, proof = (tmp / name for name in (
+        "direct.aig", "sparse.aag", "direct-emitted.aig", "direct.hc", "direct.cnf", "direct.proof"))
+    prefix = b"aig 5 2 0 4 3\n10\n9\n0\n1\n"
+    gates = bytes((1, 3, 2, 0, 1, 5))
+    binary.write_bytes(prefix + gates + b"i0 first\no3 constant\nc\ncomment\n")
+    sparse.write_text("aag 21 2 0 4 3\n10\n34\n36\n43\n0\n1\n36 43 34\n42 40 40\n40 35 10\n")
+    left, original = read_aiger(sparse), read_aiger(binary)
+    command = [exe, "--aiger", "--copt=off"]
+    for bits in product((False, True), repeat=2):
+        values = evaluate(left, bits)
+        assert evaluate(original, bits) == values
+        expects = [(index, value) for index, value in enumerate(values)]
+        flags = [
+            token for index, value in expects for token in ("--expect", f"{index}={int(value)}")
+        ]
+        solved = run([*command, *flags, "--emit-aig", emitted, "--emit-view", view,
+                      "--emit-cnf", cnf, binary], {10})
+        model = read_model(solved.stdout.splitlines(), 2)
+        assert evaluate(original, [model[1], model[2]]) == values
+        for assignment in product((False, True), repeat=2):
+            value = query_value(left, None, expects, [], assignment)
+            assert evaluate(read_aiger(emitted), assignment) == evaluate(read_view(view), assignment) == [value]
+
+    run([*command, "--expect", "2=1", "--emit-view", view, "--emit-cnf", cnf,
+         "--proof", proof, binary], {20})
+    check_unsat(argparse.Namespace(view=view, cnf=cnf, proof=proof, cadical=CADICAL,
+                                   drat=DRAT, cake=CAKE, assume=[]), original, None, [(2, True)], tmp)
+    for data in (prefix + gates[:-1], prefix + bytes((0, 0)) + gates[2:],
+                 prefix + bytes((1, 6)) + gates[2:], prefix + bytes((255, 255, 255, 255, 16)),
+                 prefix + gates + b"o4 invalid\n", prefix.replace(b"10\n", b"12\n", 1) + gates):
+        binary.write_bytes(data)
+        run([*command, "--expect", "0=1", binary], {2})
+
+    right = tmp / "direct-arithmetic-right.aig"
+    for path, other in ((binary, False), (right, True)):
+        circuit, outputs = multiplier(6, other)
+        write_binary(path, circuit, outputs)
+    run([exe, "--aiger", "--copt=rewrite", "--miter", right, "--arithmetic-proof", proof, binary], {20})
+    verified = run([sys.executable, ROOT / "tools/validate/circuit.py", binary,
+                    "--miter", right, "--arithmetic-proof", proof], {0})
+    assert "s VERIFIED UNSAT" in verified.stdout
+
+
 def packed_cases(exe, tmp):
     # The only satisfying assignment in the free low byte is in the last 64-lane batch.
     net = Aag(20)
@@ -360,4 +418,5 @@ if __name__ == "__main__":
         arithmetic_cnf_miter(args.candidate, temp)
         arithmetic_miters(args.candidate, temp)
         parser(args.candidate, temp)
+        binary_parser(args.candidate, temp)
         print(f"{checks} exhaustive assignment-to-CNF checks, checked miters and parser regressions passed.")

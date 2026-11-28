@@ -111,7 +111,8 @@ Graph read_aiger(std::istream& in, std::vector<Signal>* source_ids) {
     std::string remainder;
     std::getline(header, remainder);
     const auto fields = numbers(remainder);
-    if ((type != "aag" && type != "aig") || fields.size() < 5 || fields.size() > 9) {
+    const bool binary = type == "aig";
+    if ((type != "aag" && !binary) || fields.size() < 5 || fields.size() > 9) {
         throw std::runtime_error("expected an AIGER aag or aig header");
     }
     const auto max = fields[0], inputs = fields[1], outputs = fields[3], gates = fields[4];
@@ -119,7 +120,7 @@ Graph read_aiger(std::istream& in, std::vector<Signal>* source_ids) {
         throw std::runtime_error("AIGER latches and property sections are outside the combinational subset");
     }
     if (max >= std::numeric_limits<int>::max() || std::uint64_t(inputs) + gates > max ||
-        (type == "aig" && std::uint64_t(inputs) + gates != max)) {
+        (binary && std::uint64_t(inputs) + gates != max)) {
         throw std::runtime_error("invalid AIGER dimensions");
     }
     const auto check = [&](Signal lit) {
@@ -133,12 +134,17 @@ Graph read_aiger(std::istream& in, std::vector<Signal>* source_ids) {
     if (source_ids) {
         source_ids->assign(1, 0);
     }
-    std::unordered_map<Signal, Signal> mapped{{0, 0}};
+    std::unordered_map<Signal, Signal> mapped;
+    if (!binary) {
+        mapped.emplace(0, 0);
+    }
     for (Signal index = 1; index <= inputs; ++index) {
-        const auto lit = type == "aig" ? 2 * index : scalar(in);
-        check(lit);
-        if (!lit || (lit & 1) || !mapped.emplace(lit / 2, 2 * index).second) {
-            throw std::runtime_error("invalid or repeated AIGER input");
+        const auto lit = binary ? 2 * index : scalar(in);
+        if (!binary) {
+            check(lit);
+            if (!lit || (lit & 1) || !mapped.emplace(lit / 2, 2 * index).second) {
+                throw std::runtime_error("invalid or repeated AIGER input");
+            }
         }
         graph.nodes.push_back({Op::input});
         if (source_ids) {
@@ -152,33 +158,39 @@ Graph read_aiger(std::istream& in, std::vector<Signal>* source_ids) {
         output_lits.push_back(lit);
     }
 
-    std::map<Signal, std::array<Signal, 2>> pending;
-    for (Signal index = 0; index < gates; ++index) {
-        Signal lhs, a, b;
-        if (type == "aig") {
-            lhs = 2 * (inputs + index + 1);
+    if (binary) {
+        // Binary AIGER uses consecutive IDs and references only earlier nodes.
+        for (Signal index = 0; index < gates; ++index) {
+            const auto lhs = 2 * (inputs + index + 1);
             const auto earlier = delta(in);
             if (!earlier || earlier > lhs) {
                 throw std::runtime_error("invalid first AIGER delta");
             }
-            a = lhs - earlier;
+            const auto a = lhs - earlier;
             const auto next = delta(in);
             if (next > a) {
                 throw std::runtime_error("invalid second AIGER delta");
             }
-            b = a - next;
-        } else {
-            const auto row = numbers(require_line(in));
-            if (row.size() != 3) {
-                throw std::runtime_error("expected an AIGER AND definition");
+            graph.add(Op::conjunction, a, a - next);
+            if (source_ids) {
+                source_ids->push_back(lhs);
             }
-            lhs = row[0];
-            a = row[1];
-            b = row[2];
-            check(lhs);
-            check(a);
-            check(b);
         }
+        read_symbols(in, inputs, outputs);
+        graph.outputs = std::move(output_lits);
+        return graph;
+    }
+
+    std::map<Signal, std::array<Signal, 2>> pending;
+    for (Signal index = 0; index < gates; ++index) {
+        const auto row = numbers(require_line(in));
+        if (row.size() != 3) {
+            throw std::runtime_error("expected an AIGER AND definition");
+        }
+        const auto lhs = row[0], a = row[1], b = row[2];
+        check(lhs);
+        check(a);
+        check(b);
         if (!lhs || (lhs & 1) || mapped.contains(lhs / 2) ||
             !pending.emplace(lhs / 2, std::array{a, b}).second) {
             throw std::runtime_error("invalid or repeated AIGER gate");
