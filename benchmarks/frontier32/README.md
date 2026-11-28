@@ -38,3 +38,29 @@ done
 ### Evaluation splits
 
 The [development split](development.json) contains 20 representations of eight source tasks. The [holdout split](holdout.json) contains 14 representations of five separate source tasks, including a late SHA-256 query with 32 unknown bits. Equivalent formats and renamed inputs stay with their source task. Both manifests were sealed before the M52 comparison. The generator is the pinned M43 generator and the adder/MUX encoder is the frozen M50 binary. The holdout inputs are reserved for the final candidate.
+
+## M52 · Caller-bounded frontier allowance · Opt-in
+
+The isolated cap-only binary is SHA-256 `0f16edd7539aa0faf176017c102f38c2b092ff3cb0a5fa27d2cd3200317f0fd2`. Its only solver-source change raises the explicit packed budget ceiling. Every trial below uses the existing search order and the same external 300-second solver cap. [Cap-only trial records](m52-cap-only-trials.csv)
+
+| Case | Packed ceiling | Verified | Solver wall time or work at the ceiling |
+|---|---:|---:|---|
+| AIG 29 | 120 s | 3/3 | 95.847–99.001 s, 506,952,192 assignments per run |
+| AIG 31 | 120 s | 3/3 | 93.117–94.200 s, 506,952,192 assignments per run |
+| CNF 32 | 225 s | 0/2 | 2.19–2.20 billion assignments, then complete fallback until the outer limit |
+| AIG 32 | 225 s | 0/1 | 1.71 billion assignments, then complete fallback until the outer limit |
+| CNF 32, prior review control | 285 s | 1/1 | 277.555 s solver, 0.460 s independent check, 2,654,435,840 assignments |
+
+The caller-aware solver raises the validated explicit ceiling to 285 seconds and separately retains the normal one-quarter fallback reserve. The opt-in `--packed-frontier` requires a wall allowance, with 15 seconds retained for fallback at a 300-second cap. Parsing and prior setup reduce the allowance from process entry. The path requires at least 27 free inputs, at least 60,000 graph nodes and eligible generated code. Other queries retain their ordinary profile limits. Reported diagnostics include the effective ceiling, whether the frontier was active, the actual work, and the fallback entry time. `--packed-progress` enables coarse diagnostic samples. The complete backend remains available.
+
+The tested code is `1389f3c`, Release SHA-256 `efc662f31faeb646740967938c5a03f1768e2e3a57bd614f64522f584843214a`. Release and ASan/UBSan Debug each passed all 12 CTest targets.
+
+| Case | Forecast solver / checker (s) | Fixed solver / checker (s) | Assignments per verified run |
+|---|---:|---:|---:|
+| AIG 29 | 95.942 / 0.357 | 95.328 / 0.359 | 506,952,192 |
+| AIG 31 | 92.852 / 0.351 | 94.600 / 0.354 | 506,952,192 |
+| CNF 32 | 269.010 / 0.462 | 269.277 / 0.454 | 2,654,435,840 |
+
+AIG 32 timed out in both budget modes. The forecast run reached 2,171,425,792 assignments at 7.63 M/s and the fixed run reached 2,173,437,440 at 7.64 M/s. Both used about 284.94 packed seconds before fallback. About 9.32 M/s is required at that allowance, roughly 22% more throughput. The 2-second caller control entered fallback at 0.063 seconds with zero assignments.
+
+All 18 mixed controls verified, including six independent Tseitin UNSAT checks. With the frontier explicitly requested on the 16-round 32-bit SHA control, the median remained 34.09 ms versus 34.89 ms for the general profile. Both AIG 29 and 31 and CNF 32 reproduced with the caller-aware budget. The unresolved AIG 32 case motivates the scratch and plan experiments. [Caller-budget and scoping trial records](m52-frontier-trials.csv)
