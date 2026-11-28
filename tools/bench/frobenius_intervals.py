@@ -23,6 +23,8 @@ def measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, t
         front = ["--cnf-circuit=large", f"--cnf-recovery-index={args.cnf_index}", f"--packed-fuse={fusion}"]
     else:
         front = [arg if arg != "--copt=rewrite" else f"--copt={args.aig_copt}" for arg in AIG]
+        if fusion != "off":
+            front.append(f"--packed-aig-fuse={fusion}")
     flags = ["--packed-fold-parity"] if folded else []
     if codegen != "off":
         flags.append(f"--packed-codegen={codegen}")
@@ -69,7 +71,9 @@ def measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, t
                 rss_kib=process["peak_rss_kib"], scratch_slots=int(packed["scratch_slots"]),
                 node_visits=int(packed["node_visits"]), plan_gates=int(packed.get("plan_gates", 0)),
                 fused_maj3=int(packed.get("fused_maj3", 0)), fused_xor3=int(packed.get("fused_xor3", 0)),
-                code_bytes=code_bytes, codegen_s=float(packed.get("codegen_seconds", 0)))
+                code_bytes=code_bytes, codegen_s=float(packed.get("codegen_seconds", 0)),
+                scratch_mod64=packed.get("scratch_mod64", ""),
+                aig_removed_gates=packed.get("aig_removed_gates", ""), aig_cut_s=packed.get("aig_cut_seconds", ""))
 
 
 def input_width(case):
@@ -91,6 +95,7 @@ def main():
                         help="evaluate an exact start offset (decimal or 0x hex, repeatable)")
     cli.add_argument("--require-hits", action="store_true")
     cli.add_argument("--fusion", action="append", choices=("off", "maj3", "xor3", "both"))
+    cli.add_argument("--aig-fusion", action="append", choices=("off", "maj3", "xor3", "both"))
     cli.add_argument("--codegen", action="append", choices=("off", "avx2", "avx512"),
                      help="circuit-specific generation on matching kernels")
     cli.add_argument("--fresh", nargs="+", default=[])
@@ -106,8 +111,9 @@ def main():
     need(not args.start or len(args.start) == len(set(args.start)), "interval starts must be distinct")
     need(len(set(args.kernel)) == len(args.kernel), "kernel list has duplicates")
     need(not args.fusion or args.track == "cnf", "fusion is available for CNF recovery")
+    need(not args.aig_fusion or args.track == "aig", "AIG fusion requires direct AIG input")
     need(not args.public_witness or not args.fresh, "the known nonce applies only to the public ladder")
-    modes = args.fusion or ["off"]
+    modes = args.fusion or args.aig_fusion or ["off"]
     need(len(set(modes)) == len(modes), "fusion list has duplicates")
     folds = (False, True) if args.compare_fold_parity else (False,)
     codegen = args.codegen or ["off"]
@@ -167,7 +173,7 @@ def main():
                 rotation = (index + trial) % len(choices)
                 for kernel, folded, fusion, codegen in choices[rotation:] + choices[:rotation]:
                     variant = kernel + ("+folded" if folded else "")
-                    if args.track == "cnf":
+                    if args.track == "cnf" or fusion != "off":
                         variant += "+" + fusion
                     if codegen != "off":
                         variant += "+codegen-" + codegen

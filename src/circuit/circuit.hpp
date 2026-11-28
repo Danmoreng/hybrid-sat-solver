@@ -85,6 +85,7 @@ struct PackedPolicy {
     std::optional<std::chrono::steady_clock::time_point> search_deadline;
     std::optional<std::chrono::steady_clock::time_point> frontier_deadline;
     PackedFusion fusion = PackedFusion::off;
+    PackedFusion aig_fusion = PackedFusion::off;
     PackedCodegen codegen = PackedCodegen::off;
     bool fixed_budget = false;
     bool progress = false;
@@ -102,6 +103,8 @@ struct PackedStats {
     std::uint64_t node_visits = 0;
     std::size_t scratch_slots = 0, scratch_mod64 = 0;
     std::size_t plan_gates = 0, fused_majority = 0, fused_parity3 = 0;
+    std::size_t aig_majority_cuts = 0, aig_parity_cuts = 0, aig_select_cuts = 0, aig_removed_gates = 0;
+    double aig_cut_seconds = 0;
     std::size_t generated_bytes = 0;
     double codegen_seconds = 0;
     double plan_seconds = 0;

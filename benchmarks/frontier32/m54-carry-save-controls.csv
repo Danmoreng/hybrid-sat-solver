@@ -1,0 +1,13 @@
+case,kernel,fusion,hits,checksum
+carry-save,wide-grouped,off,2048,10603243040455181096
+carry-save,wide-grouped,both,2048,10603243040455181096
+carry-save,avx2-grouped,off,2048,10603243040455181096
+carry-save,avx2-grouped,both,2048,10603243040455181096
+carry-save,avx512-ternary-grouped,off,2048,10603243040455181096
+carry-save,avx512-ternary-grouped,both,2048,10603243040455181096
+permuted,wide-grouped,off,2048,5876649613979714488
+permuted,wide-grouped,both,2048,5876649613979714488
+permuted,avx2-grouped,off,2048,5876649613979714488
+permuted,avx2-grouped,both,2048,5876649613979714488
+permuted,avx512-ternary-grouped,off,2048,5876649613979714488
+permuted,avx512-ternary-grouped,both,2048,5876649613979714488

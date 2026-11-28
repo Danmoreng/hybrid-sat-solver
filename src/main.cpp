@@ -41,6 +41,7 @@ constexpr auto usage =
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
     "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
+    "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
     "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–285000, default 900)\n"
     "Allow a long search for eligible wide generated plans: --packed-frontier (requires --packed-wall-ms)\n"
@@ -110,6 +111,9 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " scratch_mod64=" << stats.scratch_mod64
               << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
               << " fused_xor3=" << stats.fused_parity3
+              << " aig_majority_cuts=" << stats.aig_majority_cuts << " aig_parity_cuts=" << stats.aig_parity_cuts
+              << " aig_select_cuts=" << stats.aig_select_cuts << " aig_removed_gates=" << stats.aig_removed_gates
+              << " aig_cut_seconds=" << stats.aig_cut_seconds
               << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds
               << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
               << " avx2=" << stats.avx2 << " avx512=" << stats.avx512
@@ -240,11 +244,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto found = std::ranges::find(names, token.substr(17));
                 if (found == names.end()) throw std::runtime_error("unknown packed code generation mode");
                 packed_policy.codegen = static_cast<circuit::PackedCodegen>(found - names.begin());
-            } else if (token.starts_with("--packed-fuse=")) {
+            } else if (token.starts_with("--packed-fuse=") || token.starts_with("--packed-aig-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
-                const auto found = std::ranges::find(names, token.substr(14));
+                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
                 if (found == names.end()) throw std::runtime_error("unknown packed gate fusion mode");
-                packed_policy.fusion = static_cast<circuit::PackedFusion>(found - names.begin());
+                auto& fusion = token.starts_with("--packed-aig-") ? packed_policy.aig_fusion : packed_policy.fusion;
+                fusion = static_cast<circuit::PackedFusion>(found - names.begin());
             } else if (token.starts_with("--packed-interval=")) {
                 const auto value = token.substr(18);
                 const auto separator = value.find(':');
@@ -426,6 +431,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (packed_policy.fusion != circuit::PackedFusion::off &&
             (!dimacs || (recovery != circuit::Recovery::large && frobenius == policy::FrobeniusMode::off))) {
             throw std::runtime_error("--packed-fuse requires large CNF recovery");
+        }
+        if (packed_policy.aig_fusion != circuit::PackedFusion::off && !aiger) {
+            throw std::runtime_error("--packed-aig-fuse requires direct AIGER input");
         }
         packed_policy.ryzen_profile = frobenius == policy::FrobeniusMode::ryzen;
         const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive || packed_policy.ryzen_profile;

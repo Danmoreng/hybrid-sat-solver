@@ -415,6 +415,43 @@ def packed_intervals(exe, tmp):
         assert "begin=4294967291 count=5 hits=4" in last.stdout
 
 
+def direct_aig_fusion(exe, tmp):
+    source = tmp / "direct-ternary.aag"
+    args = [exe, "--aiger", "--copt=rewrite", "--packed=timed"]
+    for polarity in product((0, 1), repeat=3):
+        for shared in (False, True):
+            net = Aag(8)
+            ports = (3, 1, 2) if shared else (1, 2, 3)
+            a, b, c = (2 * port + sign for port, sign in zip(ports, polarity, strict=True))
+            carry_prop = net.xor(a, b)
+            carry = net.disjunction(net.conjunction(a, b), net.conjunction(c, carry_prop))
+            parity = net.xor(net.xor(9, 10), 12)
+            degenerate = net.conjunction(14, net.xor(net.xor(14, 14), 16))
+            outputs = [carry, parity, degenerate]
+            if shared:
+                outputs.append(carry_prop)
+            net.write(source, outputs)
+            graph = read_aiger(source)
+            expects = [item for i in range(len(outputs)) for item in ("--expect", f"{i}=1")]
+            domain = [all(evaluate(graph, [bool(index & (1 << bit)) for bit in range(8)]))
+                      for index in range(256)]
+            assert 0 < sum(domain) < len(domain)
+            for kernel, codegen in (("wide-grouped", "off"), ("avx2-grouped", "avx2"),
+                                    ("avx512-ternary-grouped", "avx512")):
+                command = [*args, *expects, f"--packed-kernel={kernel}", f"--packed-codegen={codegen}"]
+                for mode in ("off", "maj3", "xor3", "both"):
+                    for begin, count in ((0, 256), (61, 137)):
+                        actual = run([*command, f"--packed-aig-fuse={mode}",
+                                      f"--packed-interval={begin}:{count}", source], {0})
+                        assert actual.stdout.strip() == fingerprint(domain, begin, count)
+                        if mode == "both":
+                            assert "fused_maj3=1 fused_xor3=1" in actual.stderr, actual.stderr
+                        if codegen == "avx512" and mode == "both" and begin == 61:
+                            fallback = run([*command, "--packed-aig-fuse=both", "--packed-disable-avx512",
+                                            "--packed-interval=61:137", source], {0})
+                            assert fallback.stdout.strip() == fingerprint(domain, 61, 137)
+
+
 def majority_clauses(out, pins):
     return [clause for a, b in combinations(pins, 2) for clause in ((-out, a, b), (out, -a, -b))]
 
@@ -584,6 +621,7 @@ if __name__ == "__main__":
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
         packed_intervals(args.candidate, temp)
+        direct_aig_fusion(args.candidate, temp)
         recovered_intervals(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)
         arithmetic_cnf_miter(args.candidate, temp)

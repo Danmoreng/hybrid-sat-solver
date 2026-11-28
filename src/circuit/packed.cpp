@@ -1,5 +1,6 @@
 #include "circuit/circuit.hpp"
 #include "circuit/packed_codegen.hpp"
+#include "circuit/packed_cuts.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -34,7 +35,7 @@ struct EvaluationPlan {
 };
 
 EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const RecoveredTernary> fused,
-                         PackedStats& stats) {
+                         PackedFusion aig_fusion, PackedStats& stats) {
     const auto first_gate = graph.inputs + 1;
     std::vector<const RecoveredTernary*> replacement;
     std::vector<bool> omit;
@@ -54,7 +55,20 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
             }
         }
     }
+    packed_detail::AigCover aig;
+    if (aig_fusion != PackedFusion::off) {
+        const auto start = Clock::now();
+        aig = packed_detail::cover_aig(graph, aig_fusion, stats);
+        stats.aig_cut_seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    }
     const auto operation = [&](Signal node) {
+        if (!aig.replacements.empty()) {
+            const auto& gate = aig.replacements[node];
+            if (gate.operation != PackedFusion::off) {
+                const auto op = gate.operation == PackedFusion::majority ? EvalOp::majority : EvalOp::parity3;
+                return std::pair{op, gate.pins};
+            }
+        }
         if (!replacement.empty()) {
             if (const auto* gate = replacement[node]) {
                 const auto op = gate->operation == PackedFusion::majority ? EvalOp::majority : EvalOp::parity3;
@@ -67,7 +81,8 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
     std::vector<Signal> order;
     order.reserve(graph.nodes.size() - first_gate);
     for (std::size_t node = first_gate; node < graph.nodes.size(); ++node) {
-        if (omit.empty() || !omit[node]) order.push_back(static_cast<Signal>(node));
+        if ((omit.empty() || !omit[node]) && (aig.live.empty() || aig.live[node]))
+            order.push_back(static_cast<Signal>(node));
     }
     if (grouped) {
         std::vector<unsigned> depth(graph.nodes.size());
@@ -467,13 +482,17 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool frontier = adaptive && policy.frontier_deadline && !interval && free.size() >= 27 &&
                           graph.nodes.size() >= 60'000 && compile_code;
     if (policy.frontier_deadline && !apply_budget(frontier)) return std::nullopt;
-    const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code;
+    const auto aig_fusion = interval || (adaptive && free.size() >= 18 && graph.nodes.size() >= 30'000)
+        ? policy.aig_fusion : PackedFusion::off;
+    const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
+                             aig_fusion != PackedFusion::off;
     const bool simd = stats.avx2 || stats.avx512;
     stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
     if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
-    const auto plan = materialize ? make_plan(graph, grouped, fused, stats) : EvaluationPlan{};
+    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, stats) : EvaluationPlan{};
+    const bool native_ternary_plan = stats.fused_majority || stats.fused_parity3;
     stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
 #ifdef CIRCUIT_PACKED_CODEGEN
     packed_detail::GeneratedCode generated;
@@ -532,7 +551,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
                 generated.evaluate(values.front().data());
             } else
 #endif
-            if (fused.empty()) {
+            if (!native_ternary_plan) {
                 evaluate_simd.template operator()<false>();
             } else {
                 evaluate_simd.template operator()<true>();
@@ -540,7 +559,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         }
 #endif
         if (!simd && materialize) {
-            if (fused.empty()) {
+            if (!native_ternary_plan) {
                 for (const auto& instruction : plan.instructions) execute_instruction<false>(values, instruction);
             } else {
                 for (const auto& instruction : plan.instructions) execute_instruction<true>(values, instruction);
