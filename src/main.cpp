@@ -40,6 +40,7 @@ constexpr auto usage =
     "Packed diagnostics: --packed-interval=START:COUNT (AIGER or large CNF recovery) [--packed-disable-avx512]\n"
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
     "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
+    "Generated plan schedule: --packed-order=auto|grouped|source|locality [--packed-codegen-forward]\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
     "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
@@ -115,6 +116,9 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " aig_select_cuts=" << stats.aig_select_cuts << " aig_removed_gates=" << stats.aig_removed_gates
               << " aig_cut_seconds=" << stats.aig_cut_seconds
               << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds
+              << " forward_loads=" << stats.forward_loads << " forward_stores=" << stats.forward_stores
+              << " reuse_1=" << stats.reuse_distance[0] << " reuse_4=" << stats.reuse_distance[1]
+              << " reuse_16=" << stats.reuse_distance[2]
               << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
               << " avx2=" << stats.avx2 << " avx512=" << stats.avx512
               << " requested_kernel=" << requested << " executed_kernel=" << executed
@@ -244,6 +248,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto found = std::ranges::find(names, token.substr(17));
                 if (found == names.end()) throw std::runtime_error("unknown packed code generation mode");
                 packed_policy.codegen = static_cast<circuit::PackedCodegen>(found - names.begin());
+            } else if (token == "--packed-codegen-forward") {
+                packed_policy.codegen_forward = true;
+            } else if (token.starts_with("--packed-order=")) {
+                constexpr std::array names{"auto", "grouped", "source", "locality"};
+                const auto found = std::ranges::find(names, token.substr(15));
+                if (found == names.end()) throw std::runtime_error("unknown packed plan schedule");
+                packed_policy.order = static_cast<circuit::PackedOrder>(found - names.begin());
             } else if (token.starts_with("--packed-fuse=") || token.starts_with("--packed-aig-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
                 const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
@@ -441,6 +452,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
              packed_policy.fixed_budget || packed_frontier) &&
             (!adaptive_frobenius || (aiger && explicit_packed))) {
             throw std::runtime_error("packed support and budget options require the adaptive Frobenius packed search");
+        }
+        if (packed_policy.codegen_forward && packed_policy.codegen == circuit::PackedCodegen::off) {
+            throw std::runtime_error("--packed-codegen-forward requires code generation");
         }
         if (packed_policy.fixed_budget && !packed_policy.max_budget_ms) {
             throw std::runtime_error("fixed packed budget requires --packed-budget-ms");

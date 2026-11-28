@@ -3,12 +3,13 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import shlex
 from statistics import median
 
 from frobenius import MANIFEST
 
 
-def audit(path, binary_sha256, cpu):
+def audit(path, binary_sha256, cpu, profiles):
     manifest = json.loads(MANIFEST.read_text())
     hashes = {row["path"]: row["unpacked_sha256"] for row in manifest["inputs"]}
     with path.open(newline="") as source:
@@ -26,6 +27,8 @@ def audit(path, binary_sha256, cpu):
         selected = [row for row in rows if row["track"] == track]
         if selected and len({row["flags"] for row in selected}) != 1:
             raise SystemExit(f"{track}: expected one frozen set of flags")
+        if selected and profiles and shlex.split(selected[0]["flags"]) != profiles[track]:
+            raise SystemExit(f"{track}: options differ from the declared freeze")
         verified = []
         missing = []
         for case in widths:
@@ -61,8 +64,17 @@ def main():
     parser.add_argument("trials", type=Path, help="the full-detail exporter output")
     parser.add_argument("--binary-sha256", help="the hash pinned before scoring")
     parser.add_argument("--cpu", type=int, default=5)
+    parser.add_argument("--freeze", type=Path, help="expected executable, CPU and profile options")
     args = parser.parse_args()
-    return audit(args.trials, args.binary_sha256, args.cpu)
+    profiles = None
+    if args.freeze:
+        freeze = json.loads(args.freeze.read_text())
+        if args.binary_sha256 and args.binary_sha256 != freeze["binary_sha256"]:
+            parser.error("the supplied hash differs from the freeze")
+        args.binary_sha256 = freeze["binary_sha256"]
+        args.cpu = freeze["cpu"]
+        profiles = freeze["profiles"]
+    return audit(args.trials, args.binary_sha256, args.cpu, profiles)
 
 
 if __name__ == "__main__":

@@ -415,6 +415,37 @@ def packed_intervals(exe, tmp):
         assert "begin=4294967291 count=5 hits=4" in last.stdout
 
 
+def generated_schedules(exe, tmp):
+    source = tmp / "generated-schedules.aag"
+    net = Aag(12)
+    wanted = (1097, 2781)
+    roots = []
+    for target in wanted:
+        equality = 1
+        for var in range(12):
+            equality = net.conjunction(equality, 2 * (var + 1) + int(not (target & (1 << var))))
+        roots.append(equality)
+    net.write(source, [net.disjunction(*roots)])
+    commands = [exe, "--aiger", "--copt=rewrite", "--expect", "0=1", "--packed=timed",
+                "--packed-kernel=avx512-ternary-grouped", "--packed-codegen=avx512"]
+    expected = [i in wanted for i in range(4096)]
+    baseline = run([*commands, source], {10})
+    for order in ("source", "locality", "grouped"):
+        for forwarding in ([], ["--packed-codegen-forward"]):
+            args = [*commands, f"--packed-order={order}", *forwarding]
+            for begin, count in ((509, 2941), (1537, 2559), (4092, 4)):
+                result = run([*args, f"--packed-interval={begin}:{count}", source], {0})
+                assert result.stdout.strip() == fingerprint(expected, begin, count)
+            assert run([*args, source], {10}).stdout == baseline.stdout
+    model = read_model(baseline.stdout.splitlines(), 12)
+    assert sum(int(model[var + 1]) << var for var in range(12)) == wanted[0]
+    disabled = run([*commands, "--packed-order=locality", "--packed-codegen-forward", "--packed-disable-avx512",
+                    "--packed-interval=509:2941", source], {0})
+    assert disabled.stdout.strip() == fingerprint(expected, 509, 2941)
+    run([*commands, "--packed-order=unknown", source], {2})
+    run([*commands, "--packed-codegen=off", "--packed-codegen-forward", source], {2})
+
+
 def direct_aig_fusion(exe, tmp):
     source = tmp / "direct-ternary.aag"
     args = [exe, "--aiger", "--copt=rewrite", "--packed=timed"]
@@ -621,6 +652,7 @@ if __name__ == "__main__":
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
         packed_intervals(args.candidate, temp)
+        generated_schedules(args.candidate, temp)
         direct_aig_fusion(args.candidate, temp)
         recovered_intervals(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)

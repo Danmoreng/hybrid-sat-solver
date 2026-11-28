@@ -16,6 +16,7 @@ struct Instruction {
     EvalOp op;
     Signal output;
     std::array<Signal, 3> args;
+    bool dies_at_next_instruction = false;
 };
 
 #if defined(__linux__) && defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
@@ -28,7 +29,7 @@ public:
     GeneratedCode& operator=(const GeneratedCode&) = delete;
     ~GeneratedCode();
 
-    std::size_t build(std::span<const Instruction> instructions, PackedCodegen mode);
+    std::size_t build(std::span<const Instruction> instructions, PackedCodegen mode, bool forward, PackedStats& stats);
     void evaluate(std::uint64_t* scratch) const;
 
 private:

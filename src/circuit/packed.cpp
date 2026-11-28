@@ -28,6 +28,44 @@ bool is_avx512(PackedKernel kernel) {
            kernel == PackedKernel::avx512_ternary_grouped || kernel == PackedKernel::avx512vl_ternary_grouped;
 }
 
+template<typename Pins>
+void schedule_local(std::vector<Signal>& order, std::size_t count, std::size_t first_gate, Pins pins) {
+    std::vector<std::size_t> edges(count + 1);
+    std::vector<unsigned> waiting(count);
+    for (auto node : order) {
+        for (auto pin : pins(node)) {
+            const auto producer = pin / 2;
+            if (producer < first_gate) continue;
+            ++edges[producer + 1];
+            ++waiting[node];
+        }
+    }
+    std::partial_sum(edges.begin(), edges.end(), edges.begin());
+    std::vector<Signal> consumers(edges.back());
+    auto insertion = edges;
+    for (auto node : order) {
+        for (auto pin : pins(node)) {
+            const auto producer = pin / 2;
+            if (producer < first_gate) continue;
+            consumers[insertion[producer]++] = node;
+        }
+    }
+    std::vector<Signal> ready;
+    for (auto i = order.rbegin(); i != order.rend(); ++i) {
+        if (!waiting[*i]) ready.push_back(*i);
+    }
+    order.clear();
+    while (!ready.empty()) {
+        const auto node = ready.back();
+        ready.pop_back();
+        order.push_back(node);
+        for (auto edge = edges[node]; edge < edges[node + 1]; ++edge) {
+            const auto user = consumers[edge];
+            if (!--waiting[user]) ready.push_back(user);
+        }
+    }
+}
+
 struct EvaluationPlan {
     std::vector<Instruction> instructions;
     Signal root = 0;
@@ -35,7 +73,7 @@ struct EvaluationPlan {
 };
 
 EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const RecoveredTernary> fused,
-                         PackedFusion aig_fusion, PackedStats& stats) {
+                         PackedFusion aig_fusion, PackedOrder ordering, PackedStats& stats) {
     const auto first_gate = graph.inputs + 1;
     std::vector<const RecoveredTernary*> replacement;
     std::vector<bool> omit;
@@ -84,7 +122,9 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         if ((omit.empty() || !omit[node]) && (aig.live.empty() || aig.live[node]))
             order.push_back(static_cast<Signal>(node));
     }
-    if (grouped) {
+    if (ordering == PackedOrder::locality) {
+        schedule_local(order, graph.nodes.size(), first_gate, [&](Signal node) { return operation(node).second; });
+    } else if (ordering == PackedOrder::grouped || (ordering == PackedOrder::automatic && grouped)) {
         std::vector<unsigned> depth(graph.nodes.size());
         for (const Signal node : order) {
             const auto [a, b, c] = operation(node).second;
@@ -119,11 +159,28 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         const auto slot = available.empty() ? static_cast<Signal>(plan.slots++) : available.back();
         if (!available.empty()) available.pop_back();
         aliases[node] = slot;
-        plan.instructions.push_back({op, slot, pins});
+        plan.instructions.push_back({op, slot, pins, last[node] == i + 2});
         if (!last[node]) available.push_back(slot);
     }
     plan.root = translate(graph.outputs.front());
     return plan;
+}
+
+void measure_reuse(const EvaluationPlan& plan, PackedStats& stats) {
+    std::vector<std::size_t> written(plan.slots);
+    for (std::size_t i = 0; i < plan.instructions.size(); ++i) {
+        const auto& instruction = plan.instructions[i];
+        const auto step = i + 1;
+        for (const auto pin : instruction.args) {
+            const auto previous = written[pin / 2];
+            if (!previous) continue;
+            const auto distance = step - previous;
+            stats.reuse_distance[0] += distance == 1;
+            stats.reuse_distance[1] += distance <= 4;
+            stats.reuse_distance[2] += distance <= 16;
+        }
+        written[instruction.output] = step;
+    }
 }
 
 constexpr std::uint64_t inverted(Signal pin) { return -std::uint64_t(pin & 1); }
@@ -149,7 +206,9 @@ void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array
 
 template<bool fused, std::size_t words>
 void execute_instruction(std::vector<Block<words>>& values, const Instruction& instruction) {
-    const auto& [op, out, pins] = instruction;
+    const auto op = instruction.op;
+    const auto out = instruction.output;
+    const auto& pins = instruction.args;
     if constexpr (fused) {
         if (op == EvalOp::majority || op == EvalOp::parity3) {
             const auto [a, b, c] = pins;
@@ -310,7 +369,10 @@ void avx512_batch(WideValues& values, const Graph& graph, const EvaluationPlan& 
 template<bool fused>
 [[gnu::target("avx2,avx512f,avx512vl")]]
 void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
-    for (const auto& [op, output, pins] : plan.instructions) {
+    for (const auto& instruction : plan.instructions) {
+        const auto op = instruction.op;
+        const auto output = instruction.output;
+        const auto& pins = instruction.args;
         for (std::size_t offset = 0; offset < 8; offset += 4) {
             auto left = load_pin(values, pins[0], offset);
             auto right = load_pin(values, pins[1], offset);
@@ -445,7 +507,13 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     if (codegen == PackedCodegen::automatic) {
         codegen = PackedCodegen::off;
 #ifdef CIRCUIT_PACKED_CODEGEN
-        if (adaptive && free.size() >= 26 && graph.nodes.size() >= 60'000) {
+        std::size_t codegen_support = 26;
+        if (policy.frontier_deadline) {
+            // The fused frontier profiles repay code generation earlier on large circuits.
+            if (policy.aig_fusion != PackedFusion::off) codegen_support = 20;
+            else if (!fused.empty()) codegen_support = 18;
+        }
+        if (adaptive && free.size() >= codegen_support && graph.nodes.size() >= 60'000) {
             const bool choose_avx512 = (kernel == PackedKernel::adaptive || is_avx512(kernel)) &&
                                        have_avx512 && !policy.disable_avx512;
             codegen = choose_avx512 ? PackedCodegen::avx512 : PackedCodegen::avx2;
@@ -484,6 +552,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     if (policy.frontier_deadline && !apply_budget(frontier)) return std::nullopt;
     const auto aig_fusion = interval || (adaptive && free.size() >= 18 && graph.nodes.size() >= 30'000)
         ? policy.aig_fusion : PackedFusion::off;
+    const auto plan_order = compile_code ? policy.order : PackedOrder::automatic;
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
                              aig_fusion != PackedFusion::off;
     const bool simd = stats.avx2 || stats.avx512;
@@ -491,14 +560,15 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
     if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
-    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, stats) : EvaluationPlan{};
+    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, plan_order, stats) : EvaluationPlan{};
+    if (interval && plan_order != PackedOrder::automatic) measure_reuse(plan, stats);
     const bool native_ternary_plan = stats.fused_majority || stats.fused_parity3;
     stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
 #ifdef CIRCUIT_PACKED_CODEGEN
     packed_detail::GeneratedCode generated;
     if (compile_code) {
         const auto code_start = Clock::now();
-        stats.generated_bytes = generated.build(plan.instructions, codegen);
+        stats.generated_bytes = generated.build(plan.instructions, codegen, policy.codegen_forward, stats);
         stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
     }
 #endif

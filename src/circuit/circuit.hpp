@@ -65,6 +65,7 @@ struct PackedInterval {
 };
 enum class PackedFusion { off, majority, parity3, both };
 enum class PackedCodegen { off, automatic, avx2, avx512 };
+enum class PackedOrder { automatic, grouped, source, locality };
 
 struct RecoveredTernary {
     Signal output;
@@ -87,6 +88,8 @@ struct PackedPolicy {
     PackedFusion fusion = PackedFusion::off;
     PackedFusion aig_fusion = PackedFusion::off;
     PackedCodegen codegen = PackedCodegen::off;
+    PackedOrder order = PackedOrder::automatic;
+    bool codegen_forward = false;
     bool fixed_budget = false;
     bool progress = false;
     bool disable_avx512 = false;
@@ -106,6 +109,8 @@ struct PackedStats {
     std::size_t aig_majority_cuts = 0, aig_parity_cuts = 0, aig_select_cuts = 0, aig_removed_gates = 0;
     double aig_cut_seconds = 0;
     std::size_t generated_bytes = 0;
+    std::size_t forward_loads = 0, forward_stores = 0;
+    std::array<std::size_t, 3> reuse_distance{};
     double codegen_seconds = 0;
     double plan_seconds = 0;
     double evaluation_seconds = 0;

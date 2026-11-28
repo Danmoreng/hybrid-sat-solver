@@ -101,4 +101,45 @@ An independent evaluator checked the complete truth tables of a fresh carry-save
 
 ### First complete checkpoint
 
-One frozen executable verified 32/32 CNFs and 32/32 AIGs in 64 fresh processes on CPU 5 with a 300-second solver cap and no early stopping. The 32-bit CNF took 165.731 s and the 32-bit AIG took 161.752 s. The independent original-input and digest checks took 0.454 s and 0.351 s respectively. The two solver PAR-2 sums were 290.609 s and 282.991 s. The audit checked original input hashes, the common binary hash, the exact flag set per format and every digest. The source rollback point is `9640736`. [Frozen checkpoint](coverage-checkpoint.json) · [All 64 checked trials](coverage-checkpoint-trials.csv)
+One frozen executable verified 32/32 CNFs and 32/32 AIGs in 64 fresh processes on CPU 5 with a 300-second solver cap and no early stopping. The 32-bit CNF took 165.731 s and the 32-bit AIG took 161.752 s. The independent original-input and digest checks took 0.457 s and 0.351 s respectively. The two solver PAR-2 sums were 290.609 s and 282.991 s. The audit checked original input hashes, the common binary hash, the exact flag set per format and every digest. The source rollback point is `9640736`. [Frozen checkpoint](coverage-checkpoint.json) · [All 64 checked trials](coverage-checkpoint-trials.csv)
+
+## M55 · Generated evaluation throughput
+
+### Instruction tiling · Rejected
+
+The experiment ran tiles of 64, 256 and 512 operations across 1, 2, 4 or 8 independent 512-assignment groups. It kept per-group aligned scratch, processed the output masks in enumeration order and checked unaligned partial batches and first-witness selection. All 78 grid fingerprints matched. An 8-group public plan used about 1 MiB of total scratch. In the 128M follow-up, the strongest 512-operation candidates did not consistently improve on the full function. Combining the strongest register schedule with tiles also reduced median throughput. The experimental source patch is in the ignored performance results. [Fixed-work trial rows](m55-fixed-work-trials.csv)
+
+| 128M work | Full function (M/s) | 512-operation tiles, 1 group (M/s) | 512-operation tiles, 2 groups (M/s) |
+|---|---:|---:|---:|
+| CNF 32 | 16.195 | 16.582 | 16.184 |
+| AIG 32 | 17.289 | 16.431 | 15.859 |
+
+### Scheduling and register forwarding · Opt-in
+
+`--packed-order=locality --packed-codegen-forward` prioritizes newly ready consumers in the generated plan and forwards the previous AVX-512 result directly to an adjacent consumer. A store can be eliminated when that consumer is the final user. Dependencies and the final result remain materialized when needed. On an unavailable ISA the ordinary fallback evaluates the original plan. The source and existing depth/type grouped schedules remained controls. The no-forward locality mode slowed both formats despite its shorter operand reuse distance.
+
+| 8M work, median of three (M/s) | Grouped | Grouped + forwarding | Source | Source + forwarding | Locality | Locality + forwarding |
+|---|---:|---:|---:|---:|---:|---:|
+| CNF 32 | 16.806 | 17.264 | 17.172 | 16.478 | 10.297 | 18.830 |
+| AIG 32 | 17.024 | 16.389 | 14.349 | 17.242 | 11.123 | 18.358 |
+
+In two 128M repeats, locality plus forwarding reached medians of 18.655 M/s for CNF and 17.775 M/s for AIG. The grouped controls reached 15.863 and 16.251 M/s. Each format had one verified hit per interval and matching fingerprints across schedules.
+
+### Cold code generation crossover · Opt-in
+
+All 144 matched cold comparisons independently verified. The forced AVX-512 route spent about 3 ms planning the fused CNF program, followed by 11.86 ms of evaluation at 18 bits versus 33.07 ms on the adaptive interpreter. At AIG 20, forced generation reduced evaluation from 69.38 ms to 26.35 ms. Forced AVX-512 at AIG 18 did not generate code. The 2–12-bit controls favored ordinary startup in both formats. At 26 bits both profiles already generated code. [Cold crossover trials](m55-middle-trials.csv)
+
+| Input | Adaptive median (ms) | Forced AVX-512 median (ms) | Solver speedup |
+|---|---:|---:|---:|
+| CNF 18 | 103.97 | 82.56 | 1.26× |
+| CNF 20 | 140.65 | 96.73 | 1.45× |
+| CNF 22 | 596.25 | 263.95 | 2.26× |
+| AIG 20 | 165.02 | 118.33 | 1.39× |
+| AIG 22 | 611.07 | 286.72 | 2.13× |
+| AIG 25 | 618.49 | 290.04 | 2.13× |
+
+With the frontier and fusion explicitly selected, the adopted automatic crossover requires at least 18 free inputs for recovered ternary CNF plans and 20 for direct AIG fusion. The graph must have at least 60,000 nodes. The normal automatic cutoff remains 26 free inputs.
+
+The cold, original-input 32-bit runs verified in 146.271 s for CNF and 151.811 s for AIG, from 165.731 and 161.752 s at the complete checkpoint. Independent checks took 0.460 and 0.354 s. The generator avoided 21,622 loads and 771 stores per CNF evaluation group, and 21,509 loads and 741 stores per AIG group. Schedule tests checked the portable fallback, partial intervals and the first witness when two assignments satisfy the query. [Cold 32-bit confirmations](m55-cold-trials.csv)
+
+A separate 32M-window PMU diagnostic matched output fingerprints across the full grouped function, its 512-operation/two-group tiled variant and locality plus forwarding. In CNF, instructions per assignment were 365.13, 365.12 and 318.74 respectively. The corresponding AIG values were 371.69, 373.28 and 327.16. The generic L1 data-read miss counter per assignment rose from 25.35 to 53.40 under CNF tiling and from 25.70 to 52.99 under AIG tiling. Locality plus forwarding reduced the counts to 21.49 and 19.27. These process-level sampled counters support the fixed-work observations.
