@@ -66,7 +66,7 @@ def check_digest(case, witness):
 def sha_case(case, binary, flags, directory, timeout, cpu, kissat, *, cryptominisat=False):
     directory.mkdir(parents=True, exist_ok=True)
     source = Path(case["path"])
-    aiger = source.suffix == ".aig"
+    aiger = source.suffix in {".aig", ".aag"}
     formula = source
     conversion = None
     assumptions = [arg for lit in case.get("assumptions", []) for arg in ("--assume", str(lit))]

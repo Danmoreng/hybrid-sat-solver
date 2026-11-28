@@ -194,7 +194,7 @@ class Figure:
             self.text(coord, y + 101, str(count), 13, MUTED, anchor="middle")
         self.text(x + CARD_WIDTH - 25, y + 101, "PAR-2 (s)", 14, MUTED, anchor="end")
         for i, (label, color, rows) in enumerate(series):
-            start = y + 141 + i * 73
+            start = y + (120 + i * 61 if len(series) > 3 else 141 + i * 73)
             verified = [row for row in rows.values() if row["event"] == "SOLVED"]
             sat = sum(row["status"] == "SAT" for row in verified)
             unsat = sum(row["status"] == "UNSAT" for row in verified)
@@ -218,7 +218,7 @@ class Figure:
         output.write_text("\n".join(self.svg) + "\n", encoding="utf-8")
 
 
-def generate(data, output):
+def generate(data, output, post_release=None):
     frozen = read(data / "ryzen7600-final-trials.csv")
     cms = read(data / "ryzen7600-cryptominisat-full.csv")
     external = read(data / "published-5950x-sha.csv")
@@ -235,13 +235,36 @@ def generate(data, output):
     check_inputs(aig_ryzen, aig_base)
     check_inputs(mixed_ryzen, mixed_kissat, mixed_cms)
 
+    release_label = "Frozen Ryzen baseline"
+    release_aig_label = "Frozen baseline · 7600"
+    candidate_label = "Ryzen profile"
+    title = "Hybrid SAT Solver benchmarks"
+    mixed_series = []
+    if post_release is not None:
+        current = read(post_release)
+        cnf_base = indexed(current, "cnf", "release", 32, 300)
+        cnf_candidate = indexed(current, "cnf", "candidate", 32, 300)
+        aig_base = indexed(current, "aig", "release", 32, 300)
+        aig_candidate = indexed(current, "aig", "candidate", 32, 300)
+        mixed_base = indexed(current, "mixed", "release", 30, 30)
+        mixed_candidate = indexed(current, "mixed", "candidate", 30, 30)
+        check_inputs(cnf_base, cnf_candidate, cnf_ryzen)
+        check_inputs(aig_base, aig_candidate, aig_ryzen)
+        check_inputs(mixed_base, mixed_candidate, mixed_ryzen)
+        cnf_ryzen, aig_ryzen, mixed_ryzen = cnf_candidate, aig_candidate, mixed_candidate
+        release_label = "Public release 748a9e3"
+        release_aig_label = "Public release · 7600"
+        candidate_label = "Post-release candidate"
+        title = "Hybrid SAT Solver · Post-release benchmarks"
+        mixed_series.append((release_label, SLATE, mixed_base))
+
     fig = Figure()
-    fig.text(26, 62, "Hybrid SAT Solver benchmarks", 43, bold=True)
+    fig.text(26, 62, title, 43, bold=True)
     fig.text(28, 100, "64-round SHA-256 nonce scaling and a mixed SAT/UNSAT suite", 20, MUTED)
     fig.text(1328, 99, "Single-core wall time · SHA plots use a log scale", 16, MUTED, anchor="end")
     fig.runtime_panel(24, 146, "SHA-256 CNF · Local", "Ryzen 5 7600  ·  Identical CNFs  ·  300 s per case", [
-        Series("Frozen Ryzen baseline", SLATE, "ring", ladder(cnf_base), "5 5"),
-        Series("Ryzen profile", BLUE, "circle", ladder(cnf_ryzen)),
+        Series(release_label, SLATE, "ring", ladder(cnf_base), "5 5"),
+        Series(candidate_label, BLUE, "circle", ladder(cnf_ryzen)),
         Series("Kissat 4.0.4", RUST, "square", ladder(cnf_kissat)),
         Series("CryptoMiniSat 5.18.0", PURPLE, "diamond", ladder(cnf_cms)),
     ])
@@ -251,12 +274,13 @@ def generate(data, output):
         Series("CryptoMiniSat 5.18.0", PURPLE, "diamond", reference_ladder(external, "cryptominisat_cnf_s")),
     ])
     fig.runtime_panel(24, 554, "SHA-256 AIG · Both hosts", "Direct AIG input  ·  Hardware shown in legend  ·  300 s per case", [
-        Series("Frozen baseline · 7600", SLATE, "ring", ladder(aig_base), "5 5"),
+        Series(release_aig_label, SLATE, "ring", ladder(aig_base), "5 5"),
         Series("Frobenius 1C · 5950X", TEAL, "hexagon", reference_ladder(external, "frobenius_aig_s")),
-        Series("Ryzen profile · 7600", BLUE, "circle", ladder(aig_ryzen)),
+        Series(f"{candidate_label} · 7600", BLUE, "circle", ladder(aig_ryzen)),
     ])
     fig.mixed_panel(688, 554, [
-        ("Ryzen profile", BLUE, mixed_ryzen),
+        (candidate_label, BLUE, mixed_ryzen),
+        *mixed_series,
         ("Kissat 4.0.4", RUST, mixed_kissat),
         ("CryptoMiniSat 5.18.0", PURPLE, mixed_cms),
     ])
@@ -271,8 +295,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--post-release", type=Path, help="matched public-release and candidate trial CSV")
     args = parser.parse_args()
-    generate(args.data, args.output)
+    generate(args.data, args.output, args.post_release)
 
 
 if __name__ == "__main__":
