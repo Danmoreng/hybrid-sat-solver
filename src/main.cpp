@@ -60,6 +60,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
+    "Recovered CNF clause audit: --cnf-recovery-audit\n"
     "Recovered primary-input units: --cnf-recovery-pins=on|off\n"
     "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact|compact-support\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
@@ -71,7 +72,7 @@ constexpr auto usage =
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive|ryzen\n"
     "Specialist scheduling: --progress=legacy|always|bounded\n"
-    "CDCL experiments: --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
+    "CDCL experiments: [--cdcl-conflicts=N] --cdcl-chrono=off|backend --branching=cdcl|algebraic\n"
     "Local search: --local-search=backend|disabled|initial-small|initial-large|adaptive|4cnf-walk|4cnf-phases|4cnf-resume\n"
     "Oversized XOR experiment: --xor-split=root\n"
     "Degree-two XOR components: --xor-graph=off|degree-two\n"
@@ -228,6 +229,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto match = std::ranges::find(names, token.substr(token.find('=') + 1));
                 if (match == names.end()) throw std::runtime_error("unknown CNF recovery detection mode");
                 recovery_detection = static_cast<policy::RecoveryDetection>(match - names.begin());
+            } else if (token == "--cnf-recovery-audit") {
+                packed_policy.audit_recovered_clauses = true;
             } else if (token.starts_with("--cnf-recovery-pins=")) {
                 const auto value = token.substr(token.find('=') + 1);
                 if (value != "on" && value != "off") throw std::runtime_error("unknown recovered input pin policy");
@@ -450,6 +453,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (std::ranges::find(formats, proof_format) == formats.end()) {
                     throw std::runtime_error("unknown proof format");
                 }
+            } else if (token.starts_with("--cdcl-conflicts=")) {
+                options.conflict_limit = static_cast<std::int64_t>(parse_packed_number(token.substr(token.find('=') + 1),
+                    1, std::numeric_limits<int>::max(), "--cdcl-conflicts"));
             } else if (token.starts_with("--cdcl-chrono=")) {
                 const auto value = token.substr(14);
                 if (value == "off") {
@@ -935,6 +941,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                                                     adaptive_frobenius, packed_policy, recovery_index);
                 if (recovery == circuit::Recovery::large && timing) {
                     log_recovery_phases(stats.phases);
+                }
+                if (stats.audit) {
+                    const auto& audit = *stats.audit;
+                    std::cerr << "c recovery_audit defining_clauses=" << audit.defining_clauses
+                              << " missing_definitions=" << audit.missing_definitions
+                              << " mux_consensus=" << audit.mux_consensus << " other_widths=";
+                    for (std::size_t width = 0; width < audit.remaining_by_width.size(); ++width) {
+                        if (width) std::cerr << ',';
+                        std::cerr << audit.remaining_by_width[width];
+                    }
+                    std::cerr << '\n';
                 }
                 if (!stats.packed.stop.empty()) {
                     packed_attempted = true;

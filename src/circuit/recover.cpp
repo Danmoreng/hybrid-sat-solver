@@ -604,9 +604,12 @@ public:
         });
     }
 
-    void cover(const Quad& key, unsigned mask) {
+    bool cover(const Quad& key, unsigned mask) {
         auto& support = position(key);
-        if (support.key[0]) support.covered |= std::uint16_t{1} << mask;
+        if (!support.key[0]) return false;
+        const auto bit = std::uint16_t{1} << mask;
+        support.covered |= bit;
+        return (support.observed & bit) != 0;
     }
 
     bool covered(const Quad& key, unsigned mask) const {
@@ -845,7 +848,7 @@ void count_coverage(const Cnf& formula, const std::vector<Definition>& drivers, 
     const auto add = [&](std::initializer_list<int> literals) {
         unsigned mask;
         const auto key = clause_pattern(literals, mask);
-        if (key[0]) record(key, mask);
+        record(key, mask);
     };
     for (const auto& [out, a, b, c, op, majority] : drivers) {
         if (!out) continue;
@@ -884,18 +887,53 @@ void count_coverage(const Cnf& formula, const std::vector<Definition>& drivers, 
 void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, RecoveryStats& stats,
                  SharedSupports* shared = nullptr) {
     if (shared) {
-        count_coverage(formula, drivers, stats, [&](const Quad& key, unsigned mask) { shared->cover(key, mask); },
+        count_coverage(formula, drivers, stats,
+                       [&](const Quad& key, unsigned mask) { if (key[0]) shared->cover(key, mask); },
                        [&](const Quad& key, unsigned mask) { return shared->covered(key, mask); });
         return;
     }
     ClauseIndex cover;
     cover.reserve(drivers.size() * 3);
     count_coverage(formula, drivers, stats,
-                   [&](const Quad& key, unsigned mask) { cover[key] |= std::uint16_t{1} << mask; },
+                   [&](const Quad& key, unsigned mask) { if (key[0]) cover[key] |= std::uint16_t{1} << mask; },
                    [&](const Quad& key, unsigned mask) {
                        const auto found = cover.find(key);
                        return found != cover.end() && (found->second & (1U << mask));
                    });
+}
+
+RecoveryAudit audit_definitions(const Cnf& formula, const std::vector<Definition>& drivers) {
+    SharedSupports index(formula);
+    RecoveryAudit audit;
+    RecoveryStats core;
+    count_coverage(formula, drivers, core, [&](const Quad& key, unsigned mask) {
+        ++audit.defining_clauses;
+        audit.missing_definitions += !key[0] || !index.cover(key, mask);
+    }, [&](const Quad& key, unsigned mask) { return index.covered(key, mask); });
+
+    ClauseIndex consensus;
+    for (const auto& [out, a, b, c, op, majority] : drivers) {
+        if (!out || op != Op::select || majority) continue;
+        for (const auto row : {Triple{-b, -c, out}, Triple{b, c, -out}}) {
+            unsigned mask;
+            const auto key = clause_pattern(row, mask);
+            if (key[0]) consensus[key] |= std::uint16_t{1} << mask;
+        }
+    }
+    clauses(formula, [&](std::span<const int> row) {
+        if (row.size() == 1) return;
+        if (row.size() >= 2 && row.size() <= 4) {
+            unsigned mask;
+            const auto key = clause_pattern(row, mask);
+            if (key[0] && index.covered(key, mask)) return;
+            if (const auto it = consensus.find(key); key[0] && it != consensus.end() && (it->second & (1U << mask))) {
+                ++audit.mux_consensus;
+                return;
+            }
+        }
+        ++audit.remaining_by_width[std::min<std::size_t>(5, row.size())];
+    });
+    return audit;
 }
 
 struct RecoveredDefinitionSet {
@@ -1060,6 +1098,9 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
     stats.setup_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - start).count();
     if (!net) return std::nullopt;
+    if (policy.audit_recovered_clauses && !stats.phases.orientation_resolved) {
+        stats.audit = audit_definitions(formula, definitions->drivers);
+    }
     stats.inputs = net->graph.inputs;
     if ((policy.interval && stats.covered != stats.total) ||
         (adaptive_budget && stats.covered * 20 < stats.total * 19)) {

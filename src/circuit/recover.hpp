@@ -16,6 +16,11 @@ struct RecoveryPhases {
     std::size_t orientation_attempts = 0;
     bool shared_index = false, keyed_sort = false, orientation_resolved = false;
 };
+struct RecoveryAudit {
+    std::size_t defining_clauses = 0, missing_definitions = 0;
+    std::size_t mux_consensus = 0;
+    std::array<std::size_t, 6> remaining_by_width{};
+};
 struct RecoveryStats {
     std::size_t gates = 0, inputs = 0, batches = 0;
     std::size_t xor_gates = 0, mux_gates = 0, covered = 0, total = 0;
@@ -24,6 +29,7 @@ struct RecoveryStats {
     std::vector<int> interval_variables;
     std::vector<int> interval_fixed_literals;
     RecoveryPhases phases;
+    std::optional<RecoveryAudit> audit;
     double packed_seconds = 0;
     std::array<int, 2> cube_inputs{};
 };

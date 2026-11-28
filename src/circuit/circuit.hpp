@@ -97,6 +97,7 @@ struct PackedPolicy {
     std::optional<std::size_t> codegen_bases;
     bool lowest_scratch_slot = false;
     bool pin_recovered_inputs = true;
+    bool audit_recovered_clauses = false;
     PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
     bool profile_cuts = false;
     AigLutMode aig_luts = AigLutMode::off;
