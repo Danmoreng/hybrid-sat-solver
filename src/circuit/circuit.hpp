@@ -73,6 +73,7 @@ struct RecoveredTernary {
     PackedFusion operation;
 };
 
+enum class PackedLoop { original, incremental, batched };
 enum class PackedCutPlanner { rows, lookup, bounded };
 enum class AigLutMode { off, count, select, ternary };
 
@@ -98,6 +99,8 @@ struct PackedPolicy {
     bool lowest_scratch_slot = false;
     bool pin_recovered_inputs = true;
     bool audit_recovered_clauses = false;
+    PackedLoop loop = PackedLoop::original;
+    bool profile_loop = false;
     PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
     bool profile_cuts = false;
     AigLutMode aig_luts = AigLutMode::off;
@@ -115,6 +118,8 @@ struct PackedStats {
     std::size_t support = 0;
     std::size_t free_inputs = 0;
     std::size_t fixed_inputs = 0;
+    std::size_t deadline_checks = 0, loop_timing_samples = 0;
+    std::uint64_t input_update_ns = 0, deadline_read_ns = 0;
     std::size_t max_free_inputs = 0;
     std::size_t batches = 0;
     std::size_t words_per_batch = 0;

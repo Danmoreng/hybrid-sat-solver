@@ -419,6 +419,12 @@ def packed_intervals(exe, tmp):
             if kernel in ("avx2", "avx2-grouped", "avx512", "avx512-grouped", "avx512-ternary-grouped"):
                 assert run([*command[:-1], "--packed-fold-parity", source], {0}).stdout.strip() == expected
 
+    for loop in ("incremental", "batched"):
+        for kernel, begin, count in (("graph", 57, 823), ("avx2", 603, 399), ("avx512", 511, 510)):
+            result = run([*args, f"--packed-loop={loop}", f"--packed-kernel={kernel}",
+                          f"--packed-interval={begin}:{count}", source], {0})
+            assert result.stdout.strip() == fingerprint(outputs, begin, count)
+
     blocked = run([*args, "--packed-kernel=avx512", "--packed-disable-avx512", "--packed-interval=513:3", source], {0})
     assert blocked.stdout.strip() == expected
     assert "requested_kernel=avx512 executed_kernel=wide isa_fallback=1" in blocked.stderr

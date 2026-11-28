@@ -671,20 +671,55 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
         values[free[i] + 1].fill(columns[i]);
     }
+    const auto fill_input_words = [&](std::size_t block) {
+        for (std::size_t i = columns.size(); i < free.size(); ++i) {
+            for (std::size_t w = 0; w < words; ++w)
+                values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
+        }
+    };
+    constexpr std::size_t first_group_bit = columns.size() + std::countr_zero(words);
+    const bool incremental = policy.loop != PackedLoop::original;
+    const bool batch_clock = policy.loop == PackedLoop::batched && stats.plan_gates <= 2048;
+    if (incremental) fill_input_words(first_block);
     auto next_progress = started + std::chrono::seconds(3);
     for (std::size_t block = first_block; block < limit; block += words) {
-        if (timed && !interval && Clock::now() >= deadline) {
-            stats.stop = "time_budget";
-            return std::nullopt;
+        const auto group = (block - first_block) / words;
+        const bool sample = policy.profile_loop && (group & 63) == 0;
+        if (timed && !interval && (!batch_clock || (group & 7) == 0)) {
+            const auto begin = sample ? Clock::now() : Clock::time_point{};
+            const auto now = Clock::now();
+            if (policy.profile_loop) {
+                ++stats.deadline_checks;
+                if (sample) stats.deadline_read_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(now - begin).count();
+            }
+            if (now >= deadline) {
+                stats.stop = "time_budget";
+                return std::nullopt;
+            }
         }
         const auto used = std::min(words, limit - block);
         stats.batches += used;
         stats.assignments += std::min((block + used) * 64, end_assignment) - std::max(block * 64, first_assignment);
         stats.executed_kernel = kernel;
         stats.node_visits += words * stats.plan_gates;
-        for (std::size_t i = columns.size(); i < free.size(); ++i) {
-            for (std::size_t w = 0; w < words; ++w)
-                values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
+        const auto input_start = sample ? Clock::now() : Clock::time_point{};
+        if (!incremental) {
+            fill_input_words(block);
+        } else if (group != 0) {
+            // Within a vector group the low lane bits are constant from group to group.
+            // Advance the remaining bits using the binary counter's changed positions.
+            const auto index = block / words;
+            auto changed = index ^ (index - 1);
+            while (changed) {
+                const auto bit = std::countr_zero(changed);
+                if (first_group_bit + bit >= free.size()) break;
+                values[free[first_group_bit + bit] + 1].fill(-std::uint64_t((index >> bit) & 1));
+                changed &= changed - 1;
+            }
+        }
+        if (sample) {
+            ++stats.loop_timing_samples;
+            stats.input_update_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - input_start).count();
         }
         const auto eval_start = diagnose ? Clock::now() : Clock::time_point{};
 #ifdef CIRCUIT_PACKED_X86

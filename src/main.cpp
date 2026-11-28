@@ -42,6 +42,7 @@ constexpr auto usage =
     "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
     "AVX-512 result forwarding experiment: --packed-codegen-residents=0|1|2|4|8|16|24|28\n"
     "AVX-512 short displacement experiment: --packed-codegen-bases=0..8\n"
+    "Packed loop: --packed-loop=original|incremental|batched [--packed-loop-profile]\n"
     "Generated plan schedule: --packed-order=auto|grouped|source|locality|reuse [--packed-codegen-forward]\n"
     "Scratch-slot reuse: --packed-slot-reuse=lifo|lowest\n"
     "Additional AIG cuts: --packed-aig-luts=off|count|select|ternary\n"
@@ -117,7 +118,9 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " seconds=" << seconds << " stop=" << stats.stop
               << " support=" << stats.support << " free_inputs=" << stats.free_inputs
               << " fixed_inputs=" << stats.fixed_inputs << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
-              << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+              << " node_visits=" << stats.node_visits
+              << " deadline_checks=" << stats.deadline_checks << " loop_timing_samples=" << stats.loop_timing_samples
+              << " input_update_ns=" << stats.input_update_ns << " deadline_read_ns=" << stats.deadline_read_ns << " scratch_slots=" << stats.scratch_slots
               << " scratch_mod64=" << stats.scratch_mod64
               << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
               << " fused_xor3=" << stats.fused_parity3
@@ -277,6 +280,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 }
                 buffered = mode.starts_with("buffered");
                 reserve_literals = mode.ends_with("reserved");
+            } else if (token.starts_with("--packed-loop=")) {
+                constexpr std::array names{"original", "incremental", "batched"};
+                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
+                if (found == names.end()) throw std::runtime_error("unknown packed evaluation loop");
+                packed_policy.loop = static_cast<circuit::PackedLoop>(found - names.begin());
+            } else if (token == "--packed-loop-profile") {
+                packed_policy.profile_loop = true;
             } else if (token.starts_with("--packed-kernel=")) {
                 explicit_kernel = true;
                 const auto& kernels = circuit::packed_kernel_names;
