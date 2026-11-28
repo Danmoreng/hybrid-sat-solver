@@ -93,8 +93,8 @@ struct PackedPolicy {
     PackedCodegen codegen = PackedCodegen::off;
     PackedOrder order = PackedOrder::automatic;
     bool codegen_forward = false;
-    std::size_t codegen_residents = 0;
-    std::size_t codegen_bases = 0;
+    std::optional<std::size_t> codegen_residents;
+    std::optional<std::size_t> codegen_bases;
     bool lowest_scratch_slot = false;
     PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
     bool profile_cuts = false;

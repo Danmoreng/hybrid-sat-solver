@@ -624,7 +624,11 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     if (policy.frontier_deadline && !apply_budget(frontier)) return std::nullopt;
     const auto aig_fusion = interval || (adaptive && free.size() >= 18 && graph.nodes.size() >= 30'000)
         ? policy.aig_fusion : PackedFusion::off;
-    const auto plan_order = compile_code ? policy.order : PackedOrder::automatic;
+    // Short searches and ordinary callers keep the existing setup cost.
+    const bool tuned_codegen = compile_code && codegen == PackedCodegen::avx512 && policy.ryzen_profile &&
+                               free.size() >= 26 && graph.nodes.size() >= 60'000;
+    const auto plan_order = !compile_code ? PackedOrder::automatic
+        : tuned_codegen && policy.order == PackedOrder::automatic ? PackedOrder::reuse : policy.order;
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
                              aig_fusion != PackedFusion::off;
     bool simd = stats.avx2 || stats.avx512;
@@ -641,7 +645,13 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     packed_detail::GeneratedCode generated;
     if (compile_code && (codegen == PackedCodegen::avx512 || stats.aig_luts_applied == 0)) {
         const auto code_start = Clock::now();
-        stats.generated_bytes = generated.build(plan.instructions, plan.root / 2, codegen, policy, stats);
+        auto emission = policy;
+        if (tuned_codegen) {
+            emission.codegen_forward = true;
+            if (!emission.codegen_residents) emission.codegen_residents = 28;
+            if (!emission.codegen_bases) emission.codegen_bases = 8;
+        }
+        stats.generated_bytes = generated.build(plan.instructions, plan.root / 2, codegen, emission, stats);
         stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
     }
 #endif

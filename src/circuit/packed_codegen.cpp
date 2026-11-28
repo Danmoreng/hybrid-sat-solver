@@ -524,8 +524,9 @@ std::size_t GeneratedCode::build(std::span<const Instruction> instructions, Sign
     std::vector<std::size_t> entries;
     std::size_t forwarded_loads = 0, forwarded_stores = 0;
     Avx512CodegenStats avx512_stats;
-    Avx512Emitter emitter(machine, avx512_stats, full_width_ && policy.codegen_bases != 0);
-    const auto resident_limit = full_width_ ? policy.codegen_residents : 0;
+    const auto base_limit = full_width_ ? policy.codegen_bases.value_or(0) : 0;
+    Avx512Emitter emitter(machine, avx512_stats, base_limit != 0);
+    const auto resident_limit = full_width_ ? policy.codegen_residents.value_or(0) : 0;
     machine.reserve(bytes_per_gate_bound * instructions.size());
     for (std::size_t i = 0; i < instructions.size(); i += chunk) {
         entries.push_back(machine.size());
@@ -560,8 +561,8 @@ std::size_t GeneratedCode::build(std::span<const Instruction> instructions, Sign
         }
         machine.insert(machine.end(), {0xc5, 0xf8, 0x77, 0xc3});  // VZEROUPPER, RET.
     }
-    if (full_width_ && policy.codegen_bases != 0) {
-        shorten_addresses(machine, emitter.long_references(), stats.scratch_slots, policy.codegen_bases, avx512_stats);
+    if (base_limit != 0) {
+        shorten_addresses(machine, emitter.long_references(), stats.scratch_slots, base_limit, avx512_stats);
     }
     if (machine.size() > limit) return 0;
     auto* allocation = mmap(nullptr, machine.size(), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

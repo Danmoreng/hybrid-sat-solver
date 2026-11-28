@@ -520,11 +520,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (packed_policy.codegen_forward && packed_policy.codegen == circuit::PackedCodegen::off) {
             throw std::runtime_error("--packed-codegen-forward requires code generation");
         }
-        if (packed_policy.codegen_residents && (!packed_policy.codegen_forward ||
+        if (packed_policy.codegen_residents.value_or(0) && (!packed_policy.codegen_forward ||
             packed_policy.codegen == circuit::PackedCodegen::avx2)) {
             throw std::runtime_error("--packed-codegen-residents requires AVX-512 forwarding");
         }
-        if (packed_policy.codegen_bases && (packed_policy.codegen == circuit::PackedCodegen::off ||
+        if (packed_policy.codegen_bases.value_or(0) && (packed_policy.codegen == circuit::PackedCodegen::off ||
             packed_policy.codegen == circuit::PackedCodegen::avx2)) {
             throw std::runtime_error("--packed-codegen-bases requires AVX-512 code generation");
         }
