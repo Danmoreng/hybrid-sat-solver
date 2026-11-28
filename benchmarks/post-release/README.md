@@ -187,3 +187,46 @@ All 76 cold solver trials verified the original CNF and SHA digest. Each variant
 The 27-bit late case evaluated 114,014,720 assignments and showed a paired solver speedup of 2.006× [1.959, 2.085]. Both fusions improve independent workloads and were kept as an explicit profile setting. Release and ASan/UBSan passed all 12 CTest targets. Tests exercise all input polarities and truth assignments, opposite output assertions, shared fan-out, equal and fixed values, partial words, slot reuse, portable evaluation, hardware paths and proof-capable fallback.
 
 The measured Release SHA-256 was `448c7a7e4ab2e91317f57bbb11a350d21895b220a4f90986e475153442e15849`. Raw interval CSVs are in `results/post-release/m48-{public-intervals,native-intervals,avx512-intervals,aig-control}`. Cold trials are in `m48-cold.csv` and the identity experiment is under `m48-identities/`.
+
+## M49 · Specialize packed plans · Opt-in
+
+Grouped SHA plans had about 44,000 instructions in 7,800 operation runs. About 95% of instructions belonged to runs with at least two of the same operation. At most 212 adjacent pairs on each public SHA input could forward a value with no other consumer. All such pairs were AND-to-AND. The synthetic ripple adder had just eight adjacent pairs and almost no runs of repeated operations.
+
+The precompiled AVX2 block experiment dispatched once per operation run and forwarded closed AND pairs through a register. Evaluating two independent 256-bit groups in one traversal improved on one group at a time. Even the faster mode reached only 4.19–4.38 million assignments/s on the public CNFs, against 5.96–6.93 million/s for the regular grouped AVX2 interpreter. The native controls also regressed. Those precompiled blocks were rejected.
+
+Per-circuit code generation uses the existing liveness schedule. The AVX2 experiment compared a whole plan with 256-instruction tiles. Tiling reuses each code segment for the two assignment groups. Folding operands into memory-form operations reduced generated code from about 1.90 MB to 1.70 MB and raised the tiled rate to 10.1–10.4 million assignments/s on the 24-, 28- and 32-bit CNFs. The AVX-512 route uses one full vector and specializes the ternary truth immediate for each gate's pin polarities. The bounded allocation is per query, transitions from writable to executable, and uses the existing interpreter on an unavailable or unusable generated route.
+
+| Public input | Best interpreter (M assignments/s) | AVX2 generated | AVX-512 generated | Paired AVX-512 generated / better interpreter |
+|---|---:|---:|---:|---:|
+| CNF, 21 bits | 6.12 | 8.54 | 9.80 | 1.611 [1.579, 1.943] |
+| CNF, 24 bits | 7.27 | 10.40 | 13.91 | 1.933 [1.907, 2.048] |
+| CNF, 26 bits | 7.57 | 10.38 | 16.29 | 2.202 [2.125, 2.263] |
+| CNF, 28 bits | 7.08 | 10.16 | 14.21 | 2.012 [1.944, 2.052] |
+| CNF, 32 bits | 7.49 | 10.34 | 16.25 | 2.180 [2.131, 2.296] |
+
+The public AIG intervals gained 1.64–1.69× from the AVX-512 route. In the native majority/XOR3/MUX controls it reached 100–102 million assignments/s and matched the independently computed full-domain fingerprints. Its worst regression was the small ripple adder, where it achieved 0.651× the better interpreter. AVX-512 code size was about 1.71 MB for the CNF plans and 3.38 MB for AIG. Code generation took 0.80–1.60 ms on the scored public inputs. The observed setup crossover for the tested SHA shapes was about 10,000–19,000 assignments; the automatic mode conservatively requires an adaptive search with at least 26 free inputs and at least 60,000 original graph nodes. The original profile remains available with code generation off.
+
+The prior operation-block and code generation patches are under `results/post-release/m49-*.patch`. Structure diagnostics are in `m49-structure/`; same-process interval measurements are in `m49-{blocks,codegen,evex}-*/trials.csv` and the paired operand change is in `m49-operand-folding/`.
+
+| Fresh case | Interpreter (s) | Generated AVX2 (s) | Generated AVX-512 (s) | Interpreter / AVX-512 checked medians (s) |
+|---|---:|---:|---:|---:|
+| CNF 26-bit early | 1.397 | 1.072 | 0.903 | 1.859 / 1.370 |
+| CNF 27-bit late | 15.488 | 11.679 | 6.974 | 15.953 / 7.440 |
+| CNF 28-bit early | 8.364 | 6.121 | 4.510 | 8.829 / 4.974 |
+| AIG 26-bit early | 2.617 | 1.907 | 1.592 | 2.972 / 1.957 |
+| AIG 28-bit early | 18.725 | 13.186 | 11.348 | 19.081 / 11.702 |
+
+All 48 fresh cold trials verified. At 26 bits the two-group precompiled block also verified, with a slower 1.980 s median. The public 29-bit development probe verified with generated AVX-512 in 52.030 s after 506,952,192 assignments. The interpreter and generated AVX2 timed out at 75 s with their lower effective search limits. In this longer trial, generated AVX-512 averaged 9.77 million assignments/s. The short fixed-work rates above describe isolated intervals.
+
+```bash
+python3 tools/bench/frobenius_intervals.py results/post-release/m49-repeat \
+  --binary build/release/hybrid-sat --track cnf --cpu 5 --max-free 32 \
+  --public 21 24 26 28 32 --public-witness --require-hits --fusion both \
+  --kernel avx2-grouped --kernel avx512-ternary-grouped \
+  --codegen off --codegen avx2 --codegen avx512 \
+  --assignments 524288 --repetitions 5
+```
+
+Cold trial rows are in `results/post-release/m49-cold.csv`. The final runtime exposes `--packed-codegen=auto` alongside explicit `avx2` and `avx512` selections.
+
+The final implementation reproduced the fixed-work comparison on all 60 release verification trials. On the same 26-bit interval, automatic mode selected generated AVX-512, generated AVX2 when AVX-512 was disabled, and the portable interpreter when explicitly requested. The four routes matched the same nonempty fingerprint. Automatic mode chose the ordinary interpreter on the 8-bit case. Both full CTest presets passed all 12 targets. The final M49 Release SHA-256 was `81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d`.

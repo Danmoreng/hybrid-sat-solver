@@ -16,13 +16,15 @@ def fields(text, label):
     return dict(field.split("=", 1) for field in lines[0].split())
 
 
-def measure(binary, case, args, begin, count, kernel, folded, fusion, trial_dir):
+def measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, trial_dir):
     trial_dir.mkdir(parents=True)
     if args.track == "cnf":
         front = ["--cnf-circuit=large", f"--cnf-recovery-index={args.cnf_index}", f"--packed-fuse={fusion}"]
     else:
         front = AIG
     flags = ["--packed-fold-parity"] if folded else []
+    if codegen != "off":
+        flags.append(f"--packed-codegen={codegen}")
     profile = "--frobenius=ryzen" if args.track == "cnf" else "--frobenius=adaptive"
     process = execute([binary, *front, profile, f"--packed-max-free={args.max_free}",
                        f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", *flags, case["path"]],
@@ -35,6 +37,8 @@ def measure(binary, case, args, begin, count, kernel, folded, fusion, trial_dir)
     need(int(interval["begin"]) == begin and int(interval["count"]) == count, "wrong evaluated interval")
     need(packed["executed_kernel"] == kernel, f"requested {kernel}, executed {packed['executed_kernel']}")
     need(not folded or packed["folded_parity"] == "1", f"parity folding unavailable for {kernel}")
+    code_bytes = int(packed.get("code_bytes", 0))
+    need(codegen == "off" or code_bytes > 0, f"no generated code executed in {trial_dir}")
     evaluation = float(packed["eval_seconds"])
     need(evaluation > 0, f"missing kernel timing in {trial_dir}")
     order = ""
@@ -59,7 +63,8 @@ def measure(binary, case, args, begin, count, kernel, folded, fusion, trial_dir)
                 packed_s=float(packed["seconds"]), wall_s=process["wall_seconds"],
                 rss_kib=process["peak_rss_kib"], scratch_slots=int(packed["scratch_slots"]),
                 node_visits=int(packed["node_visits"]), plan_gates=int(packed.get("plan_gates", 0)),
-                fused_maj3=int(packed.get("fused_maj3", 0)), fused_xor3=int(packed.get("fused_xor3", 0)))
+                fused_maj3=int(packed.get("fused_maj3", 0)), fused_xor3=int(packed.get("fused_xor3", 0)),
+                code_bytes=code_bytes, codegen_s=float(packed.get("codegen_seconds", 0)))
 
 
 def input_width(case):
@@ -77,6 +82,8 @@ def main():
     cli.add_argument("--public-witness", action="store_true", help="center intervals near the known public nonce")
     cli.add_argument("--require-hits", action="store_true")
     cli.add_argument("--fusion", action="append", choices=("off", "maj3", "xor3", "both"))
+    cli.add_argument("--codegen", action="append", choices=("off", "avx2", "avx512"),
+                     help="circuit-specific generation on matching kernels")
     cli.add_argument("--fresh", nargs="+", default=[])
     cli.add_argument("--kernel", action="append", required=True)
     cli.add_argument("--cpu", type=int, required=True)
@@ -93,7 +100,14 @@ def main():
     modes = args.fusion or ["off"]
     need(len(set(modes)) == len(modes), "fusion list has duplicates")
     folds = (False, True) if args.compare_fold_parity else (False,)
-    choices = [(kernel, fold, fusion) for kernel in args.kernel for fusion in modes for fold in folds]
+    codegen = args.codegen or ["off"]
+    need(len(set(codegen)) == len(codegen), "code generation mode list has duplicates")
+    need(not args.compare_fold_parity or codegen == ["off"], "folding and code generation are separate studies")
+    engines = {"avx2": "avx2", "avx2-grouped": "avx2", "avx512-ternary-grouped": "avx512"}
+    need(all(option == "off" or option in {engines.get(kernel) for kernel in args.kernel} for option in codegen),
+         "code generation requires a matching kernel")
+    choices = [(kernel, fold, fusion, compiler) for kernel in args.kernel for fusion in modes for fold in folds
+               for compiler in codegen if compiler == "off" or compiler == engines.get(kernel)]
     manifest = json.loads(MANIFEST.read_text())
     selected = cases(manifest, argparse.Namespace(track=args.track, cases=args.public, cases_file=None)) if args.public else []
     if args.fresh:
@@ -123,12 +137,14 @@ def main():
             expected = None
             for trial in range(args.repetitions):
                 rotation = (index + trial) % len(choices)
-                for kernel, folded, fusion in choices[rotation:] + choices[:rotation]:
+                for kernel, folded, fusion, codegen in choices[rotation:] + choices[:rotation]:
                     variant = kernel + ("+folded" if folded else "")
                     if args.track == "cnf":
                         variant += "+" + fusion
+                    if codegen != "off":
+                        variant += "+codegen-" + codegen
                     directory = output / case["id"] / variant / str(trial)
-                    metrics = measure(binary, case, args, begin, count, kernel, folded, fusion, directory)
+                    metrics = measure(binary, case, args, begin, count, kernel, folded, fusion, codegen, directory)
                     fingerprint = (metrics["hits"], metrics["checksum"], metrics["input_order"])
                     if expected is None:
                         expected = fingerprint

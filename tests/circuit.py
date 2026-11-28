@@ -388,6 +388,10 @@ def packed_intervals(exe, tmp):
     scalar = run([*args, "--packed-kernel=graph", source], {10})
     simd = run([*args, "--packed-kernel=avx512-grouped", source], {10})
     assert scalar.stdout == simd.stdout
+    for backend, kernel in (("avx2", "avx2-grouped"), ("avx512", "avx512-ternary-grouped")):
+        command = [*args, f"--packed-kernel={kernel}", f"--packed-codegen={backend}"]
+        measured = run([*command, "--packed-interval=67:733", source], {0})
+        assert measured.stdout.strip() == fingerprint(outputs, 67, 733)
 
     net.write(source, [1])
     constant = run([*args, "--packed-kernel=avx512", "--packed-interval=0:1", source], {0})
@@ -447,7 +451,18 @@ def recovered_intervals(exe, tmp):
                     assert result.stdout.strip() == fingerprint(outputs, begin, count)
                     assert "fused_maj3=1 fused_xor3=1" in result.stderr
                     assert "variables=1,2,3,4,5,6,7" in result.stderr
+            for backend, kernel in (("avx2", "avx2-grouped"), ("avx512", "avx512-ternary-grouped")):
+                command = [*args, f"--packed-kernel={kernel}", "--packed-fuse=both", f"--packed-codegen={backend}"]
+                for begin, count in ((0, 128), (67, 57)):
+                    result = run([*command, f"--packed-interval={begin}:{count}", source], {0})
+                    assert result.stdout.strip() == fingerprint(outputs, begin, count)
+                if backend == "avx512" and polarity == (1, 1, 1):
+                    fallback = run([*command, "--packed-disable-avx512", "--packed-interval=67:57", source], {0})
+                    assert fallback.stdout.strip() == fingerprint(outputs, 67, 57)
+                    assert "isa_fallback=1" in fallback.stderr and "code_bytes=0" in fallback.stderr
             if polarity == (1, 1, 1):
+                automatic = run([*args, "--packed-codegen=auto", "--packed-interval=0:128", source], {0})
+                assert automatic.stdout.strip() == fingerprint(outputs, 0, 128) and "code_bytes=0" in automatic.stderr
                 for fusion in ("off", "maj3", "xor3", "both"):
                     for kernel in ("avx512-ternary-grouped", "avx512vl-ternary-grouped"):
                         command = [*args, f"--packed-kernel={kernel}", f"--packed-fuse={fusion}"]

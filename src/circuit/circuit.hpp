@@ -64,6 +64,7 @@ struct PackedInterval {
     std::size_t begin, count;
 };
 enum class PackedFusion { off, majority, parity3, both };
+enum class PackedCodegen { off, automatic, avx2, avx512 };
 
 struct RecoveredTernary {
     Signal output;
@@ -83,6 +84,7 @@ struct PackedPolicy {
     std::optional<PackedInterval> interval;
     std::optional<std::chrono::steady_clock::time_point> search_deadline;
     PackedFusion fusion = PackedFusion::off;
+    PackedCodegen codegen = PackedCodegen::off;
     bool fixed_budget = false;
     bool disable_avx512 = false;
     bool fold_parity = false;
@@ -98,6 +100,8 @@ struct PackedStats {
     std::uint64_t node_visits = 0;
     std::size_t scratch_slots = 0;
     std::size_t plan_gates = 0, fused_majority = 0, fused_parity3 = 0;
+    std::size_t generated_bytes = 0;
+    double codegen_seconds = 0;
     double plan_seconds = 0;
     double evaluation_seconds = 0;
     PackedKernel requested_kernel = PackedKernel::graph;

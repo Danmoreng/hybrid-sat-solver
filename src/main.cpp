@@ -39,6 +39,7 @@ constexpr auto usage =
     "Ternary evaluation: --packed-kernel=avx512-ternary-grouped|avx512vl-ternary-grouped\n"
     "Packed diagnostics: --packed-interval=START:COUNT (AIGER or large CNF recovery) [--packed-disable-avx512]\n"
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
+    "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
     "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–60000, default 900)\n"
@@ -106,6 +107,7 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
               << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
               << " fused_xor3=" << stats.fused_parity3
+              << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds
               << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
               << " avx2=" << stats.avx2 << " avx512=" << stats.avx512
               << " requested_kernel=" << requested << " executed_kernel=" << executed
@@ -229,6 +231,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_policy.disable_avx512 = true;
             } else if (token == "--packed-fold-parity") {
                 packed_policy.fold_parity = true;
+            } else if (token.starts_with("--packed-codegen=")) {
+                constexpr std::array names{"off", "auto", "avx2", "avx512"};
+                const auto found = std::ranges::find(names, token.substr(17));
+                if (found == names.end()) throw std::runtime_error("unknown packed code generation mode");
+                packed_policy.codegen = static_cast<circuit::PackedCodegen>(found - names.begin());
             } else if (token.starts_with("--packed-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
                 const auto found = std::ranges::find(names, token.substr(14));

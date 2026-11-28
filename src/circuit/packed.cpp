@@ -1,4 +1,5 @@
 #include "circuit/circuit.hpp"
+#include "circuit/packed_codegen.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -17,19 +18,13 @@ namespace circuit {
 namespace {
 using Clock = std::chrono::steady_clock;
 
-// Keep plan-only operations separate from the graph used for semantics and proofs.
-enum class EvalOp {
-    conjunction = static_cast<int>(Op::conjunction),
-    parity = static_cast<int>(Op::parity),
-    select = static_cast<int>(Op::select),
-    majority, parity3,
-};
+using packed_detail::EvalOp;
+using packed_detail::Instruction;
 
-struct Instruction {
-    EvalOp op;
-    Signal output;
-    std::array<Signal, 3> args;
-};
+bool is_avx512(PackedKernel kernel) {
+    return kernel == PackedKernel::avx512 || kernel == PackedKernel::avx512_grouped ||
+           kernel == PackedKernel::avx512_ternary_grouped || kernel == PackedKernel::avx512vl_ternary_grouped;
+}
 
 struct EvaluationPlan {
     std::vector<Instruction> instructions;
@@ -88,9 +83,9 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         for (const Signal pin : operation(order[i]).second) last[pin / 2] = i + 1;
     }
     last[graph.outputs.front() / 2] = order.size() + 1;
+    EvaluationPlan plan;
     std::vector<Signal> aliases(graph.nodes.size()), available;
     std::iota(aliases.begin(), aliases.begin() + first_gate, Signal{0});
-    EvaluationPlan plan;
     plan.slots = first_gate;
     plan.instructions.reserve(order.size());
     const auto translate = [&](Signal signal) { return 2 * aliases[signal / 2] + (signal & 1); };
@@ -417,26 +412,49 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const auto first_block = first_assignment / (64 * words) * words;
     const auto limit = interval ? (end_assignment + 63) / 64
         : timed ? total_words : std::min(total_words, gate_budget / graph.nodes.size());
+#ifdef CIRCUIT_PACKED_X86
+    static const bool have_avx2 = __builtin_cpu_supports("avx2");
+    static const bool have_avx512 = __builtin_cpu_supports("avx512f") && avx512_state_enabled();
+    static const bool have_avx512vl = __builtin_cpu_supports("avx512vl");
+#endif
+    auto codegen = policy.codegen;
+    if (codegen == PackedCodegen::automatic) {
+        codegen = PackedCodegen::off;
+#ifdef CIRCUIT_PACKED_CODEGEN
+        if (adaptive && free.size() >= 26 && graph.nodes.size() >= 60'000) {
+            const bool choose_avx512 = (kernel == PackedKernel::adaptive || is_avx512(kernel)) &&
+                                       have_avx512 && !policy.disable_avx512;
+            codegen = choose_avx512 ? PackedCodegen::avx512 : PackedCodegen::avx2;
+        }
+#endif
+    }
     if (kernel == PackedKernel::adaptive) {
         kernel = free.size() >= 15 && graph.nodes.size() >= 60'000 ? PackedKernel::avx2_grouped : PackedKernel::avx2;
+#ifdef CIRCUIT_PACKED_CODEGEN
+        if (codegen == PackedCodegen::avx512 && have_avx512 && !policy.disable_avx512) {
+            kernel = PackedKernel::avx512_ternary_grouped;
+        }
+#endif
     }
     const bool ternary = kernel == PackedKernel::avx512_ternary_grouped;
     const bool narrow_ternary = kernel == PackedKernel::avx512vl_ternary_grouped;
     const bool grouped = kernel == PackedKernel::grouped || kernel == PackedKernel::wide_grouped ||
                          kernel == PackedKernel::avx2_grouped || kernel == PackedKernel::avx512_grouped ||
                          ternary || narrow_ternary;
-    const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty();
     const bool request_avx2 = kernel == PackedKernel::avx2 || kernel == PackedKernel::avx2_grouped;
-    const bool request_avx512 = kernel == PackedKernel::avx512 || kernel == PackedKernel::avx512_grouped ||
-                                 ternary || narrow_ternary;
+    const bool request_avx512 = is_avx512(kernel);
 #ifdef CIRCUIT_PACKED_X86
-    static const bool have_avx2 = __builtin_cpu_supports("avx2");
-    static const bool have_avx512 = __builtin_cpu_supports("avx512f") && avx512_state_enabled();
-    static const bool have_avx512vl = __builtin_cpu_supports("avx512vl");
     stats.avx2 = words == 8 && have_avx2 && request_avx2;
     stats.avx512 = words == 8 && have_avx512 && request_avx512 && !policy.disable_avx512 &&
                    (!narrow_ternary || (have_avx2 && have_avx512vl));
 #endif
+#ifdef CIRCUIT_PACKED_CODEGEN
+    const bool compile_code = (codegen == PackedCodegen::avx512 && stats.avx512) ||
+                              (codegen == PackedCodegen::avx2 && stats.avx2);
+#else
+    constexpr bool compile_code = false;
+#endif
+    const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code;
     const bool simd = stats.avx2 || stats.avx512;
     stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
@@ -444,6 +462,14 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
     const auto plan = materialize ? make_plan(graph, grouped, fused, stats) : EvaluationPlan{};
     stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
+#ifdef CIRCUIT_PACKED_CODEGEN
+    packed_detail::GeneratedCode generated;
+    if (compile_code) {
+        const auto code_start = Clock::now();
+        stats.generated_bytes = generated.build(plan.instructions, codegen);
+        stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
+    }
+#endif
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
     const Signal root = materialize ? plan.root : graph.outputs.front();
     stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
@@ -485,8 +511,16 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
                     }
                 }
             };
-            if (fused.empty()) evaluate_simd.template operator()<false>();
-            else evaluate_simd.template operator()<true>();
+#ifdef CIRCUIT_PACKED_CODEGEN
+            if (stats.generated_bytes) {
+                generated.evaluate(values);
+            } else
+#endif
+            if (fused.empty()) {
+                evaluate_simd.template operator()<false>();
+            } else {
+                evaluate_simd.template operator()<true>();
+            }
         }
 #endif
         if (!simd && materialize) {
