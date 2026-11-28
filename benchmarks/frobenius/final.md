@@ -1,37 +1,37 @@
-# Abschlussmessung M21–M32
+# M21–M32 Final Benchmark Results
 
-Der adaptive Endbuild lief auf CPU 4 des Intel Core i7-8750H. Kissat 4.0.4 lief auf demselben
-Kern und bei CNF auf identischen Eingabebytes. Die SHA-Reihen verwendeten 300 Sekunden je Lauf und
-Stopp nach drei aufeinanderfolgenden Timeouts. Pro SHA-Antwort wurden Originalmodell bzw. Originalschaltung
-und der rekonstruierte Digest unabhängig geprüft. Die gemischte Suite verwendete das 30-s-Limit
-mit unabhängig geprüften SAT-Modellen und UNSAT-Beweisen. Einzelzeiten, Prüfdauer, Gesamtkosten,
-RSS und Beweisbytes stehen in der CSV. [Einzelversuche](final-trials.csv)
+The final adaptive build ran on CPU 4 of an Intel Core i7-8750H. Kissat 4.0.4 ran on the same
+core and used identical CNF bytes. The SHA series allowed 300 seconds per trial and stopped
+after three consecutive timeouts. Independent checks verified each SHA witness against the original
+formula or circuit and recomputed the digest. The mixed suite used a 30 s limit
+and independently checked SAT models and UNSAT proofs. The CSV records individual timings, verification time,
+total time, RSS, and proof sizes. [Individual trials](final-trials.csv)
 
-Der gemessene Quellstand ist 52583cd. Release und ASan/UBSan bestanden vor der Endmessung
-jeweils 12 von 12 Testzielen. [Endbuild und Aufruf](m32.md)
+The measured revision is 52583cd. Release and ASan/UBSan each passed all 12 test targets
+before the final run. [Final build and invocation](m32.md)
 
-| Reihe | Kandidat verifiziert | Kandidat PAR-2, s | Referenz verifiziert | Referenz PAR-2, s |
+| Series | Candidate verified | Candidate PAR-2, s | Reference verified | Reference PAR-2, s |
 |---|---:|---:|---:|---:|
-| SHA CNF gegen Release | 20/32 | 7206.361 | 15/32 | 10659.162 |
-| SHA AIG gegen Release | 20/32 | 7209.170 | 14/32 | 11181.039 |
-| SHA CNF gegen Kissat lokal | 20/32 | 7206.361 | 15/32 | 10466.358 |
-| Gemischt gegen Kissat lokal | 29/30 | 75.233 | 24/30 | 400.711 |
+| SHA CNF vs. release | 20/32 | 7206.361 | 15/32 | 10659.162 |
+| SHA AIG vs. release | 20/32 | 7209.170 | 14/32 | 11181.039 |
+| SHA CNF vs. local Kissat | 20/32 | 7206.361 | 15/32 | 10466.358 |
+| Mixed vs. local Kissat | 29/30 | 75.233 | 24/30 | 400.711 |
 
-SHA CNF gegen Kissat. 13 Siege auf 15 gemeinsam verifizierten Fällen. Median der gepaarten Faktoren 5.9×.
+SHA CNF vs. Kissat. The candidate won 13 of 15 jointly verified cases. The median paired speedup was 5.9×.
 
-Gemischte CNFs gegen Kissat. 14 Siege auf 24 gemeinsam verifizierten Fällen. Median der gepaarten Faktoren 3.05×.
+Mixed CNFs vs. Kissat. The candidate won 14 of 24 jointly verified cases. The median paired speedup was 3.05×.
 
-## Öffentliche SHA-CNFs
+## Public SHA CNFs
 
-Faktor bedeutet Kissat lokal geteilt durch Kandidat lokal. Der Restfaktor dividiert den Vorteil von
-Frobenius gegenüber Kissat auf dem Ryzen 9 5950X durch diesen lokalen Faktor. Timeout-Schranken
-stehen mit Größer- bzw. Kleinerzeichen in der Tabelle. Ausgelassene Fälle gehen mit 600 s in PAR-2 ein.
+The local speedup is local Kissat time divided by local candidate time. The remaining gap divides
+the Frobenius advantage over Kissat on the Ryzen 9 5950X by that local speedup. Inequality signs
+mark bounds from timeouts. Skipped cases contribute 600 s to PAR-2.
 
-Die Release-Spalte stammt aus der historischen 300-s-Reihe mit gleichzeitig laufenden Fällen
-auf mehreren physischen Kernen. Im isolierten 12-Bit-Release-Paar lagen die Restfaktoren bei
-rund 35 und 88. Der 12-Bit-Kissat-Wert des Endvergleichs stammt aus M26. [Isolierte Ausgangspaare](baseline-kissat-pairs.csv) · [M26-Einzelversuche](m26-trials.csv)
+The release column comes from the historical 300 s series with different cases running
+concurrently on physical cores. The isolated 12-bit release pair had remaining gap factors
+of about 35 and 88. The 12-bit Kissat result comes from M26. [Isolated baseline pairs](baseline-kissat-pairs.csv) · [M26 trials](m26-trials.csv)
 
-| Bits | Release, s | Kandidat, s | Kissat lokal, s | Faktor | Rest Release zum Tweet / aktuell | Rest Kandidat zum Tweet / aktuell |
+| Bits | Release, s | Candidate, s | Local Kissat, s | Speedup | Release gap to tweet / update | Candidate gap to tweet / update |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 0.003645 | 0.004224 | 0.003263 | 0.773× | 1.03× / 0.994× | 1.2× / 1.15× |
 | 2 | 0.228006 | 0.266791 | 0.100871 | 0.378× | 1.57× / 3.1× | 1.83× / 3.63× |
@@ -51,28 +51,28 @@ rund 35 und 88. Der 12-Bit-Kissat-Wert des Endvergleichs stammt aus M26. [Isolie
 | 16 | >300 | 0.307791 | >300 | >975× | – / – | – / – |
 | 17 | 190.743047 | 0.365621 | >300 | >821× | – / – | – / – |
 | 18 | >300 | 0.468679 | >300 | >640× | – / – | – / – |
-| 19 | >300 | 0.675067 | ausgelassen | – | – / – | – / – |
-| 20 | >300 | 0.673337 | ausgelassen | – | – / – | – / – |
-| 21 | ausgelassen | >300 | ausgelassen | – | – / – | – / – |
-| 22 | ausgelassen | >300 | ausgelassen | – | – / – | – / – |
-| 23 | ausgelassen | >300 | ausgelassen | – | – / – | – / – |
-| 24 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 25 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 26 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 27 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 28 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 29 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 30 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 31 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
-| 32 | ausgelassen | ausgelassen | ausgelassen | – | – / – | – / – |
+| 19 | >300 | 0.675067 | skipped | – | – / – | – / – |
+| 20 | >300 | 0.673337 | skipped | – | – / – | – / – |
+| 21 | skipped | >300 | skipped | – | – / – | – / – |
+| 22 | skipped | >300 | skipped | – | – / – | – / – |
+| 23 | skipped | >300 | skipped | – | – / – | – / – |
+| 24 | skipped | skipped | skipped | – | – / – | – / – |
+| 25 | skipped | skipped | skipped | – | – / – | – / – |
+| 26 | skipped | skipped | skipped | – | – / – | – / – |
+| 27 | skipped | skipped | skipped | – | – / – | – / – |
+| 28 | skipped | skipped | skipped | – | – / – | – / – |
+| 29 | skipped | skipped | skipped | – | – / – | – / – |
+| 30 | skipped | skipped | skipped | – | – / – | – / – |
+| 31 | skipped | skipped | skipped | – | – / – | – / – |
+| 32 | skipped | skipped | skipped | – | – / – | – / – |
 
-## Öffentliche SHA-AIGs
+## Public SHA AIGs
 
-Die veröffentlichten AIG-Zeiten stammen vom Ryzen 9 5950X. Der direkte Vergleich
-bleibt hardwareübergreifend. Die Konvertierung für die lokalen AIG-Kissat-Kontrollen
-ist separat bei [M21](m21.md) und [M24](m24.md) ausgewiesen.
+The published AIG times are from the Ryzen 9 5950X. Direct timing comparisons span different
+hardware. Conversion for the local Kissat-from-AIG controls is reported separately
+in [M21](m21.md) and [M24](m24.md).
 
-| Bits | Release, s | Kandidat, s | Frobenius Tweet, s | Frobenius aktuell, s |
+| Bits | Release, s | Candidate, s | Frobenius tweet, s | Frobenius update, s |
 |---:|---:|---:|---:|---:|
 | 1 | 0.003551 | 0.004103 | 0.001320 | 0.002190 |
 | 2 | 0.375287 | 0.318733 | 0.033380 | 0.014000 |
@@ -91,25 +91,25 @@ ist separat bei [M21](m21.md) und [M24](m24.md) ausgewiesen.
 | 15 | >300 | 0.468494 | 0.059640 | 0.027430 |
 | 16 | >300 | 0.466810 | 0.062980 | 0.027100 |
 | 17 | >300 | 0.510701 | 0.065770 | 0.032770 |
-| 18 | ausgelassen | 0.610406 | 0.072800 | 0.040860 |
-| 19 | ausgelassen | 0.811687 | 0.087790 | 0.053260 |
-| 20 | ausgelassen | 0.812551 | 0.118280 | 0.089470 |
-| 21 | ausgelassen | >300 | 0.175610 | 0.128850 |
-| 22 | ausgelassen | >300 | 0.290590 | 0.184310 |
-| 23 | ausgelassen | >300 | 0.528350 | 0.366050 |
-| 24 | ausgelassen | ausgelassen | 0.984260 | 0.560890 |
-| 25 | ausgelassen | ausgelassen | 2.510000 | 0.945160 |
-| 26 | ausgelassen | ausgelassen | 4.360000 | 2.310000 |
-| 27 | ausgelassen | ausgelassen | 8.080000 | 4.020000 |
-| 28 | ausgelassen | ausgelassen | 15.460000 | 8.230000 |
-| 29 | ausgelassen | ausgelassen | 30.180000 | 17.520000 |
-| 30 | ausgelassen | ausgelassen | 59.670000 | 30.760000 |
-| 31 | ausgelassen | ausgelassen | 124.630000 | 46.230000 |
-| 32 | ausgelassen | ausgelassen | 249.850000 | 87.160000 |
+| 18 | skipped | 0.610406 | 0.072800 | 0.040860 |
+| 19 | skipped | 0.811687 | 0.087790 | 0.053260 |
+| 20 | skipped | 0.812551 | 0.118280 | 0.089470 |
+| 21 | skipped | >300 | 0.175610 | 0.128850 |
+| 22 | skipped | >300 | 0.290590 | 0.184310 |
+| 23 | skipped | >300 | 0.528350 | 0.366050 |
+| 24 | skipped | skipped | 0.984260 | 0.560890 |
+| 25 | skipped | skipped | 2.510000 | 0.945160 |
+| 26 | skipped | skipped | 4.360000 | 2.310000 |
+| 27 | skipped | skipped | 8.080000 | 4.020000 |
+| 28 | skipped | skipped | 15.460000 | 8.230000 |
+| 29 | skipped | skipped | 30.180000 | 17.520000 |
+| 30 | skipped | skipped | 59.670000 | 30.760000 |
+| 31 | skipped | skipped | 124.630000 | 46.230000 |
+| 32 | skipped | skipped | 249.850000 | 87.160000 |
 
-## Gemischte öffentliche CNFs
+## Public Mixed CNFs
 
-| Fall | Historisches Release, s | Kandidat, s | Kissat lokal, s | Faktor |
+| Case | Historical release, s | Candidate, s | Local Kissat, s | Speedup |
 |---|---:|---:|---:|---:|
 | f2_frobenius_n64 | 0.009221 | 0.005997 | 0.005164 | 0.861× |
 | f2_frobenius_n256 | 0.471997 | 0.007069 | 0.267151 | 37.8× |

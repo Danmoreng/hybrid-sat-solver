@@ -1,19 +1,20 @@
-# Ryzen-Messungen reproduzieren
+# Reproduce the Ryzen 7600 benchmarks
 
-Die Ryzen-Versuche verwenden einen Linux-x86-64-Checkout. Auf dem Ryzen 5 7600 war CPU 5 für sämtliche Solver- und Prüferläufe reserviert. `lscpu -e=CPU,CORE,SOCKET,ONLINE` und `cat /sys/devices/system/cpu/cpu5/topology/thread_siblings_list` zeigen die Zuordnung. Auf einem anderen Rechner eine passende logische CPU wählen und für alle verglichenen Varianten beibehalten.
+The [benchmark report](ryzen7600.md) records the measured revisions, compiler tools, flags, and SHA-256 hashes. All scored Ryzen solver and verifier runs were pinned to CPU 5. Use `lscpu -e=CPU,CORE,SOCKET,ONLINE` and `thread_siblings_list` in sysfs to choose an available logical CPU and keep its SMT sibling idle for paired measurements.
 
-## Eingaben und Build
+## Verified comparison from a fresh checkout
 
-Der [Messbericht](ryzen7600.md) nennt Quellstände, Programme, Flags und erwartete SHA-256-Werte. `.deps/lukehutch-SAT-benchmarks` muss den Benchmark-Commit `96b57c7b7e3ed8261f5b647f6253edf97d0c2528` enthalten. `prepare` prüft die Git-Blobs und die entpackten Daten gegen das [Eingabemanifest](manifest.json). Die übertragene Referenz unter `build/frobenius-reference/` enthält Kissat 4.0.4 und den AIG-Konverter. Das Intel-Endbuild liegt unter `build/frobenius-final/hybrid-sat`.
+Run from the checkout root in Bash on Linux x86-64. Install the prerequisites in the [build guide](../../README.md#build-and-test). The partial clone supplies pinned inputs. The benchmark runner reads compressed Git blobs and verifies their identities against the [manifest](manifest.json).
 
 ```bash
-export SAT_CPU=5
-git status --short --branch
-lscpu -e=CPU,CORE,SOCKET,ONLINE
+export SAT_CPU=5  # Replace with an available logical CPU.
+upstream_commit=96b57c7b7e3ed8261f5b647f6253edf97d0c2528
+mkdir -p .deps
+git clone --filter=blob:none --no-checkout --depth 1 \
+  https://github.com/lukehutch/SAT-benchmarks.git .deps/lukehutch-SAT-benchmarks
+git -C .deps/lukehutch-SAT-benchmarks fetch --filter=blob:none --depth 1 origin "$upstream_commit"
 python3 tools/bench/frobenius.py prepare
-sha256sum build/frobenius-reference/{hybrid-sat,kissat} build/frobenius-final/hybrid-sat
 
-export PATH="/usr/bin:$PATH" CC=/usr/bin/gcc CXX=/usr/bin/g++
 python3 tools/build_deps.py --jobs 6 --cms-dynamic
 cmake --preset release
 cmake --build --preset release --parallel 6
@@ -23,44 +24,50 @@ cmake --build --preset debug --parallel 6
 ctest --preset debug
 ```
 
-`--cms-dynamic` verwendet auf Manjaro die installierten GMP- und zlib-Bibliotheken für CryptoMiniSat. In der Sandbox setzte der Ryzen-Lauf `ASAN_OPTIONS=detect_leaks=0` beim Aufbau der Sanitizer-Abhängigkeit und beim Debug-Test. AddressSanitizer und UndefinedBehaviorSanitizer sind Bestandteile des Debug-Builds. Rust 1.93.1 reproduziert mit `python3 tools/bench/frobenius_fresh.py --ryzen development --cnf-layout direct --rustc /pfad/zu/rustc` die frischen Entwicklungseingaben. Für den eingefrorenen Holdout denselben Befehl mit `--ryzen holdout` ausführen.
-
-`build/ryzen7600-baseline/` enthält das eingefrorene Release vom Transfer-HEAD `b6a380c46846353855e6857c7ba9d81a47a134ae`. Ein Neubau dieses Stands braucht einen getrennten Checkout und die gepinnten CaDiCaL-Bibliotheken aus demselben Abhängigkeitsbuild. Solver, Buildnachweis und `compile_commands.json` aus dessen Release nach `build/ryzen7600-baseline/` kopieren. Beim Neuaufbau die lokale Binärdatei mit ihrem Hash protokollieren.
-
-## Kurzer geprüfter Vergleich
+`--cms-dynamic` uses the installed GMP and zlib libraries for CryptoMiniSat. Debug instruments the solver and its CaDiCaL library with AddressSanitizer and UndefinedBehaviorSanitizer. During the original Ryzen sandboxed build and test, `ASAN_OPTIONS=detect_leaks=0` was needed for the sanitizer dependency and Debug test. Run with the default sanitizer options on an unrestricted host.
 
 ```bash
 out=results/ryzen7600-repro
-base='ryzen-base build/ryzen7600-baseline/hybrid-sat --frobenius=adaptive'
 winner='ryzen-final candidate --frobenius=ryzen'
-kissat='kissat kissat'
+kissat_local='kissat-local kissat-local'
 bench=(taskset -c "$SAT_CPU" python3 tools/bench/frobenius.py run)
 
 "${bench[@]}" cnf "$out/cnf" 8 12 --cpu "$SAT_CPU" --timeout 60 --repetitions 3 \
-    --variant "$base" --variant "$winner" --variant "$kissat"
+  --variant "$winner" --variant "$kissat_local"
 "${bench[@]}" aig "$out/aig" 20 21 24 --cpu "$SAT_CPU" --timeout 10 --repetitions 3 \
-    --variant "$base" --variant "$winner"
+  --variant "$winner"
 python3 tools/bench/frobenius.py export "$out/trials.csv" "$out/cnf" "$out/aig"
-python3 tools/bench/frobenius_ryzen_summary.py "$out/trials.csv" --against ryzen-base --against kissat
+python3 tools/bench/frobenius_ryzen_summary.py "$out/trials.csv" --against kissat-local
 ```
 
-Der Läufer prüft Modelle gegen die Original-CNF oder den Original-AIG und prüft bei SHA zusätzlich den Digest. Die gemischte Suite prüft UNSAT-Zertifikate unabhängig. Die Zusammenfassung enthält die Solverzeit, die Prüfdauer und die Summe pro Versuch. Der Läufer setzt bestehende Laufordner mit identischem Aufruf fort.
+The runner checks SAT models against the original CNF or AIG and recomputes the SHA digest. The mixed suite independently verifies UNSAT certificates. Reports show solver, verification, and combined time. The `kissat-local` alias uses the pinned native build verified against the dependency build record. Use it for a fresh comparison and record its binary hash. The historical Ryzen campaign used the transferred Kissat binary.
 
-## Abschlussreihen
+For fresh controls, provide Rust 1.93.1 and use the same circuit encoder as the data manifest. The two commands select disjoint input sets.
 
-Für den 300-s-Vergleich muss der Release über alle Läufe denselben SHA-256-Wert haben. Die beständig gespeicherten Ergebnisordner werden der Reihe nach mit identischen Aufrufen wieder aufgenommen. Die ersten Builds und die unabhängigen Prüfer müssen vorher erfolgreich getestet sein.
+```bash
+python3 tools/bench/frobenius_fresh.py --ryzen development --cnf-layout direct --rustc /path/to/rustc
+python3 tools/bench/frobenius_fresh.py --ryzen holdout --cnf-layout direct --rustc /path/to/rustc
+```
+
+## Full final series
+
+For an exact replay, use the frozen candidate and Ryzen baseline binaries with the hashes in the report. The historical `kissat` alias checks the transferred Kissat 4.0.4 at `build/frobenius-reference/kissat` against the pinned hash. If only a source checkout is available, use `kissat-local` in a fresh run, with the same limits and input bytes, and record it as a separate build.
+
+The Ryzen baseline was built from measurement revision `b6a380c46846353855e6857c7ba9d81a47a134ae`. Rebuild it in a separate checkout using the pinned CaDiCaL library and record the resulting hash. Put its executable under `build/ryzen7600-baseline/hybrid-sat` and retain the build record and `compile_commands.json` beside it.
 
 ```bash
 out=results/ryzen7600-final
+base='ryzen-base build/ryzen7600-baseline/hybrid-sat --frobenius=adaptive'
+kissat='kissat kissat'
 sha256sum build/release/hybrid-sat build/ryzen7600-baseline/hybrid-sat
 "${bench[@]}" mixed "$out/mixed" --cpu "$SAT_CPU" --timeout 30 --repetitions 1 \
-    --variant "$winner" --variant "$kissat"
+  --variant "$winner" --variant "$kissat"
 "${bench[@]}" cnf "$out/cnf" --cpu "$SAT_CPU" --timeout 300 --repetitions 1 --stop 3 \
-    --variant "$base" --variant "$winner" --variant "$kissat"
+  --variant "$base" --variant "$winner" --variant "$kissat"
 "${bench[@]}" aig "$out/aig" --cpu "$SAT_CPU" --timeout 300 --repetitions 1 --stop 3 \
-    --variant "$base" --variant "$winner"
+  --variant "$base" --variant "$winner"
 python3 tools/bench/frobenius.py export "$out/final-trials.csv" "$out/mixed" "$out/cnf" "$out/aig"
 python3 tools/bench/frobenius_ryzen_summary.py "$out/final-trials.csv" --against ryzen-base --against kissat
 ```
 
-Nach drei aufeinanderfolgenden Timeouts werden weitere Fälle der jeweiligen SHA-Variante als ausgelassen erfasst. Für Timeout und Auslassung berechnet der Bericht je 600 s PAR-2 bei SHA sowie 60 s für Timeouts der gemischten Suite. Ein unterbrochener Versuch ohne Ergebnisdatei bleibt bis zur Wiederaufnahme offen.
+Repeat the same command in the same output directory to resume. SHA variants skip higher widths after three consecutive timeouts. SHA timeouts and rule-skipped cases contribute 600 s to PAR-2. Mixed-suite timeouts contribute 60 s. An interrupted attempt with no result record is retried on resumption.

@@ -1,40 +1,40 @@
-# Ryzen 5 7600 · Messprotokoll
+# Ryzen 5 7600 Benchmark Report
 
-## M33 · Messplatz
+## M33 · Measurement environment
 
-Der übertragene Checkout steht auf `b6a380c46846353855e6857c7ba9d81a47a134ae`. Der separate Worktree auf `perf/ryzen-7600` liegt unter `build/ryzen7600-worktree` im Transferordner. Seine Build-Caches und Ergebnisse liegen innerhalb dieses Worktrees. Die historischen Intel-Referenzen liegen im Transferordner.
+The transferred checkout was at `b6a380c46846353855e6857c7ba9d81a47a134ae`. A separate `perf/ryzen-7600` worktree kept desktop builds and results apart from the Intel reference data.
 
-Der Host weist einen AMD Ryzen 5 7600 mit sechs physischen Kernen, zwölf logischen CPUs, 30 GiB nutzbarem RAM und Mikrocode `0xa60120c` aus. Linux `7.2.9-1-MANJARO` stellt im Container die CPUs 0–11 und die Flags `avx2`, `avx512f` und `avx512vl` bereit. `taskset -c 5` ist zulässig. CPU 11 ist der SMT-Geschwisterthread von CPU 5. Die parallelen GPU-Messungen halten laut Nutzer beide CPUs frei. Die gepaarten Solver- und Prüferläufe verwenden CPU 5. Die CPU-Temperatur, die von sysfs gemeldete Frequenz und die Auslastung des Geschwisterthreads werden separat aufgezeichnet. Boost war aktiv. Der Treiber meldete `amd-pstate-epp`, Governor `powersave` und EPP `balance_performance`. Der PBO-Status ist unbekannt.
+The AMD Ryzen 5 7600 has six physical cores, twelve logical CPUs, 30 GiB of usable RAM, and microcode `0xa60120c`. Linux `7.2.9-1-MANJARO` exposed CPUs 0–11 and `avx2`, `avx512f`, and `avx512vl` to the container. CPU 11 is CPU 5's SMT sibling. Paired solver and verifier runs used CPU 5. The concurrent GPU jobs were assigned away from both logical CPUs. CPU temperature, sysfs frequency, and sibling utilization were logged separately. Boost was active. The driver reported `amd-pstate-epp`, governor `powersave`, and EPP `balance_performance`. The PBO setting was unavailable.
 
-| Artefakt | SHA-256 |
+| Artifact | SHA-256 |
 |---|---|
 | `build/frobenius-final/hybrid-sat` | `416aad3d9e958380e080e061d6beba9ec38173a08799514a6c519ad357e1f89d` |
 | `build/frobenius-reference/hybrid-sat` | `e2cfbc1d4b2e2a81a950196f44bc9dc9c1e771e900285396ed4ec4e234dfc0d6` |
 | `build/frobenius-reference/kissat` 4.0.4 | `e658ce25335648bf48f86cea7bedea27652c1182f2409b882204e0de2f96111a` |
 | `benchmarks/frobenius/manifest.json` | `af030b6838aa6f99d99f36db11981c8f0c0aad4b3dc59553b68eac4dd4d268cc` |
 
-Alle drei Binärdateien haben Ausführungsrechte. Der Hash des Intel-Endbuilds stimmt mit der veröffentlichten Referenz überein. Sein Buildnachweis nennt den damaligen Git-HEAD `425976c`. Die erfassten Quelldatei-Hashes entsprechen vollständig dem gemessenen Quellstand `52583cd` und auch dem Transfer-HEAD `b6a380c`.
+All three binaries were executable. The Intel final binary matches the published reference hash. Its build record names the then-current Git HEAD `425976c`. The recorded source-file hashes match both the measured revision `52583cd` and the transfer HEAD `b6a380c`.
 
-Der verlinkte Benchmark-Checkout enthält Commit `96b57c7b7e3ed8261f5b647f6253edf97d0c2528`. `python3 tools/bench/frobenius.py prepare` hat alle 94 Eingaben entpackt. Ein unabhängiger Durchlauf hat alle 94 SHA-256-Werte gegen das Manifest geprüft. Die Eingaben liegen unter `results/frobenius-m21-m32/inputs/` im Ryzen-Worktree. Das vollständige Systemprotokoll liegt unter `results/ryzen7600/m33-environment.txt`.
+The linked benchmark checkout contains commit `96b57c7b7e3ed8261f5b647f6253edf97d0c2528`. `python3 tools/bench/frobenius.py prepare` unpacked all 94 inputs. An independent pass checked the 94 SHA-256 values against the manifest. Inputs are under `results/frobenius-m21-m32/inputs/` and the full local environment log is `results/ryzen7600/m33-environment.txt`.
 
-## M34 · Übertragene Binärdateien
+## M34 · Transferred binaries
 
-Der Warmlauf nutzte die öffentliche 2-Bit-CNF mit beiden Solvern. Danach liefen je drei abwechselnde Paare für 2, 8 und 11 Bit bei 10 s Limit und für 12 Bit bei 60 s Limit. Jeder Solverstart war ein eigener Prozess. Alle 24 Messläufe und beide Warmläufe lieferten ein geprüftes DIMACS-Modell und den erwarteten SHA-256-Digest. Die Tabelle enthält den Median in Sekunden, bei der Solverzeit zusätzlich Minimum und Maximum. Die Gesamtdauer ist der Median der pro Versuch addierten Solver- und Prüfdauer.
+Both solvers warmed up on the public 2-bit CNF. Then each ran in three alternating pairs at 2, 8, and 11 bits under a 10 s limit and at 12 bits under a 60 s limit. Every run started a fresh process. All 24 measured trials and both warmup trials produced a verified DIMACS model and the expected SHA-256 digest. The table reports medians in seconds and the minimum and maximum solver times. Total time is the median of each trial's combined solver and verification time.
 
-| Bits | Binärdatei | Solver, s (min–max) | Prüfung, s | Gesamt, s | Intel-Solver, s |
+| Bits | Binary | Solver, s (min–max) | Verification, s | Total, s | Intel solver, s |
 |---:|---|---:|---:|---:|---:|
-| 2 | Hybrid | 0,118 (0,118–0,118) | 0,441 | 0,559 | 0,267 |
-| 2 | Kissat | 0,047 (0,043–0,055) | 0,440 | 0,487 | 0,101 |
-| 8 | Hybrid | 0,120 (0,120–0,122) | 0,448 | 0,570 | 0,271 |
-| 8 | Kissat | 0,790 (0,740–0,826) | 0,455 | 1,248 | 1,596 |
-| 11 | Hybrid | 0,124 (0,122–0,126) | 0,452 | 0,576 | 0,275 |
-| 11 | Kissat | 1,370 (1,254–1,522) | 0,449 | 1,820 | 2,076 |
-| 12 | Hybrid | 0,121 (0,120–0,129) | 0,450 | 0,571 | 0,275 |
-| 12 | Kissat | 18,533 (16,721–21,832) | 0,456 | 18,989 | 42,085 |
+| 2 | Hybrid | 0.118 (0.118–0.118) | 0.441 | 0.559 | 0.267 |
+| 2 | Kissat | 0.047 (0.043–0.055) | 0.440 | 0.487 | 0.101 |
+| 8 | Hybrid | 0.120 (0.120–0.122) | 0.448 | 0.570 | 0.271 |
+| 8 | Kissat | 0.790 (0.740–0.826) | 0.455 | 1.248 | 1.596 |
+| 11 | Hybrid | 0.124 (0.122–0.126) | 0.452 | 0.576 | 0.275 |
+| 11 | Kissat | 1.370 (1.254–1.522) | 0.449 | 1.820 | 2.076 |
+| 12 | Hybrid | 0.121 (0.120–0.129) | 0.450 | 0.571 | 0.275 |
+| 12 | Kissat | 18.533 (16.721–21.832) | 0.456 | 18.989 | 42.085 |
 
-Die historischen Vergleichswerte stammen aus [den Intel-Einzelversuchen](final-trials.csv) und [dem 12-Bit-Kissat-Lauf](m26-trials.csv). Eingabe- und Binärhashes stimmen überein. Für 12 Bit ist dasselbe Hybrid-Binary auf dem Ryzen etwa 2,28-mal so schnell wie auf dem Intel-Rechner. Bei Kissat beträgt der Faktor 2,27. Der 12-Bit-Vorteil von Hybrid gegenüber Kissat ist auf beiden Rechnern ähnlich, jeweils rund 153–154× bei der Solverzeit. Einschließlich unabhängiger Prüfung beträgt er beim Ryzen rund 33×.
+The historical results come from the [Intel trials](final-trials.csv) and the [12-bit Kissat trial](m26-trials.csv). Input and binary hashes match. At 12 bits, the identical Hybrid binary was about 2.28× faster on Ryzen than on Intel. The factor for Kissat was 2.27×. Hybrid's 12-bit advantage over Kissat was about 153–154× on both machines using solver time. On Ryzen it was about 33× with independent verification included.
 
-CPU 11 war während des protokollierten Zeitfensters zu 0,47 % ausgelastet. Die Stichproben meldeten für CPU 5 rund 5,145–5,150 GHz und für die CPU 62,4–73,9 °C Tctl. Einzelzeiten, Diagnosezeilen, Rohmodelle und Prüferausgaben stehen in `results/ryzen7600/copied-*`. Export und Telemetrie liegen unter `results/ryzen7600/m34-copied-trials.csv` und `results/ryzen7600/m34-copied-telemetry.csv`.
+CPU 11 was 0.47% busy in the recorded window. Samples reported about 5.145–5.150 GHz on CPU 5 and 62.4–73.9 °C Tctl. Local trial times, diagnostics, raw witnesses, and verifier output are under `results/ryzen7600/copied-*`. The export and telemetry are `m34-copied-trials.csv` and `m34-copied-telemetry.csv`.
 
 ```bash
 out=results/ryzen7600
@@ -46,19 +46,19 @@ bench=(taskset -c 5 python3 tools/bench/frobenius.py run)
 "${bench[@]}" cnf "$out/copied-k12" 12 --cpu 5 --timeout 60 --repetitions 3 --variant "$old" --variant "$ref"
 ```
 
-## M34 · Lokaler Neubau
+## M34 · Local rebuild
 
-Der Neubau verwendet die festgelegten Commits aus `dependencies.lock.json`, GCC und G++ 16.2.1 aus `/usr/bin`, CMake 4.4.4, Ninja 1.13.2 und OpenSSL 3.6.5. Der andere standardmäßig im `PATH` sichtbare GCC ist Version 12.5.0. Die Builds nutzten zwei Aufträge auf den für dieses Projekt reservierten CPUs 5 und 11. Beim statischen CryptoMiniSat-Link fehlten die statischen Systembibliotheken. `--cms-dynamic` baut dessen gepinnten Quellstand mit den installierten GMP- und zlib-Bibliotheken. LeakSanitizer konnte in der Sandbox das CaDiCaL-Probeprogramm nicht ausführen. Beim Konfigurieren der Sanitizer-Abhängigkeit und beim Debug-Testlauf wurde deswegen `ASAN_OPTIONS=detect_leaks=0` gesetzt. Die Instrumentierung mit AddressSanitizer und UndefinedBehaviorSanitizer blieb aktiv.
+The rebuild used the pinned commits in `dependencies.lock.json`, GCC and G++ 16.2.1 from `/usr/bin`, CMake 4.4.4, Ninja 1.13.2, and OpenSSL 3.6.5. The other GCC on the initial `PATH` was version 12.5.0. Builds used two jobs on the reserved CPUs 5 and 11. The system lacked static libraries needed to link CryptoMiniSat. `--cms-dynamic` builds its pinned source with the installed GMP and zlib libraries. LeakSanitizer could not run the CaDiCaL probe in the sandbox, so dependency configuration and the Debug test used `ASAN_OPTIONS=detect_leaks=0`. AddressSanitizer and UndefinedBehaviorSanitizer instrumentation remained active.
 
-| Lokales Artefakt | SHA-256 |
+| Local artifact | SHA-256 |
 |---|---|
-| Release und eingefrorene Baseline | `7de7eeb821bad82cbb1356014cdedae1bbb9656b2f9c7ce8e99ff2599476bccf` |
+| Release and frozen baseline | `7de7eeb821bad82cbb1356014cdedae1bbb9656b2f9c7ce8e99ff2599476bccf` |
 | Debug | `13cf647e16752b9d3cd0d41d4f53307464fc11ef56d9d91230accf92ad853d2a` |
-| Nativ gebautes Kissat 4.0.4 | `beb3683634ff40b43be40ce35979d3f1883d6360d5cfcf1df98632985d26326b` |
-| Release-`compile_commands.json` | `c9436ac80fbe32f879307594bfe4844799ea5c400d78b8d6cfb47b1bf07865f1` |
-| Debug-`compile_commands.json` | `a4479bb39e9caf23c5c7f3b91e5861619cff8b56b56f15d9706b3ec3593d285a` |
+| Locally built Kissat 4.0.4 | `beb3683634ff40b43be40ce35979d3f1883d6360d5cfcf1df98632985d26326b` |
+| Release `compile_commands.json` | `c9436ac80fbe32f879307594bfe4844799ea5c400d78b8d6cfb47b1bf07865f1` |
+| Debug `compile_commands.json` | `a4479bb39e9caf23c5c7f3b91e5861619cff8b56b56f15d9706b3ec3593d285a` |
 
-Release und Debug bestanden beide 12 von 12 CTest-Zielen. Für die Messreihe dient weiterhin das übertragene Kissat als fester Anker. Der lokale Kissat-Build ist separat dokumentiert. `build/ryzen7600-baseline/` enthält den eingefrorenen Release mit Buildnachweis und Compilerbefehlen. Vollständige Protokolle liegen in `results/ryzen7600/m34-build.log` und `.deps/logs/`.
+Release and Debug each passed 12 of 12 CTest targets. The campaign retains the transferred Kissat as its fixed reference. The locally built Kissat is recorded separately. `build/ryzen7600-baseline/` contains the frozen release, build record, and compiler commands. Complete local logs are in `results/ryzen7600/m34-build.log` and `.deps/logs/`.
 
 ```bash
 export PATH="/usr/bin:$PATH" CC=/usr/bin/gcc CXX=/usr/bin/g++
@@ -71,13 +71,13 @@ taskset -c 5,11 cmake --build --preset debug --parallel 2
 ASAN_OPTIONS=detect_leaks=0 taskset -c 5,11 ctest --preset debug
 ```
 
-### Neue SHA-Eingaben
+### Fresh SHA inputs
 
-Der Generator mit Rust 1.93.1 hat den historischen Satz bytegenau reproduziert. Der neue Entwicklungsdatensatz hat zwölf Aufgaben und der separate Holdout sechs Aufgaben ab 21 freien Bits. Jede Aufgabe hat drei Repräsentationen aus denselben SHA-Eingaben. Die CNF stammt aus dem eingefrorenen Hybrid-Encoder mit `--aiger --copt=off --expect 0=1 --compile-only`. Zur Kontrolle permutiert der Generator nur Variablen-IDs. Das jeweilige Manifest bindet die Prüfer an die DIMACS-IDs der freien Bits. Die Hashes wurden vor den Solverexperimenten eingefroren und durch eine zweite Generierung bestätigt. Die Holdouts werden erst mit dem eingefrorenen Profil gemessen.
+The Rust 1.93.1 generator reproduced the historical set byte for byte. The development set has twelve tasks and the separate holdout six tasks starting at 21 free bits. Each task has three representations of the same SHA inputs. The frozen Hybrid encoder generated CNFs with `--aiger --copt=off --expect 0=1 --compile-only`. The generator creates a control by permuting only variable IDs. Each manifest binds the verifier to the DIMACS IDs of free bits. Hashes were frozen before solver experiments and confirmed by a second generation pass. Holdouts were measured after the profile was frozen.
 
 | Manifest | SHA-256 |
 |---|---|
-| [Entwicklung](ryzen-fresh-development.json) | `c099b26e670e8547f000d41da6506889c527b8e550f841d20d2dc085cd972ba4` |
+| [Development](ryzen-fresh-development.json) | `c099b26e670e8547f000d41da6506889c527b8e550f841d20d2dc085cd972ba4` |
 | [Holdout](ryzen-fresh-holdout.json) | `2d32d7538cf0a654eedc892b3bcd4282d06d5e3db3316479ad89108535e4652f` |
 
 ```bash
@@ -85,266 +85,330 @@ python3 tools/bench/frobenius_fresh.py --rustc /path/to/rustc-1.93.1 --ryzen dev
 python3 tools/bench/frobenius_fresh.py --rustc /path/to/rustc-1.93.1 --ryzen holdout
 ```
 
-Die Kurzreihe des lokalen Releases wiederholte die Paarung mit dem übertragenen Kissat. Alle 24 Modelle und Digests wurden geprüft. In der gemischten Suite waren zusätzlich die Originalbeweise für sämtliche als UNSAT gezählten Lösungen geprüft.
+The short local-release series repeated the comparison with transferred Kissat. All 24 models and digests verified. The mixed suite also verified the original proofs for every UNSAT result counted as solved.
 
-| Messung | Ryzen-Baseline | Übertragenes Kissat |
+| Measurement | Ryzen baseline | Transferred Kissat |
 |---|---:|---:|
-| 2-Bit-CNF, Median Solverzeit | 0,111 s | 0,043 s |
-| 8-Bit-CNF, Median Solverzeit | 0,112 s | 0,622 s |
-| 11-Bit-CNF, Median Solverzeit | 0,114 s | 0,806 s |
-| 12-Bit-CNF, Median Solverzeit | 0,113 s | 16,537 s |
-| 12-Bit-CNF, Median mit Prüfung | 0,567 s | 16,990 s |
-| Gemischt, verifiziert | 29/30 (19 SAT, 10 UNSAT) | 24/30 (16 SAT, 8 UNSAT) |
-| Gemischt, PAR-2 bei 30 s | 66,959 s | 378,366 s |
+| 2-bit CNF, median solver time | 0.111 s | 0.043 s |
+| 8-bit CNF, median solver time | 0.112 s | 0.622 s |
+| 11-bit CNF, median solver time | 0.114 s | 0.806 s |
+| 12-bit CNF, median solver time | 0.113 s | 16.537 s |
+| 12-bit CNF, median with verification | 0.567 s | 16.990 s |
+| Mixed, verified | 29/30 (19 SAT, 10 UNSAT) | 24/30 (16 SAT, 8 UNSAT) |
+| Mixed, PAR-2 at 30 s | 66.959 s | 378.366 s |
 
-Der Grenzpilot mit 10 s Limit verifizierte 16 und 20 Bit. Die Solverzeiten für AIG lagen bei 0,216 s und 0,341 s, für CNF bei 0,125 s und 0,243 s. Der 21-Bit-Fall erreichte in beiden Formaten das Limit. Im AIG-Protokoll steht `stop=free_inputs`, im CNF-Protokoll sind bei 21 Eingängen null Batches erfasst. Die einzige offene gemischte Instanz der Ryzen-Baseline war `sha256_64r_k16_unsat`. Alle 90 Ergebnisse, Eingabehashes, Verifikationszeiten und Diagnosen sind in `results/ryzen7600/m34-baseline-trials.csv` exportiert. Das Ausführungsskript liegt unter `results/ryzen7600/run-m34-baseline.sh`.
+The 10 s boundary pilot verified 16 and 20 bits. Solver times were 0.216 s and 0.341 s for AIG and 0.125 s and 0.243 s for CNF. The 21-bit case reached the limit in both formats. AIG logged `stop=free_inputs`, and CNF logged zero batches at 21 inputs. The sole unresolved mixed case for the Ryzen baseline was `sha256_64r_k16_unsat`. All 90 results with input hashes, verification times, and diagnostics are in the local export `results/ryzen7600/m34-baseline-trials.csv`. The invocation is in `run-m34-baseline.sh` in the same directory.
 
-Während der Baseline endeten die parallelen GPU-Messungen laut Nutzermeldung. Der genaue Meldungszeitpunkt steht in `results/ryzen7600/host-changes.txt`. Die schnellere Kissat-Zeit im zweiten Lauf ist ein beobachteter Unterschied der Messfenster. Deshalb wurde zusätzlich ein direkt wechselnder Vergleich der beiden Hybrid-Binärdateien auf CPU 5 angesetzt. Die weiteren Builds nutzen sechs physische Kerne.
+The concurrent GPU jobs ended during the baseline campaign. The local log `results/ryzen7600/host-changes.txt` records the change. Kissat ran faster in the second window, so the two Hybrid binaries were also measured in an alternating same-session comparison on CPU 5. Later builds used six physical cores.
 
-Der direkte Vergleich nach Ende der GPU-Messungen verwendete je elf Paare für 8 und 12 Bit. Alle 44 Modelle waren verifiziert. Der lokale Release gewann bei der Solverzeit 11 von 11 Paaren pro Fall, mit einem Medianfaktor von 1,076× bei 8 Bit und 1,080× bei 12 Bit. Bei 12 Bit betrugen die Mediane 0,112 s und 0,120 s sowie einschließlich Prüfung 0,565 s und 0,574 s. Die Wiederholung verwendete beide Binärdateien mit `--frobenius=adaptive`, CPU 5 und einem Limit von 10 s. Einzelwerte stehen in `results/ryzen7600/m34-same-session.csv`.
+The direct comparison after the GPU jobs ended ran eleven pairs each at 8 and 12 bits. All 44 models verified. The local release won 11 of 11 per case, with median solver speedups of 1.076× and 1.080×. At 12 bits the medians were 0.112 s and 0.120 s, or 0.565 s and 0.574 s including verification. The repeats used `--frobenius=adaptive` for both binaries, CPU 5, and a 10 s limit. The individual measurements are in `results/ryzen7600/m34-same-session.csv`.
 
-Große unvollständige Beweise aus Timeouts sind als `proof.*.zst` archiviert. Die dekomprimierten Bytes wurden gegen den SHA-256-Wert im Laufprotokoll geprüft. Die Archive und ihre Prüfsummen stehen in `results/ryzen7600/m34-timeout-proof-archives.txt`. Der vollständige 300-s-Vergleich der Ryzen-Baseline ist in der Abschlussreihe vorgesehen.
+Large incomplete proofs from timeouts were archived as `proof.*.zst`. Decompressed bytes were checked against the SHA-256 in the run record. `results/ryzen7600/m34-timeout-proof-archives.txt` lists the archives and hashes. M42 evaluates the full 300 s Ryzen baseline.
 
-## M35 · Grenze des freien Supports
+## M35 · Free-support cap
 
-Der Schalter `--packed-max-free=N` wirkt im adaptiven Frobenius-Suchpfad für AIG und rekonstruierte CNF. Der Standardwert beträgt 20. M35 testet 24 mit dem bisherigen adaptiven Budget von 200–900 ms und der bisherigen AVX2-Auswahl. Der Kernel materialisiert weiterhin einzelne Stapel. Beide Eingabewege protokollieren tatsächlich freie Eingänge, Stapel, Belegungen, Zeit im Kernel und Abbruchgrund. Bei anschließendem CDCL ist dessen Beginn verfügbar. Ein vollständig beendeter Backend-Aufruf protokolliert seine Zeit separat. Bei Timeout bleibt das äußere Limit die belastbare Schranke.
+`--packed-max-free=N` applies to adaptive Frobenius search on AIG and recovered CNF. The default is 20. M35 tested 24 with the existing 200–900 ms adaptive budget and AVX2 selection. The kernel still materializes individual batches. Both paths log actual free inputs, batches, assignments, kernel time, and stop reason. The start of subsequent CDCL is logged and a completed backend call reports its own timing. For a timeout, the external limit gives the reliable bound.
 
-| Repräsentation und Fall | Baseline und 20-Bit-Kontrolle | Grenze 24, Median der Solverzeit |
+| Representation and case | Baseline and 20-bit control | Cap 24, median solver time |
 |---|---|---|
-| AIG öffentlich, 21 Bit | je 0/3 in 10 s | 3/3, 0,632 s |
-| CNF öffentlich, 21 Bit | je 0/3 in 10 s | 3/3, 0,518 s |
-| AIG frisch, 21 Bit, früher Treffer | je 0/3 in 10 s | 3/3, 0,334 s |
-| AIG frisch, 22 Bit, früher Treffer | je 0/3 in 10 s | 3/3, 0,400 s |
-| AIG und CNF öffentlich, 22 und 24 Bit | je 0/3 in 10 s | je 0/3, Abbruch des Kernels bei 900 ms |
+| Public AIG, 21 bits | 0/3 each at 10 s | 3/3, 0.632 s |
+| Public CNF, 21 bits | 0/3 each at 10 s | 3/3, 0.518 s |
+| Fresh AIG, 21 bits, early witness | 0/3 each at 10 s | 3/3, 0.334 s |
+| Fresh AIG, 22 bits, early witness | 0/3 each at 10 s | 3/3, 0.400 s |
+| Public AIG and CNF, 22 and 24 bits | 0/3 each at 10 s | 0/3 each, kernel stopped at 900 ms |
 
-Der Kernel verarbeitete beim öffentlichen 22-Bit-Fall jeweils rund 2,9 Millionen AIG-Belegungen bzw. 3,1 Millionen CNF-Belegungen vor dem Zeitlimit. Die Vollraumprognosen lagen bei rund 1,36 s und 1,44 s. Bei 24 Bit lagen sie bei 5,50 s und 5,88 s. Die öffentlichen Kontrollen bei 8, 12, 16 und 20 Bit wurden in allen Varianten und Läufen verifiziert. Ihre Mediane lagen nahe an der Baseline, etwa 0,246 s gegenüber 0,246 s bei 20-Bit-CNF. Die zuerst verwendeten frischen, aus AIG expandierten CNFs haben rund 188.000 Variablen und überschreiten die 150.000-Variablen-Grenze von `recover_definitions`. Bei jeweils 0/3 Treffern lösten sie keinen gepackten Suchlauf aus. Der neue direkte DIMACS-Export behält für nachfolgende Versuche die kompakteren Upstream-Gatterklauseln.
+For the public 22-bit case, the kernel processed about 2.9 million AIG assignments and 3.1 million CNF assignments before the limit. Projected full-space times were about 1.36 s and 1.44 s. At 24 bits they were 5.50 s and 5.88 s. All variants and repeats verified the 8-, 12-, 16-, and 20-bit public controls. Their medians stayed close to baseline, for example 0.246 s versus 0.246 s at 20-bit CNF. The initial fresh AIG-expanded CNFs have about 188,000 variables, above the 150,000-variable limit in `recover_definitions`. They scored 0/3 each and did not enter packed search. The new direct DIMACS export preserves the compact upstream gate clauses for later experiments.
 
-Die 171 Versuche, Diagnosefelder und Prüfergebnisse stehen in `results/ryzen7600/m35-trials.csv`. Rohdaten und exakte Aufrufe liegen in `m35-aig/`, `m35-cnf/`, `m35-fresh/` und `run-m35.sh` unter demselben Verzeichnis. Der gemessene Binärhash ist `261643ab4e9b525fe193c701fea9f9fbb5297ac083757d27ddccc52b62ddf1c2`. Der Quellpatch gegen `b6a380c` liegt als `m35-source.patch` mit SHA-256 `60eb4469d2a4e2688c0f0e57ed7e5e8a57e2e5b8bcfa3063245cae0c3ab8c35e` vor. Release- und ASan/UBSan-Schaltungstests bestanden einschließlich Null-Support, Reststapeln, Annahmen und Bereichsfehlern.
+`results/ryzen7600/m35-trials.csv` contains all 171 trials, diagnostics, and checks. The raw runs and exact invocations are in `m35-aig/`, `m35-cnf/`, `m35-fresh/`, and `run-m35.sh` in that directory. The measured binary has SHA-256 `261643ab4e9b525fe193c701fea9f9fbb5297ac083757d27ddccc52b62ddf1c2`. The patch against `b6a380c` is `m35-source.patch` with SHA-256 `60eb4469d2a4e2688c0f0e57ed7e5e8a57e2e5b8bcfa3063245cae0c3ab8c35e`. Release and ASan/UBSan circuit tests passed, including zero support, partial batches, assumptions, and invalid ranges.
 
-Für M36 wird 24 als experimentelle Supportgrenze beibehalten. Bei 22 und 24 Bit ist das Zeitbudget der gemessene Engpass.
+M36 keeps 24 as the experimental support cap. The elapsed-time budget was the measured bottleneck at 22 and 24 bits.
 
-### Kompakte CNF-Kontrollen
+### Compact CNF controls
 
-Vor der M36-Abstimmung wurde für dieselben Entwicklungs- und Holdout-Aufgaben zusätzlich direktes DIMACS aus dem Upstream-Generator erzeugt. Der Export erhält die kompakten XOR-, Mehrheits- und Auswahlklauseln. Die Rust-Seite prüft vor dem Export, dass die freien Eingänge aktiv sind und am Anfang der Variablenreihenfolge stehen. Der Fall mit 21 freien Bits und frühem Treffer hat als direktes DIMACS 44.375 Variablen und 286.452 Klauseln. Beide Manifeste sind reproduzierbar eingefroren.
+Before tuning M36, the upstream generator also exported direct DIMACS for the same development and holdout tasks. This keeps the compact XOR, majority, and selection clauses. Before export, the Rust generator checks that free inputs are live and appear first in the variable order. The early 21-bit case has 44,375 variables and 286,452 clauses in direct DIMACS. Both manifests are frozen and reproducible.
 
 | Manifest | SHA-256 |
 |---|---|
-| [Direktes DIMACS, Entwicklung](ryzen-fresh-direct-development.json) | `dc7d26aff15afd48597ea8dbc37cc4f40b8346523dcd84da60a6a61499cec096` |
-| [Direktes DIMACS, Holdout](ryzen-fresh-direct-holdout.json) | `f4c049abd446c85f10a14579d3a110357e2044c0b39ecce4c3fd86677ac580c0` |
+| [Direct DIMACS development](ryzen-fresh-direct-development.json) | `dc7d26aff15afd48597ea8dbc37cc4f40b8346523dcd84da60a6a61499cec096` |
+| [Direct DIMACS holdout](ryzen-fresh-direct-holdout.json) | `f4c049abd446c85f10a14579d3a110357e2044c0b39ecce4c3fd86677ac580c0` |
 
-`python3 tools/bench/frobenius_fresh.py --rustc /path/to/rustc-1.93.1 --ryzen development --cnf-layout direct` reproduziert die direkten Entwicklungseingaben. Für die unabhängige Holdout-Partition ist `--ryzen holdout` zu verwenden.
+`python3 tools/bench/frobenius_fresh.py --rustc /path/to/rustc-1.93.1 --ryzen development --cnf-layout direct` reproduces the direct development inputs. Use `--ryzen holdout` for the independent holdout partition.
 
-## M36 · Durchsatz und Suchbudget
+## M36 · Throughput and search budget
 
-Die Ablation hält den maximalen freien Support bei 24 und verwendet AVX2 mit der bestehenden Gruppierungsauswahl. `--packed-budget-ms=N` setzt eine Obergrenze. Nach den ersten 32 Wortstapeln schätzt der Kernel die Dauer aus der bereits ausgeführten Arbeit. Die Stapel zählen zum laufenden Versuch. Das äußere Limit beträgt für sämtliche Varianten 18 s. Die 27 Grenzversuche pro Variante umfassen öffentliche AIGs und CNFs bei 21, 22 und 24 Bit sowie drei neue Fälle mit verteilter Trefferlage.
+The ablation holds free support at 24 and uses AVX2 with the existing grouping selection. `--packed-budget-ms=N` sets a ceiling. The kernel estimates cost from the first 32 word batches, which count toward the search. The external limit was 18 s for every variant. The 27 boundary trials per variant cover public AIGs and CNFs at 21, 22, and 24 bits plus three new cases with witnesses at different positions.
 
-| Variante | Grenzversuche verifiziert | PAR-2 Grenze, s | Kontrollen verifiziert | PAR-2 Kontrollen, s |
+| Variant | Boundary verified | Boundary PAR-2, s | Controls verified | Control PAR-2, s |
 |---|---:|---:|---:|---:|
-| Eingefrorene Baseline | 0/27 | 972,000 | 21/21 | 4,167 |
-| 900 ms | 12/27 | 547,880 | 21/21 | 4,104 |
-| 2.000 ms | 24/27 | 131,151 | 21/21 | 4,109 |
-| 5.000 ms | 27/27 | 38,080 | 21/21 | 4,103 |
-| 15.000 ms | 27/27 | 38,047 | 21/21 | 4,111 |
+| Frozen baseline | 0/27 | 972.000 | 21/21 | 4.167 |
+| 900 ms | 12/27 | 547.880 | 21/21 | 4.104 |
+| 2,000 ms | 24/27 | 131.151 | 21/21 | 4.109 |
+| 5,000 ms | 27/27 | 38.080 | 21/21 | 4.103 |
+| 15,000 ms | 27/27 | 38.047 | 21/21 | 4.111 |
 
-Bei 5 s lag die öffentliche AIG-Solverzeit im Median bei 0,623 s, 1,342 s und 1,354 s für 21, 22 und 24 Bit. Für CNF betrug sie 0,526 s, 1,175 s und 1,189 s. Der späte frische 24-Bit-AIG war bei 2 s in allen drei Paaren offen und wurde bei 5 s in allen drei Paaren verifiziert. Der Median betrug 5,012 s einschließlich Vorbereitung. Für denselben Fall lag die anfängliche Vollraumprognose in einem Lauf bei 5,04 s. Die auf Basis der gesamten bis zum Treffer geleisteten Arbeit berechnete Vollraumzeit betrug 4,79 s. Die Stichproben aus den ersten Stapeln lagen bei den neun Grenzfällen in Wiederholung 0 rund 4–24 % über der jeweiligen aus dem gesamten Suchlauf hochgerechneten Kernzeit.
+At 5 s, median public AIG solver times were 0.623 s, 1.342 s, and 1.354 s for 21, 22, and 24 bits. CNF medians were 0.526 s, 1.175 s, and 1.189 s. The fresh late 24-bit AIG was unresolved in all three 2 s pairs and verified in all three 5 s pairs. The median with setup was 5.012 s. In one run the initial full-space projection was 5.04 s. The projection based on work through the witness was 4.79 s. Across the nine boundary cases in repetition 0, initial batches projected about 4–24% above the full-search extrapolation for the kernel.
 
-Die Teilstrukturkontrolle ergänzt die öffentliche 8-Bit-CNF um 19.432 Klauseln auf neuen, disjunkten Variablen. Mit 277.592 von 297.024 gedeckten Klauseln (93,46 %) protokollierte der gepackte Pfad `stop=coverage` und null Belegungen. Der vollständige Solver lieferte ein verifiziertes Modell. Die unstrukturierten Kontrollen lieferten geprüfte UNSAT-Beweise. Der Abruf der Beweise sowie die Modellprüfung sind in den Rohdaten getrennt erfasst.
+The partial-structure control adds 19,432 clauses on disjoint new variables to the public 8-bit CNF. With 277,592 of 297,024 clauses covered (93.46%), the packed path logged `stop=coverage` and zero assignments. The complete solver returned a verified model. The unstructured controls produced verified UNSAT proofs. Retrieval of proofs and model checking are recorded separately in the raw results.
 
-Für die weiteren Versuche wird die 5-s-Obergrenze gewählt. Sie senkt die PAR-2-Summe im Grenzbereich um rund 93 % gegenüber 900 ms bei gleicher Supportgrenze. Die 15-s-Variante hat dieselbe Abdeckung und eine praktisch identische Grenz-PAR-2-Summe. Alle 240 Versuche stehen in `results/ryzen7600/m36-trials.csv`. Das Skript `run-m36.sh` definiert die Varianten und `m36-make-partial.py` die Teilstrukturkontrolle. Der Binärhash lautet `aab67822601d322b74d1bef7f9435b9d3b5e619c619b4d207b7932412acb0b3a`. Der Quellpatch gegen `b6a380c` hat SHA-256 `ecb940c49ad740ff00e7cf27c74effedd8990221c0976cbe58eac4a06d7926b4`. Die Schaltungs- und Policy-Tests bestanden in Release und ASan/UBSan.
+Later experiments use the 5 s ceiling. It cuts boundary PAR-2 by about 93% against 900 ms with the same cap. The 15 s variant had identical coverage and nearly identical PAR-2. All 240 trials are in `results/ryzen7600/m36-trials.csv`. `run-m36.sh` defines variants and `m36-make-partial.py` generates the partial-structure control. Binary SHA-256 is `aab67822601d322b74d1bef7f9435b9d3b5e619c619b4d207b7932412acb0b3a`. The source patch against `b6a380c` has SHA-256 `ecb940c49ad740ff00e7cf27c74effedd8990221c0976cbe58eac4a06d7926b4`. Circuit and policy tests passed in Release and ASan/UBSan.
 
-## M37 · Direkter AVX-512-Kern
+## M37 · Direct AVX-512 kernel
 
-`--packed-kernel=avx512` und `avx512-grouped` verarbeiten dieselben 512 Belegungen pro Stapel wie AVX2. Die Eingabe-, Gatter- und Belegungsreihenfolge ist innerhalb der jeweiligen Gruppierungsvariante gleich. Die ZMM-Funktionen haben lokale ISA-Targets. Der Aufruf prüft AVX512F und die XCR0-Bits für XMM-, YMM-, Masken- und ZMM-Zustand. Die Diagnose erfasst den angeforderten und ausgeführten Kernel. Die erzwungene Auswahl gilt auch für den großen CNF-Recovery-Pfad. Mit `--packed-disable-avx512` ist der Wechsel zum passenden portablen Kernel reproduzierbar.
+`--packed-kernel=avx512` and `avx512-grouped` process the same 512 assignments per batch as AVX2. Input, gate, and assignment order match within each grouping mode. ZMM functions carry local ISA targets. Dispatch checks AVX512F and XCR0 for XMM, YMM, mask, and ZMM state. Diagnostics report requested and actual kernels. Forced selection also works on the large-CNF recovery path. `--packed-disable-avx512` reproduces fallback to the matching portable kernel.
 
-Der Schaltungstest prüft sämtliche 1.024 Belegungen eines Netzes mit AND, XOR, Auswahlgattern und invertierten Signalen gegen einen unabhängigen Evaluator. Er prüft zusätzlich nicht ausgerichtete Teilintervalle, Restgruppen, ein konstantes Netz, ungültige Bereiche, Modellrückübersetzung und den portablen Rückweg in AIG und CNF. Die Schaltungs- und Policy-Tests bestanden in Release und ASan/UBSan. `objdump` zeigt in der AVX2-Funktion YMM-Aufrufe sowie in der AVX512F-Funktion ZMM-Instruktionen. Die AVX512F-Direktvariante enthält null `vpternlog`-Instruktionen. Die Maschinencode-Auszüge liegen in `results/ryzen7600/m37-disassembly.txt`.
+The circuit test checks all 1,024 assignments in an AND, XOR, and selection network with inverted signals against an independent evaluator. It also checks unaligned intervals, partial groups, a constant network, invalid ranges, witness reconstruction, and portable fallback on AIG and CNF. Circuit and policy tests passed in Release and ASan/UBSan. `objdump` shows YMM instructions in the AVX2 function and ZMM instructions in AVX512F. The direct AVX512F variant contains zero `vpternlog` instructions. Extracts are in `results/ryzen7600/m37-disassembly.txt`.
 
-| Öffentlicher AIG | Portabel gruppiert | AVX2 gruppiert | AVX512F gruppiert |
+| Public AIG | Portable grouped | AVX2 grouped | AVX512F grouped |
 |---|---:|---:|---:|
-| 21 Bit | 2,12 Mio./s | 3,60 Mio./s | 3,71 Mio./s |
-| 22 Bit | 2,11 Mio./s | 3,17 Mio./s | 3,24 Mio./s |
-| 24 Bit | 2,12 Mio./s | 3,10 Mio./s | 2,87 Mio./s |
+| 21 bits | 2.12 million/s | 3.60 million/s | 3.71 million/s |
+| 22 bits | 2.11 million/s | 3.17 million/s | 3.24 million/s |
+| 24 bits | 2.12 million/s | 3.10 million/s | 2.87 million/s |
 
-Die 27 Intervallversuche verarbeiteten je 524.288 Belegungen auf CPU 5. Alle neun Vergleiche je AIG ergaben dieselbe Trefferzahl und Treffermasken-Prüfsumme. Aus den AVX2-Durchsätzen ergeben sich hochgerechnete Vollraum-Kernzeiten von etwa 0,58 s, 1,32 s und 5,42 s. Sie liegen nahe an den jeweiligen M36-Prognosen von 0,61 s, 1,35 s und 5,61 s. Die breiteren Leistungsentscheidungen folgen aus M38. Die Intervall-CSV und exakten Aufrufe stehen in `results/ryzen7600/m37-intervals/`. Der Release hat SHA-256 `95919e85b13c0e6ad1d9b2b59f55b76a8eff16830960bf3011119cf423c01b2c`, der Quellpatch SHA-256 `905608a5db402a9a620c9007a8a17fea97b55ba5f671130eaa3edb283f30f3e4`.
+Each of the 27 interval trials evaluated 524,288 assignments on CPU 5. All nine comparisons per AIG had the same witness count and mask checksum. AVX2 throughput projects full-space kernel times of about 0.58 s, 1.32 s, and 5.42 s, close to M36's 0.61 s, 1.35 s, and 5.61 s. M38 shows the broader performance comparison. Interval CSV and commands are under `results/ryzen7600/m37-intervals/`. The release has SHA-256 `95919e85b13c0e6ad1d9b2b59f55b76a8eff16830960bf3011119cf423c01b2c` and the source patch has SHA-256 `905608a5db402a9a620c9007a8a17fea97b55ba5f671130eaa3edb283f30f3e4`.
 
-## M38 · Gruppierung und ternäre Logik
+## M38 · Grouping and ternary logic
 
-Die gruppierten ternären Varianten ersetzen die drei booleschen Auswahloperationen eines MUX durch `VPTERNLOGQ` mit Immediate `0xca`. Der unabhängige Intervalltest prüft alle Belegungen des gemischten AND-, XOR- und MUX-Netzes. Das Disassembly bestätigt `VPTERNLOGQ` mit ZMM in der 512-Bit-Variante und mit YMM in der AVX512VL-Kontrolle. Die direkte 512-Bit-Variante behält die einzeln ausgeführten booleschen Operationen. Release- und ASan/UBSan-Schaltungs- und Policy-Tests bestanden.
+The grouped ternary variants replace the three Boolean selection operations in a MUX with `VPTERNLOGQ` using immediate `0xca`. The independent interval test checks every assignment of the mixed AND, XOR, and MUX network. Disassembly confirms ZMM `VPTERNLOGQ` in the 512-bit variant and YMM `VPTERNLOGQ` in the AVX512VL control. The direct 512-bit variant retains separate Boolean operations. Release and ASan/UBSan circuit and policy tests passed.
 
-Die erste Reihe umfasst acht Kernel an neun öffentlichen oder frischen AIGs und rotiert die Reihenfolge. Portabel, AVX2 und AVX512F wurden jeweils mit gleicher Gruppierung verglichen. Alle 216 Versuche stimmten bei Trefferzahl und Maskenprüfsumme pro Intervall überein. Gegenüber gruppiertem AVX2 lag die direkte 512-Bit-Variante im Median der neun Fallfaktoren bei 1,015×, die ternäre bei 1,016× und die 256-Bit-EVEX-Kontrolle bei 0,667×. Alle Rohdaten enthalten Setup- und Evaluationszeit, Durchsatz, ns pro Belegung, CLI-Walltime und RSS. Das Programm `perf` war auf dem Messsystem nicht verfügbar.
+The first series rotates eight kernels across nine public or fresh AIGs. Portable, AVX2, and AVX512F comparisons use matched grouping. All 216 trials agreed on witness count and mask checksum for each interval. Against grouped AVX2, the median of the nine case-level speedup factors was 1.015× for direct 512-bit, 1.016× for ternary 512-bit, and 0.667× for 256-bit EVEX. The raw results include setup and evaluation time, throughput, nanoseconds per assignment, CLI wall time, and RSS. The measurement system lacked `perf`.
 
-Für die knappen und kurzen Intervalle folgten elf rotierende Wiederholungen auf vier Fällen. Die Werte sind Mediane in Millionen Belegungen pro Sekunde.
+Short and close intervals were repeated eleven times in rotating order on four cases. Values are medians in millions of assignments per second.
 
-| AIG | AVX2 gruppiert | AVX512F gruppiert | AVX512F ternär gruppiert |
+| AIG | Grouped AVX2 | Grouped AVX512F | Grouped AVX512F ternary |
 |---|---:|---:|---:|
-| 16 Bit öffentlich | 3,229 | 3,181 | 3,218 |
-| 24 Bit öffentlich | 3,173 | 2,821 | 2,795 |
-| 22 Bit frisch, früher Treffer | 3,460 | 3,614 | 3,589 |
-| 24 Bit frisch, später Treffer | 3,112 | 2,803 | 2,780 |
+| Public, 16 bits | 3.229 | 3.181 | 3.218 |
+| Public, 24 bits | 3.173 | 2.821 | 2.795 |
+| Fresh, 22 bits, early witness | 3.460 | 3.614 | 3.589 |
+| Fresh, 24 bits, late witness | 3.112 | 2.803 | 2.780 |
 
-Mit höherem Durchsatz auf dem späten 24-Bit-Fall wurde die direkte 512-Bit-Variante für den verifizierten CLI-Vergleich ausgewählt. Die Dateien `results/ryzen7600/m38-intervals/trials.csv` und `m38-tight-intervals/trials.csv` enthalten die 348 Einzelversuche. Der Release hat SHA-256 `c5aedbe4cec5619350e727ffd9a23ddc7a9b3a9240046bf6f59bec18c04a1c4d`. Der Quellpatch hat SHA-256 `db6387be4e8a41b7b5992f3491f8fd4002496940ae242778226d1c93a66a76b3`.
+The direct 512-bit variant had higher throughput than the ternary variant on the late 24-bit case and was selected for the verified CLI comparison. `results/ryzen7600/m38-intervals/trials.csv` and `m38-tight-intervals/trials.csv` contain all 348 interval trials. The release has SHA-256 `c5aedbe4cec5619350e727ffd9a23ddc7a9b3a9240046bf6f59bec18c04a1c4d`. The source patch has SHA-256 `db6387be4e8a41b7b5992f3491f8fd4002496940ae242778226d1c93a66a76b3`.
 
-Die normale Solverreihe hielt Support und Budget bei 24 Bit und 5 s. Der verifizierte CLI-Vergleich zeigte für AIG bei 21 Bit 0,627 s für AVX2 und 0,609 s für AVX512F, bei 24 Bit 1,377 s und 1,517 s. Einschließlich Prüfung lagen die 24-Bit-Mediane bei 1,746 s und 1,868 s. Die drei frischen AIGs wurden von beiden SIMD-Kernen gelöst. Ihre Medianfaktoren der Solverzeit lagen bei 1,033×, 1,027× und 1,016× zugunsten von AVX512F. Beim direkten späten 24-Bit-CNF verifizierte gruppiertes AVX2 zwei von drei Antworten. Die direkte AVX512F-Variante hatte in drei Versuchen jeweils 5 s Kernzeit ausgeschöpft. Die 12-Bit-CNF zeigte 0,111 s für die automatische, hier ungruppierte AVX2-Auswahl gegenüber 0,116 s für gruppiertes AVX2.
+The CLI series held support at 24 bits and the search ceiling at 5 s. At 21 bits, verified AIG solver times were 0.627 s for AVX2 and 0.609 s for AVX512F. At 24 bits they were 1.377 s and 1.517 s, or 1.746 s and 1.868 s with verification. Both SIMD kernels solved the three fresh AIGs. Their respective median solver-time factors were 1.033×, 1.027×, and 1.016× in favor of AVX512F. On the direct late 24-bit CNF, grouped AVX2 verified two of three runs. The direct AVX512F variant spent its full 5 s kernel budget on all three runs. On the 12-bit CNF, the automatic ungrouped AVX2 selection took 0.111 s against 0.116 s for grouped AVX2.
 
-Die Kriterien für automatische AVX-512-Auswahl wurden verfehlt. Für weitere Vergleiche gilt AVX2 als Hauptkern. Die AVX-512- und AVX512VL-Varianten sind explizit wählbar. Die 132 verifizierten bzw. zeitbegrenzten CLI-Versuche stehen in `results/ryzen7600/m38-trials.csv`. Die Aufrufe sind in `run-m38-intervals.sh` und `run-m38-solver.sh` dokumentiert.
+AVX-512 missed the automatic selection criteria. AVX2 remains the primary kernel, with AVX-512 and AVX512VL available by explicit selection. The 132 verified or timed-out CLI trials are in `results/ryzen7600/m38-trials.csv`. Command lines are in `run-m38-intervals.sh` and `run-m38-solver.sh`.
 
-## M39 · Aufbau kleiner CNFs
+## M39 · Small-CNF setup
 
-Die Profilierung mit unverändertem Indexweg verwendete 2, 8, 12 und 16 freie Bits. Alle zwölf Antworten wurden verifiziert. Zeiten in der Tabelle sind Mediane in Millisekunden. Die Modellprüfung in der Tabelle läuft innerhalb des Solvers auf den vollständigen Originalklauseln. Der unabhängige Prüfer ist zusätzlich im Export erfasst.
+Profiling the unchanged index path used 2, 8, 12, and 16 free bits. All twelve answers verified. The table gives medians in milliseconds. The solver checks its reconstructed model against every original clause. The export separately records the independent checker.
 
-| Phase | 8 Bit | 12 Bit |
+| Phase | 8 bits | 12 bits |
 |---|---:|---:|
-| DIMACS lesen | 15,55 | 15,53 |
-| Klauseln sammeln | 1,69 | 1,66 |
-| Dreierklauseln normalisieren und sortieren | 26,04 | 26,47 |
-| AND-Richtung bestimmen | 3,73 | 3,76 |
-| Mehrheitsmuster erkennen | 13,26 | 13,32 |
-| MUX-Muster erkennen | 17,88 | 17,98 |
-| Paritätsindex aufbauen | 10,21 | 10,27 |
-| Paritäten orientieren | 0,08 | 0,09 |
-| Klauselabdeckung prüfen | 11,39 | 11,48 |
-| Topologisch ordnen | 1,90 | 1,88 |
-| Modell zurückübersetzen | 0,12 | 0,12 |
-| Modell auf Originalklauseln prüfen | 0,57 | 0,58 |
+| Read DIMACS | 15.55 | 15.53 |
+| Collect clauses | 1.69 | 1.66 |
+| Normalize and sort ternary clauses | 26.04 | 26.47 |
+| Orient AND | 3.73 | 3.76 |
+| Recognize majority | 13.26 | 13.32 |
+| Recognize MUX | 17.88 | 17.98 |
+| Build parity index | 10.21 | 10.27 |
+| Orient parity | 0.08 | 0.09 |
+| Check clause coverage | 11.39 | 11.48 |
+| Topologically order gates | 1.90 | 1.88 |
+| Reconstruct model | 0.12 | 0.12 |
+| Check model against original clauses | 0.57 | 0.58 |
 
-Die Sortierung ist die teuerste einzelne Phase. `--cnf-recovery-index=keyed` berechnet pro Dreierklausel einmal den Sortierschlüssel und behält die ursprüngliche Literalreihenfolge für die Orientierung. `shared` verwendet denselben Index für Mehrheits- und MUX-Muster. `keyed-shared` aktiviert beide Änderungen, `separate` dient als Kontrolle im selben Release. Die Messung verwendet für alle vier Varianten ungruppiertes AVX2. Die Profil-Rohdaten stehen in `results/ryzen7600/m39-profile.csv`. Der Profilbuild hat SHA-256 `f98b32208e70fae810cc7f48a49721919fa72daa11148462636a4b4f8afa1d7f`.
+Sorting was the most expensive individual phase. `--cnf-recovery-index=keyed` computes the key once per ternary clause and retains original literal order for orientation. `shared` reuses the same index for majority and MUX. `keyed-shared` enables both changes and `separate` is the same-build control. All four use ungrouped AVX2. Raw profiles are in `results/ryzen7600/m39-profile.csv`. Profile build SHA-256 is `f98b32208e70fae810cc7f48a49721919fa72daa11148462636a4b4f8afa1d7f`.
 
-Die Kombination reduzierte die Sortierphase von 26,0–26,3 ms auf 5,2 ms. Die Solverzeiten messen jeweils einen frisch gestarteten Prozess. Bei den öffentlichen 8- und 12-Bit-Fällen wurden elf abwechselnde Wiederholungen pro Variante verwendet.
+The combined variant cut sorting from 26.0–26.3 ms to 5.2 ms. Each solver time is from a fresh process. The public 8- and 12-bit cases used eleven alternating repeats per variant.
 
-| Kontrolle | Baseline, s | Separater Index im selben Build, s | Kombination, s | Senkung gegen Baseline |
+| Control | Baseline, s | Separate index in same build, s | Combined, s | Reduction vs. baseline |
 |---|---:|---:|---:|---:|
-| Öffentlich 8 Bit | 0,10969 | 0,10884 | 0,08322 | 24,14 % |
-| Öffentlich 12 Bit | 0,11148 | 0,11016 | 0,08374 | 24,88 % |
-| Frisch 8 Bit, früher Treffer | 0,11089 | 0,11023 | 0,08345 | 24,75 % |
-| Frisch 8 Bit, später Treffer | 0,11181 | 0,11061 | 0,08447 | 24,45 % |
-| Frisch 12 Bit, früher Treffer | 0,11165 | 0,11050 | 0,08340 | 25,30 % |
-| Frisch 12 Bit, später Treffer | 0,11411 | 0,11258 | 0,08560 | 24,99 % |
+| Public, 8 bits | 0.10969 | 0.10884 | 0.08322 | 24.14% |
+| Public, 12 bits | 0.11148 | 0.11016 | 0.08374 | 24.88% |
+| Fresh, 8 bits, early witness | 0.11089 | 0.11023 | 0.08345 | 24.75% |
+| Fresh, 8 bits, late witness | 0.11181 | 0.11061 | 0.08447 | 24.45% |
+| Fresh, 12 bits, early witness | 0.11165 | 0.11050 | 0.08340 | 25.30% |
+| Fresh, 12 bits, late witness | 0.11411 | 0.11258 | 0.08560 | 24.99% |
 
-Die 25-%-Schwelle wurde auf der geforderten Kombination aus öffentlicher und frischer Reihe knapp verfehlt. Die Indexvarianten bleiben explizite Versuchsoptionen. Einschließlich unabhängiger Prüfung sank der öffentliche Median bei 12 Bit von 0,568 s auf 0,536 s.
+The required combination of public and fresh controls narrowly missed the 25% threshold. The index variants remain opt-in. With independent verification, the public 12-bit median fell from 0.568 s to 0.536 s.
 
-Die automatische Auswahl übersprang Recovery bei der umgeordneten öffentlichen CNF. Nach vier protokollierten Timeouts wurde dieser Teilversuch unterbrochen und der Recovery-Pfad für die dafür vorgesehenen Kontrollen explizit aktiviert. Mit `--cnf-circuit=large` wurden alle 36 Läufe der vier umgeordneten bzw. permutierten Fälle verifiziert. Die Kombination war dabei rund 26–29 % schneller als die eingefrorene Baseline. Die unstrukturierten Kontrollen lieferten 30 geprüfte UNSAT-Ergebnisse. Der Schaltungstest bestätigt auch bei widersprüchlicher Restklausel die Modellverwerfung und anschließend einen gültigen UNSAT-Beweis.
+Automatic selection skipped recovery on the reordered public CNF. After four recorded timeouts, that part of the experiment was stopped and recovery was enabled explicitly for the controls that intended to test it. With `--cnf-circuit=large`, all 36 trials on the four reordered or permuted cases verified. The combined variant was about 26–29% faster than the frozen baseline. The unstructured controls produced 30 verified UNSAT results. The circuit test also checks that a contradictory residual clause rejects the model and produces a valid UNSAT proof.
 
-Einzelversuche und Prüferdaten stehen in `results/ryzen7600/m39-trials.csv`. Der Ablationsbuild hat SHA-256 `e807dcd972435a821819494bbe79cf686cfe8f0c9c554b19d755f0b4b733d28c`. Der Quellpatch hat SHA-256 `d89720a977168751ba2a2fbf17f6989058ff04df42f821a2ae07fd29f755d3e1`.
+The individual trials and checker data are in `results/ryzen7600/m39-trials.csv`. The ablation build has SHA-256 `e807dcd972435a821819494bbe79cf686cfe8f0c9c554b19d755f0b4b733d28c`. The source patch has SHA-256 `d89720a977168751ba2a2fbf17f6989058ff04df42f821a2ae07fd29f755d3e1`.
 
-Im direkten Kissat-Vergleich auf CPU 5 liefen drei alternierende Paare pro Fall bei 60 s Limit. Alle zwölf Modelle und SHA-Digests sind verifiziert. Die geschätzten Restabstände teilen den veröffentlichten Kissat/Frobenius-Faktor durch den lokal gemessenen Faktor.
+The direct Kissat comparison on CPU 5 ran three alternating pairs per case at 60 s. All twelve models and SHA digests verified. The remaining gap divides the published Kissat/Frobenius factor by the locally measured factor.
 
-| Fall | Hybrid mit kombiniertem Index, s | Kissat 4.0.4, s | Lokaler Faktor | Rest zum Tweet | Rest zur späteren Tabelle |
+| Case | Hybrid with combined index, s | Kissat 4.0.4, s | Local speedup | Gap to tweet | Gap to later table |
 |---|---:|---:|---:|---:|---:|
-| 8 Bit | 0,08315 | 0,59884 | 7,20× | 1,03× | 2,16× |
-| 12 Bit | 0,08376 | 16,14283 | 192,73× | 1,04× | 2,63× |
+| 8 bits | 0.08315 | 0.59884 | 7.20× | 1.03× | 2.16× |
+| 12 bits | 0.08376 | 16.14283 | 192.73× | 1.04× | 2.63× |
 
-Die veröffentlichten Zeiten sind in [der Referenztabelle](baseline-sha.csv) erfasst. Der gepaarte Ryzen-Export liegt unter `results/ryzen7600/m39-kissat-pairs.csv`.
+The [reference table](baseline-sha.csv) records the published times. The paired Ryzen export is `results/ryzen7600/m39-kissat-pairs.csv`.
 
-## M40 · Höhere Bitbreiten
+## M40 · Higher widths
 
-Der explizite Supportschalter reicht auf x86-64 bis 32. Die Suche hält weiter nur den aktuellen Stapel im Speicher. Der Schaltungstest überprüft die letzten fünf Belegungen des 32-Bit-Suchraums und deren Treffermaske. Treffer und zurückübersetzte Modelle werden bei den normalen Läufen unabhängig geprüft. Release- und ASan/UBSan-Schaltungs- und Policy-Tests bestanden.
+The explicit support cap allows 32 bits on x86-64, with only the current batch resident. The circuit test checks the last five assignments in the 32-bit space and their witness mask. Normal runs independently check hits and reconstructed models. Release and ASan/UBSan circuit and policy tests passed.
 
-`--packed-fold-parity` fasst die Eingangsinversionen eines XORs zusammen. Die Gruppierung und die Scratch-Belegung folgen demselben Auswertungsplan. Die 54 festen Intervallversuche verwendeten öffentliche AIGs bei 21, 22, 24, 26, 28, 30 und 32 Bit sowie zwei späte frische AIGs. Alle Maskenprüfsummen stimmen je Aufgabe überein. Der Durchsatzfaktor der Faltung gegen unverändertes AVX2 betrug im Median 0,915×. Beim frischen 24-Bit-AIG lagen die Mediane bei 3,078 Mio./s und 2,889 Mio./s. Auch die normalen CLI-Versuche sprechen für den unveränderten Kern. Mit einem Budgetdeckel von 7 s verifizierte er drei von drei späten direkten 24-Bit-CNFs in median 4,482 s. Die gefaltete Variante verifizierte ebenfalls drei von drei in median 4,855 s. Die Faltung bleibt eine explizite Versuchsoption.
+`--packed-fold-parity` combines the input inversions of an XOR. Grouping and scratch allocation use the same evaluation plan. The 54 fixed intervals use public AIGs at 21, 22, 24, 26, 28, 30, and 32 bits plus two fresh AIGs with late witnesses. Mask checksums match for every case. The median throughput factor of folding against unchanged AVX2 was 0.915×. On the fresh 24-bit AIG, medians were 3.078 million/s and 2.889 million/s. In normal CLI trials with a 7 s ceiling, unchanged AVX2 verified three of three late direct 24-bit CNFs in a median 4.482 s. The folded variant verified three of three in a median 4.855 s. Folding remains opt-in.
 
-| Öffentliche CNF | Grenze 24 | Grenze 32, unveränderter Kern | Grenze 32, XOR-Faltung |
+| Public CNF | Cap 24 | Cap 32, unchanged kernel | Cap 32, XOR folding |
 |---|---|---|---|
-| 25 Bit | Timeout bei 18 s | verifiziert in 1,207 s | verifiziert in 1,264 s |
-| 26 Bit | Timeout bei 18 s | verifiziert in 10,994 s | verifiziert in 11,269 s |
-| 28, 30 und 32 Bit | je Timeout bei 18 s | je Timeout bei 18 s | je Timeout bei 18 s |
+| 25 bits | Timeout at 18 s | Verified in 1.207 s | Verified in 1.264 s |
+| 26 bits | Timeout at 18 s | Verified in 10.994 s | Verified in 11.269 s |
+| 28, 30, and 32 bits | Timeout at 18 s each | Timeout at 18 s each | Timeout at 18 s each |
 
-Für die Hochbit-Piloten galt ein Kernbudget von höchstens 15 s. Bei 32 Bit verarbeitete der unveränderte Kernel rund 50,95 Millionen Belegungen vor dem internen Zeitlimit. Aus diesem Durchsatz würde der gesamte 32-Bit-Suchraum grob 21 Minuten Kernzeit benötigen. Die Hochrechnung ist eine Schätzung. Die öffentlichen 25- und 26-Bit-Treffer wurden gegen Originalklauseln und Digest geprüft.
+The high-width pilots used at most 15 s of kernel time. At 32 bits, the unchanged kernel evaluated about 50.95 million assignments before its internal limit. That throughput projects roughly 21 minutes for the full 32-bit search space. The public 25- and 26-bit witnesses passed original-clause and digest checks.
 
-Die Primärdaten liegen in `results/ryzen7600/m40-intervals/trials.csv` und `m40-trials.csv`. Die Aufrufe stehen in `run-m40-intervals.sh` und `run-m40-end-to-end.sh`. Der Release hat SHA-256 `71fd5774dfe6b26c950c21a5c96ac0f99cc764575bf77d524b9dc53698821251`, der Quellpatch SHA-256 `dffa3be52ba338470024a91df3e3344cf1c09f3dcaa496ce9b69c6308db7ac6f`.
+The primary data are `results/ryzen7600/m40-intervals/trials.csv` and `m40-trials.csv`. Invocations are in `run-m40-intervals.sh` and `run-m40-end-to-end.sh`. Release SHA-256 is `71fd5774dfe6b26c950c21a5c96ac0f99cc764575bf77d524b9dc53698821251`. Source patch SHA-256 is `dffa3be52ba338470024a91df3e3344cf1c09f3dcaa496ce9b69c6308db7ac6f`.
 
-Bei 26 Bit folgten drei abwechselnde Bestätigungsläufe je Variante im 18-s-Protokoll. Mit Grenze 26 und unverändertem gruppiertem AVX2 waren 3/3 Antworten verifiziert. Die Zeiten lagen bei 11,184–11,240 s (Median 11,202 s). Die eingefrorene Baseline und die Grenze 24 im selben Build erreichten jeweils dreimal das äußere Limit. Die Bestätigung steht in `results/ryzen7600/m40-confirm.csv`.
+At 26 bits, three alternating confirmation runs per variant used the 18 s protocol. Cap 26 with unchanged grouped AVX2 verified 3/3, with times of 11.184–11.240 s and median 11.202 s. The frozen baseline and cap 24 in the same build each reached the external limit three times. See `results/ryzen7600/m40-confirm.csv`.
 
-## M41 · Ryzen-Profil
+## M41 · Ryzen profile
 
-`--frobenius=ryzen` verwendet die adaptive Schaltungsrekonstruktion und deren Abdeckungskontrolle. Für Schaltungen ab 30.000 Knoten erlaubt das Profil bis zu 26 freie Eingänge. Die Obergrenze beträgt 5 s bei 21–23, 7 s bei 24 und 15 s bei 25–26 freien Eingängen. Die Durchsatzschätzung aus den ersten Stapeln kann das tatsächliche Budget weiter verkleinern. Bis 20 freie Eingänge gilt die bisherige 900-ms-Obergrenze. Die Größengrenze hält beispielsweise die gemischte 16-Runden-SHA-CNF mit 32 Eingängen und rund 7.400 erkannten Gattern auf ihrem bisherigen Pfad.
+`--frobenius=ryzen` uses adaptive circuit recovery with coverage checking. At 30,000 or more circuit nodes it allows up to 26 free inputs. The ceiling is 5 s for 21–23, 7 s for 24, and 15 s for 25–26 free inputs. The throughput estimate from the first batches can reduce the budget further. Up to 20 free inputs keep the existing 900 ms maximum. The size gate keeps the mixed 16-round SHA CNF with 32 inputs and about 7,400 recognized gates on its existing path.
 
-Die automatische Auswahl verwendet ungruppiertes AVX2 für kurze und gruppiertes AVX2 für größere Schaltungen mit mindestens 15 freien Eingängen und 60.000 Knoten. Die Laufzeitprüfung erlaubt auf Rechnern ohne AVX2 den entsprechenden portablen Kernel. AVX-512, XOR-Faltung und die CNF-Indexvarianten sind explizite Schalter. Nach abgebrochener oder erschöpfter gepackter Suche übernimmt der vollständige Solver.
+Automatic selection uses ungrouped AVX2 for short searches and grouped AVX2 for larger circuits with at least 15 free inputs and 60,000 nodes. Runtime detection falls back to the corresponding portable kernel on CPUs without AVX2. AVX-512, XOR folding, and CNF index variants remain opt-in. The complete solver takes over after an interrupted or exhausted packed search.
 
-Die [Reproduktionsanleitung](ryzen7600-reproduce.md) enthält die vorbereitenden Aufrufe, einen kurzen verifizierten Vergleich und die vollständigen Abschlussbefehle.
+The [reproduction guide](ryzen7600-reproduce.md) gives setup commands, a short verified comparison, and the full final invocations. The [experiment archive](ryzen7600-experiments/README.md) records the development invocations and cumulative source patches.
 
-Die gemischte Suite verwendet das 30-s-Limit mit unabhängiger Modell- und Beweisprüfung. Der Opt-out verwendet das bisherige adaptive Profil im selben Build. Release und ASan/UBSan bestanden vor dieser Reihe jeweils alle zwölf CTest-Ziele.
+The mixed suite uses a 30 s limit and independent model and proof checks. The same-build control opts out using the previous adaptive profile. Release and ASan/UBSan each passed all twelve CTest targets before this series.
 
-| Profil | Verifiziert | SAT | UNSAT | PAR-2, s |
+| Profile | Verified | SAT | UNSAT | PAR-2, s |
 |---|---:|---:|---:|---:|
-| Eingefrorene Ryzen-Baseline | 29/30 | 19 | 10 | 66,943 |
-| Adaptive Kontrolle im selben Build | 29/30 | 19 | 10 | 66,941 |
-| Ryzen-Profil | 29/30 | 19 | 10 | 66,939 |
+| Frozen Ryzen baseline | 29/30 | 19 | 10 | 66.943 |
+| Adaptive control in the same build | 29/30 | 19 | 10 | 66.941 |
+| Ryzen profile | 29/30 | 19 | 10 | 66.939 |
 
-Das Ryzen-Profil bestätigte alle 29 Fälle der Baseline einschließlich der XOR- und Multipliziererbeweise. Der offene gemischte Fall `sha256_64r_k16_unsat` erreichte bei allen drei Varianten das Limit. Die 90 Ergebnisse stehen in `results/ryzen7600/m41-mixed.csv`. Die Byte-identisch verifizierten Archive der großen unvollständigen Beweise sind in `m41-timeout-proof-archives.txt` aufgeführt.
+The Ryzen profile confirmed all 29 baseline cases, including the XOR and multiplier proofs. The mixed case `sha256_64r_k16_unsat` reached the limit in all three variants. `results/ryzen7600/m41-mixed.csv` contains all 90 results. Byte-verified archives of large incomplete proofs are listed in `m41-timeout-proof-archives.txt`.
 
-Die öffentliche CNF-Kurzreihe verwendete 18 s je Versuch und Stopp nach drei aufeinanderfolgenden Timeouts pro Profil. Das Ryzen-Profil verifizierte 26/32 Fälle gegenüber 20/32 der Baseline. Die PAR-2-Summen dieses Kurzprotokolls betragen 234,962 s und 434,500 s. Für den größten geprüften Fall bei 26 Bit betrugen Solverzeit und unabhängige Prüfdauer 11,153 s und 0,461 s. Der Export `results/ryzen7600/m41-public.csv` enthält auch die jeweils ausgelassenen Fälle.
+The short public CNF series used 18 s per trial and stopped each profile after three consecutive timeouts. The Ryzen profile verified 26/32 against the baseline's 20/32. Summed PAR-2 was 234.962 s and 434.500 s, respectively. At the largest verified width, 26 bits, solver and independent check took 11.153 s and 0.461 s. The export `results/ryzen7600/m41-public.csv` includes skipped rows.
 
-Alle 15 historischen Regressionseingaben wurden von beiden Profilen verifiziert. Sie umfassen die früheren frischen SHA-Fälle, die M26-Umsortierungen mit explizit aktivierter Recovery, die M27-Wortfälle und den M31-Multiplizierer-Gegenbeweis. Die Ergebnisse stehen in `results/ryzen7600/m41-legacy-controls.csv`.
+Both profiles verified all 15 historical regression inputs, including earlier fresh SHA cases, M26 reorderings with explicit recovery, M27 word cases, and the M31 multiplier counterexample. See `results/ryzen7600/m41-legacy-controls.csv`.
 
-Der getestete Release hat SHA-256 `48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c`. Der Debug-Build hat SHA-256 `2d9af171c8466e2ee50d6e26ff42f5f04e0fc98e392433b5c7c7692e1072f171`. Die separaten Archive in `results/ryzen7600/archives/` enthalten den Rust-Compiler und die expandierten Eingaben aus M35. Beide Archive wurden vor dem Freigeben des Speicherplatzes byteweise mit ihren Ursprungsordnern verglichen. Für die abgeschlossenen M35-Läufe können sie mit `zstd -dc ARCHIV | tar -xf -` aus der Wurzel des Worktrees zurückgespielt werden.
+The tested release has SHA-256 `48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c`. The Debug build has SHA-256 `2d9af171c8466e2ee50d6e26ff42f5f04e0fc98e392433b5c7c7692e1072f171`. Local archives in `results/ryzen7600/archives/` retain the Rust toolchain and expanded M35 inputs. Both archives were checked byte for byte against their original directories. For M35 replay, extract them from the worktree root with `zstd -dc ARCHIVE | tar -xf -`.
 
-Quellstand und Profil wurden im lokalen Commit `c5ce9577b7b61469c68f4cffe47fbf83076cadc4` vor dem ersten Lauf auf den neuen Holdouts eingefroren. Der anschließende Buildnachweis enthält diesen Commit und bestätigt denselben SHA-256-Wert des getesteten Releases. Jede der sechs zurückgehaltenen Aufgaben wurde als AIG, direkt als CNF und als CNF mit permutierten Variablen-IDs bei 10 s geprüft.
+The solver revision and profile were frozen at `c5ce9577b7b61469c68f4cffe47fbf83076cadc4` before the new holdouts were opened. The build record identifies that revision and confirms the same measured release SHA-256. Each of the six held-out tasks was measured as AIG, direct CNF, and variable-permuted CNF at 10 s.
 
-| Holdout-Repräsentation | Ryzen-Baseline | Ryzen-Profil |
+| Holdout format | Ryzen baseline | Ryzen profile |
 |---|---:|---:|
 | AIG | 0/6 | 6/6 |
 | CNF | 0/6 | 6/6 |
-| Permutierte CNF | 0/6 | 5/6 |
-| Insgesamt verifiziert | 0/18 | 17/18 |
-| PAR-2, s | 360,000 | 39,330 |
+| Permuted CNF | 0/6 | 5/6 |
+| Total verified | 0/18 | 17/18 |
+| PAR-2, s | 360.000 | 39.330 |
 
-Die frühe permutierte 21-Bit-CNF blieb im Ryzen-Profil der einzige offene Fall. Für jede gelöste Repräsentation wurden das Originalmodell und der SHA-Digest geprüft. Die Einzelzeiten, Limits und Hashes stehen in `results/ryzen7600/m41-holdout.csv`. Der Holdout wurde mit dem eingefrorenen Profil ausgewertet.
+The early permuted 21-bit CNF was the only unresolved Ryzen-profile case. Every solved representation passed both original-model and SHA digest checks. The [individual holdout trials](ryzen7600-holdout-trials.csv) include times, limits, and input hashes. Holdout results use the frozen profile.
 
-## Zusatzpilot · CryptoMiniSat
+## CryptoMiniSat pilot
 
-Der festgelegte CryptoMiniSat-Quellstand `97c6efeae45d93c45d2ebc3e4e83c2014c79513d` entspricht Version 5.18.0. Die lokal gebaute Datei hat SHA-256 `1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d`. Mit `--threads 1 --verb 0 --seed 0` lief je ein Paar auf identischen DIMACS-Bytes und CPU 5. Das äußere Limit betrug 10 s. Der Test verwendete Standardoptionen auf CNF und sagt etwas über diese drei konkreten Fälle aus.
+Pinned CryptoMiniSat revision `97c6efeae45d93c45d2ebc3e4e83c2014c79513d` is version 5.18.0. The locally built binary has SHA-256 `1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d`. Each case ran in one pair on identical DIMACS bytes and CPU 5, using `--threads 1 --verb 0 --seed 0` with a 10 s external limit. The pilot measures these three CNFs under the default solving options.
 
-| Freie Bits | Ryzen-Profil, Solver / geprüft gesamt | CryptoMiniSat, Solver / geprüft gesamt |
+| Free bits | Ryzen profile, solver / verified total | CryptoMiniSat, solver / verified total |
 |---|---:|---:|
-| 2 | 0,108 s / 0,588 s | 3,318 s / 3,759 s |
-| 8 | 0,110 s / 0,568 s | Timeout bei 10 s |
-| 12 | 0,110 s / 0,561 s | Timeout bei 10 s |
+| 2 | 0.108 s / 0.588 s | 3.318 s / 3.759 s |
+| 8 | 0.110 s / 0.568 s | Timeout at 10 s |
+| 12 | 0.110 s / 0.561 s | Timeout at 10 s |
 
-Alle vier gefundenen Antworten wurden gegen die Originalklauseln und den SHA-Digest geprüft. Der Pilot liegt in `results/ryzen7600/cryptominisat-pilot/`. `compare-cryptominisat.py` enthält die exakten Aufrufe und verwendeten Verifier.
+All four answers passed original-clause and SHA digest checks. The [six individual pilot trials](ryzen7600-cryptominisat-trials.csv) record timing and input hashes. `compare-cryptominisat.py` records the exact commands and verifiers.
 
-## M42 · Abschlussmessung
+## M42 · Final measurements
 
-Die Abschlussmessung verwendet den eingefrorenen Release aus Commit `c5ce957` und dieselbe Ryzen-Baseline. Die gemischte Reihe wurde vollständig bei 30 s pro Lauf ausgeführt. Die zugehörigen SAT-Modelle und UNSAT-Beweise wurden unabhängig geprüft.
+The final run uses the frozen release from `c5ce957` and the same Ryzen baseline. The mixed series completed at 30 s per trial. Independent checkers verified the corresponding SAT models and UNSAT proofs.
 
-| Profil | Verifiziert | PAR-2, s |
+| Profile | Verified | PAR-2, s |
 |---|---:|---:|
-| Ryzen-Profil | 29/30 | 66,958 |
-| Übertragenes Kissat 4.0.4 | 24/30 | 378,392 |
+| Ryzen profile | 29/30 | 66.958 |
+| Transferred Kissat 4.0.4 | 24/30 | 378.392 |
 
-Das Ryzen-Profil gewann 15 der 24 gemeinsam verifizierten Paare. Der Median der gepaarten Solverzeitfaktoren betrug 2,626×. `results/ryzen7600/m42-mixed.csv` und `m42-mixed-summary.md` enthalten sämtliche Einzelzeiten, Prüfdauern und Summen. Hashgeprüfte Archive unvollständiger Beweise stehen in `m42-timeout-proof-archives.txt`. Der vollständige Ablauf und die Telemetrie liegen unter `m42.log` und `m42-telemetry-*.csv`.
+The Ryzen profile won 15 of 24 jointly verified pairs, with a median paired solver speedup of 2.626×. `results/ryzen7600/m42-mixed.csv` and `m42-mixed-summary.md` contain individual times, verification costs, and totals. The hash-checked archives of incomplete proofs are listed in `m42-timeout-proof-archives.txt`. The complete invocation log and telemetry are `m42.log` and `m42-telemetry-*.csv` locally.
 
-### Zwischenstand der 300-s-Reihen am 27.11.2026
+### Complete 300 s SHA series
 
-Bis zum geplanten Messende um 22:42 Uhr CET wurden in der CNF-Reihe die Fälle mit 1–17 freien Bits für alle drei Profile ausgewertet. Kissat erreichte bei 17 Bit das 300-s-Limit. Der 18-Bit-Kissat-Lauf wurde beim Messende während der Suche unterbrochen und hat keine Ergebniszeile. Der nächste vollständige Versuch beginnt für alle Profile bei 18 Bit. Die AIG-Abschlussreihe steht noch aus.
+The run resumed on November 28, 2026, with the recorded binaries and the remaining cases. Each profile stopped after three consecutive timeouts. All returned witnesses passed the original input and SHA-256 digest checks. Each timeout or rule-skipped SHA case contributes 600 s to PAR-2.
 
-| Profil | Verifiziert, 1–17 Bit | Timeouts | PAR-2 für diesen Ausschnitt, s |
-|---|---:|---:|---:|
-| Eingefrorene Ryzen-Baseline | 17/17 | 0 | 1,831 |
-| Ryzen-Profil | 17/17 | 0 | 1,817 |
-| Kissat 4.0.4 | 16/17 | 1 | 944,236 |
+| Suite | Profile | Verified | Timeouts | Skipped | PAR-2, s |
+|---|---|---:|---:|---:|---:|
+| SHA CNF | Frozen Ryzen baseline | 21/32 | 5 | 6 | 6,883.751 |
+| SHA CNF | Ryzen profile | 26/32 | 3 | 3 | 3,619.531 |
+| SHA CNF | Kissat 4.0.4 | 16/32 | 3 | 13 | 9,944.236 |
+| SHA AIG | Frozen Ryzen baseline | 20/32 | 3 | 9 | 7,204.120 |
+| SHA AIG | Ryzen profile | 26/32 | 3 | 3 | 3,622.049 |
 
-Das Ryzen-Profil gewann 15/17 der gemeinsam verifizierten Paare gegen die lokale Baseline bei einem Medianfaktor von 1,009×. Gegen Kissat gewann es 14/16 bei 6,285× im Median. Die Zahlen gelten für diese gemeinsam verifizierten Fälle. Das 18-s-Protokoll in M41 misst die Abdeckung über alle 32 Fälle.
+- **SHA CNF vs. Frozen Ryzen baseline**. The Ryzen profile won 19/21 jointly verified pairs. Median paired solver speedup was 1.009×.
+- **SHA CNF vs. Kissat 4.0.4**. The Ryzen profile won 14/16 jointly verified pairs. Median paired solver speedup was 6.285×.
+- **SHA AIG vs. Frozen Ryzen baseline**. The Ryzen profile won 14/20 jointly verified pairs. Median paired solver speedup was 1.002×.
 
-Der lokale Faktor ist die Kissat-Solverzeit geteilt durch die Zeit des Ryzen-Profils. Für den geschätzten Restabstand wird der veröffentlichte Kissat/Frobenius-Faktor auf dem Ryzen 9 5950X durch den lokalen Faktor geteilt. Wo ein veröffentlichter Kissat-Lauf das Limit erreichte, fehlt eine gemessene Zeit für diese Schätzung. [Referenzdaten](baseline-sha.csv) · [Tweet-Stand](https://github.com/lukehutch/SAT-benchmarks/blob/3206f869d2c591ee3630535b2dc797ea13150475/sha256-64r-nonce-scaling/README.md) · [Späterer Vergleichsstand](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)
+The [220 individual trials](ryzen7600-final-trials.csv) contain input and binary hashes, solver time, verification time, and their sum. The [reproduction guide](ryzen7600-reproduce.md) records the commands.
 
-| Freie Bits | Ryzen-Profil, s | Kissat lokal, s | Lokaler Faktor | Rest zum Tweet | Rest zum späteren Vergleich |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 0,002628 | 0,001816 | 0,691× | 1,339× | 1,287× |
-| 2 | 0,107452 | 0,041062 | 0,382× | 1,815× | 3,590× |
-| 3 | 0,108232 | 0,209092 | 1,932× | 1,520× | 3,395× |
-| 4 | 0,107745 | 0,234258 | 2,174× | 1,675× | 4,230× |
-| 5 | 0,109466 | 0,245283 | 2,241× | 1,656× | 3,096× |
-| 6 | 0,108379 | 0,416849 | 3,846× | 1,410× | 3,467× |
-| 7 | 0,108930 | 0,451016 | 4,140× | 1,504× | 3,563× |
-| 8 | 0,109467 | 0,599326 | 5,475× | 1,359× | 2,846× |
-| 9 | 0,110508 | 1,208700 | 10,938× | 1,403× | 2,949× |
-| 10 | 0,108953 | 5,446911 | 49,993× | 1,324× | 2,905× |
-| 11 | 0,109783 | 0,778932 | 7,095× | 1,378× | 3,732× |
-| 12 | 0,110671 | 16,185270 | 146,247× | 1,366× | 3,464× |
-| 13 | 0,112116 | 15,704190 | 140,071× | 1,386× | 2,987× |
-| 14 | 0,115828 | 36,110891 | 311,764× | 1,304× | 3,190× |
-| 15 | 0,122318 | 24,353909 | 199,103× | 1,395× | 3,174× |
-| 16 | 0,124679 | 242,248411 | 1942,972× | – | – |
-| 17 | 0,139553 | >300 | >2149× | – | – |
+### Public SHA CNF comparisons
 
-`results/ryzen7600/final-trials.csv` enthält die abgeschlossenen Einzelversuche. `final-summary.md` führt für jedes verifizierte Modell Solverzeit, Prüfdauer und Gesamtzeit separat aus. Der Export enthält die vollständige Mixed-Reihe sowie den abgeschlossenen Teil der CNF-Reihe. `run-m42.sh` setzt die vorhandenen Laufordner mit unveränderten Binärdateien, CPU 5 und den ursprünglichen Limits fort.
+Times are solver seconds. The local speedup divides local Kissat time by Ryzen-profile time. The remaining gap divides the published Kissat/Frobenius advantage on the Ryzen 9 5950X by that local speedup, using matching measured values. Inequalities indicate local timeout bounds. [Tweet table](https://github.com/lukehutch/SAT-benchmarks/blob/3206f869d2c591ee3630535b2dc797ea13150475/sha256-64r-nonce-scaling/README.md) · [Later table](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)
 
-Release und ASan/UBSan bestanden unmittelbar vor dem Einfrieren jeweils 12/12 Tests. Die sechs eingefrorenen Dateien wurden nach dem Messende nochmals per SHA-256 geprüft. Die Abschlussläufe verwendeten die vor dem Holdout gebauten Solver.
+| Free bits | Ryzen baseline, s | Ryzen profile, s | Local Kissat, s | Local speedup | Gap to tweet | Gap to later table |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.002908 | 0.002628 | 0.001816 | 0.691× | 1.34× | 1.29× |
+| 2 | 0.108854 | 0.107452 | 0.041062 | 0.382× | 1.81× | 3.59× |
+| 3 | 0.108184 | 0.108232 | 0.209092 | 1.93× | 1.52× | 3.4× |
+| 4 | 0.108861 | 0.107745 | 0.234258 | 2.17× | 1.68× | 4.23× |
+| 5 | 0.110665 | 0.109466 | 0.245283 | 2.24× | 1.66× | 3.1× |
+| 6 | 0.109312 | 0.108379 | 0.416849 | 3.85× | 1.41× | 3.47× |
+| 7 | 0.109244 | 0.108930 | 0.451016 | 4.14× | 1.5× | 3.56× |
+| 8 | 0.110186 | 0.109467 | 0.599326 | 5.47× | 1.36× | 2.85× |
+| 9 | 0.111727 | 0.110508 | 1.208700 | 10.9× | 1.4× | 2.95× |
+| 10 | 0.109957 | 0.108953 | 5.446911 | 50× | 1.32× | 2.91× |
+| 11 | 0.111184 | 0.109783 | 0.778932 | 7.1× | 1.38× | 3.73× |
+| 12 | 0.111953 | 0.110671 | 16.185270 | 146× | 1.37× | 3.46× |
+| 13 | 0.112657 | 0.112116 | 15.704190 | 140× | 1.39× | 2.99× |
+| 14 | 0.116554 | 0.115828 | 36.110891 | 312× | 1.3× | 3.19× |
+| 15 | 0.123614 | 0.122318 | 24.353909 | 199× | 1.39× | 3.17× |
+| 16 | 0.123831 | 0.124679 | 242.248411 | 1.94e+03× | — | — |
+| 17 | 0.140813 | 0.139553 | >300 | >2.15e+03× | — | — |
+| 18 | 0.178278 | 0.176123 | >300 | >1.7e+03× | — | — |
+| 19 | 0.242980 | 0.240878 | >300 | >1.25e+03× | — | — |
+| 20 | 0.244691 | 0.242692 | skipped | — | — | — |
+| 21 | >300 | 0.521771 | skipped | — | — | — |
+| 22 | >300 | 1.185718 | skipped | — | — | — |
+| 23 | 281.254866 | 1.191986 | skipped | — | — | — |
+| 24 | >300 | 1.174164 | skipped | — | — | — |
+| 25 | >300 | 1.199369 | skipped | — | — | — |
+| 26 | >300 | 11.781723 | skipped | — | — | — |
+| 27 | skipped | >300 | skipped | — | — | — |
+| 28 | skipped | >300 | skipped | — | — | — |
+| 29 | skipped | >300 | skipped | — | — | — |
+| 30 | skipped | skipped | skipped | — | — | — |
+| 31 | skipped | skipped | skipped | — | — | — |
+| 32 | skipped | skipped | skipped | — | — | — |
+
+### Public SHA AIG comparisons
+
+Local results use the Ryzen 5 7600. Published values are direct AIG times on the Ryzen 9 5950X. These are cross-hardware comparisons. [Published reference values](baseline-sha.csv)
+
+| Free bits | Ryzen baseline, s | Ryzen profile, s | Frobenius tweet, s | Frobenius later table, s |
+|---:|---:|---:|---:|---:|
+| 1 | 0.002725 | 0.002391 | 0.001320 | 0.002190 |
+| 2 | 0.147104 | 0.146994 | 0.033380 | 0.014000 |
+| 3 | 0.200425 | 0.191447 | 0.033150 | 0.013890 |
+| 4 | 0.197780 | 0.197206 | 0.033310 | 0.014580 |
+| 5 | 0.192661 | 0.193604 | 0.034020 | 0.015250 |
+| 6 | 0.196661 | 0.196492 | 0.033720 | 0.017400 |
+| 7 | 0.193750 | 0.202720 | 0.034650 | 0.020370 |
+| 8 | 0.195006 | 0.194873 | 0.034020 | 0.018040 |
+| 9 | 0.194562 | 0.195018 | 0.042000 | 0.016050 |
+| 10 | 0.197952 | 0.197130 | 0.041970 | 0.020160 |
+| 11 | 0.197039 | 0.196967 | 0.041340 | 0.016970 |
+| 12 | 0.198890 | 0.198368 | 0.041890 | 0.019840 |
+| 13 | 0.198263 | 0.197705 | 0.042580 | 0.022570 |
+| 14 | 0.204148 | 0.203148 | 0.059080 | 0.027060 |
+| 15 | 0.208117 | 0.209645 | 0.059640 | 0.027430 |
+| 16 | 0.210927 | 0.211344 | 0.062980 | 0.027100 |
+| 17 | 0.227713 | 0.223281 | 0.065770 | 0.032770 |
+| 18 | 0.272988 | 0.275332 | 0.072800 | 0.040860 |
+| 19 | 0.343001 | 0.338897 | 0.087790 | 0.053260 |
+| 20 | 0.340783 | 0.339128 | 0.118280 | 0.089470 |
+| 21 | >300 | 0.629738 | 0.175610 | 0.128850 |
+| 22 | >300 | 1.357981 | 0.290590 | 0.184310 |
+| 23 | >300 | 1.330725 | 0.528350 | 0.366050 |
+| 24 | skipped | 1.412786 | 0.984260 | 0.560890 |
+| 25 | skipped | 1.360592 | 2.510000 | 0.945160 |
+| 26 | skipped | 11.845079 | 4.360000 | 2.310000 |
+| 27 | skipped | >300 | 8.080000 | 4.020000 |
+| 28 | skipped | >300 | 15.460000 | 8.230000 |
+| 29 | skipped | >300 | 30.180000 | 17.520000 |
+| 30 | skipped | skipped | 59.670000 | 30.760000 |
+| 31 | skipped | skipped | 124.630000 | 46.230000 |
+| 32 | skipped | skipped | 249.850000 | 87.160000 |
+
+### Final validation
+
+After both SHA series completed, Release and Debug each passed 12/12 CTest targets on the frozen binaries. Debug used the default sanitizer settings, with no environment override for leak detection. A checksum pass confirmed both candidate binaries, the Ryzen baseline, transferred Kissat, and the two frozen manifests after testing.
+
+On public SHA inputs, the Ryzen profile verified five more CNFs and six more AIGs than the Ryzen baseline. The same-build SIMD comparisons in M37–M38 support retaining AVX2 as the default. The identical-binary comparison in M34 measured a 2.28× Ryzen improvement over the Intel host at 12 bits. These results characterize this benchmark suite and measurement protocol.

@@ -1,0 +1,386 @@
+diff --git a/src/circuit/circuit.hpp b/src/circuit/circuit.hpp
+index 64bb561..f1e5b0d 100644
+--- a/src/circuit/circuit.hpp
++++ b/src/circuit/circuit.hpp
+@@ -54,9 +54,18 @@ std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<con
+                                                bool wide = false);
+ enum class PackedLimit { legacy, larger, timed, adaptive };
+ enum class PackedKernel { graph, compact, grouped, wide, wide_grouped, avx2, avx2_grouped, adaptive };
++struct PackedPolicy {
++    static constexpr std::size_t supported_free_inputs = 24;
++    static constexpr std::size_t min_budget_ms = 200;
++    static constexpr std::size_t default_budget_ms = 900;
++    static constexpr std::size_t supported_budget_ms = 15'000;
++    std::optional<std::size_t> max_free_inputs;
++    std::optional<std::size_t> max_budget_ms;
++};
+ struct PackedStats {
+     std::size_t support = 0;
+     std::size_t free_inputs = 0;
++    std::size_t max_free_inputs = 0;
+     std::size_t batches = 0;
+     std::size_t words_per_batch = 0;
+     std::size_t assignments = 0;
+@@ -67,10 +76,12 @@ struct PackedStats {
+     bool avx2 = false;
+     double forecast_seconds = 0;
+     std::size_t budget_ms = 0;
++    std::size_t budget_limit_ms = 0;
+     std::string_view stop;
+ };
+ std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, PackedStats& stats,
+-                                               PackedLimit limit, PackedKernel kernel = PackedKernel::graph);
++                                               PackedLimit limit, PackedKernel kernel = PackedKernel::graph,
++                                               const PackedPolicy& policy = {});
+ Graph read_aiger(std::istream& stream, std::vector<Signal>* source_ids = nullptr);
+ void write_aig(const Graph& graph, std::ostream& out);
+ void write_view(const Graph& graph, std::ostream& out);
+diff --git a/src/circuit/packed.cpp b/src/circuit/packed.cpp
+index c640e18..baac1ab 100644
+--- a/src/circuit/packed.cpp
++++ b/src/circuit/packed.cpp
+@@ -143,14 +143,21 @@ std::vector<bool> input_support(const Graph& graph) {
+ 
+ template<std::size_t words>
+ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
+-                                       PackedLimit mode, PackedKernel kernel, bool diagnose) {
++                                       PackedLimit mode, PackedKernel kernel, bool diagnose,
++                                       const PackedPolicy& policy = {}) {
+     // Each word simulates 64 consecutive assignments to the primary inputs.
+     constexpr std::size_t gate_budget = 12'000'000;
+     const bool legacy = mode == PackedLimit::legacy;
+     const bool adaptive = mode == PackedLimit::adaptive;
+     const bool timed = mode >= PackedLimit::timed;
+     const auto started = timed ? Clock::now() : Clock::time_point{};
+-    stats.budget_ms = adaptive ? 900 : timed ? 200 : 0;
++    stats.budget_limit_ms = adaptive
++        ? std::clamp(policy.max_budget_ms.value_or(PackedPolicy::default_budget_ms),
++                     PackedPolicy::min_budget_ms, PackedPolicy::supported_budget_ms)
++        : timed ? PackedPolicy::min_budget_ms : 0;
++    stats.budget_ms = stats.budget_limit_ms;
++    stats.max_free_inputs = adaptive ? std::min(policy.max_free_inputs.value_or(20),
++                                                PackedPolicy::supported_free_inputs) : 17;
+     auto deadline = timed ? started + std::chrono::milliseconds(stats.budget_ms) : Clock::time_point::max();
+     stats.words_per_batch = words;
+     if (graph.outputs.size() != 1) {
+@@ -186,7 +193,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int>
+         }
+     }
+     stats.free_inputs = free.size();
+-    if (free.size() > (adaptive ? 20U : 17U)) {
++    if (free.size() > stats.max_free_inputs) {
+         stats.stop = "free_inputs";
+         return std::nullopt;
+     }
+@@ -251,7 +258,8 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int>
+         if (adaptive && stats.batches >= 32 && !stats.forecast_seconds) {
+             stats.forecast_seconds = stats.evaluation_seconds * total_words / stats.batches;
+             const double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
+-            stats.budget_ms = static_cast<std::size_t>(std::clamp(estimate_ms, 200.0, 900.0));
++            stats.budget_ms = static_cast<std::size_t>(std::clamp(
++                estimate_ms, static_cast<double>(PackedPolicy::min_budget_ms), static_cast<double>(stats.budget_limit_ms)));
+             deadline = started + std::chrono::milliseconds(stats.budget_ms);
+         }
+         for (std::size_t w = 0; w < used; ++w) {
+@@ -283,8 +291,9 @@ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<con
+ }
+ 
+ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
+-                                                PackedStats& stats, PackedLimit limit, PackedKernel kernel) {
+-    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true);
+-    return search<1>(graph, assumptions, stats, limit, kernel, true);
++                                                PackedStats& stats, PackedLimit limit, PackedKernel kernel,
++                                                const PackedPolicy& policy) {
++    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true, policy);
++    return search<1>(graph, assumptions, stats, limit, kernel, true, policy);
+ }
+ }  // namespace circuit
+diff --git a/src/circuit/recover.cpp b/src/circuit/recover.cpp
+index a1a9aac..21dd5eb 100644
+--- a/src/circuit/recover.cpp
++++ b/src/circuit/recover.cpp
+@@ -769,7 +769,8 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
+     return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units)};
+ }
+ 
+-std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget) {
++std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget,
++                                              const PackedPolicy& policy) {
+     const auto start = std::chrono::steady_clock::now();
+     const auto definitions = recover_definitions(formula, stats);
+     if (!definitions) return std::nullopt;
+@@ -778,14 +779,16 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
+         std::chrono::steady_clock::now() - start).count();
+     if (!net) return std::nullopt;
+     stats.inputs = net->graph.inputs;
+-    if (adaptive_budget && stats.covered * 20 < stats.total * 19) return std::nullopt;
+-    PackedStats packed;
+-    const auto witness = packed_witness(net->graph, {}, packed,
++    if (adaptive_budget && stats.covered * 20 < stats.total * 19) {
++        stats.packed.stop = "coverage";
++        return std::nullopt;
++    }
++    const auto begin = std::chrono::steady_clock::now();
++    const auto witness = packed_witness(net->graph, {}, stats.packed,
+                                         adaptive_budget ? PackedLimit::adaptive : PackedLimit::timed,
+-                                        adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
+-    stats.batches = packed.batches;
+-    stats.budget_ms = packed.budget_ms;
+-    stats.forecast_us = static_cast<std::size_t>(packed.forecast_seconds * 1'000'000);
++                                        adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2, policy);
++    stats.packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
++    stats.batches = stats.packed.batches;
+     auto model = witness ? lift(formula, *net, *witness) : std::nullopt;
+     stats.model_rejected = witness && !model;
+     return model;
+@@ -867,8 +870,9 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
+ }  // namespace
+ 
+ std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
+-                                                std::vector<int>* phases, bool choose_cubes, bool adaptive_budget) {
+-    if (mode == Recovery::large) return recover_large(formula, stats, adaptive_budget);
++                                                std::vector<int>* phases, bool choose_cubes, bool adaptive_budget,
++                                                const PackedPolicy& policy) {
++    if (mode == Recovery::large) return recover_large(formula, stats, adaptive_budget, policy);
+     if (mode >= Recovery::xor_gates) {
+         return recover_mixed(formula, mode, stats, phases, choose_cubes);
+     }
+diff --git a/src/circuit/recover.hpp b/src/circuit/recover.hpp
+index 20c4dfb..bd5c4b4 100644
+--- a/src/circuit/recover.hpp
++++ b/src/circuit/recover.hpp
+@@ -11,13 +11,14 @@ struct RecoveryStats {
+     std::size_t gates = 0, inputs = 0, batches = 0;
+     std::size_t xor_gates = 0, mux_gates = 0, covered = 0, total = 0;
+     std::size_t majority_gates = 0, driver_conflicts = 0, setup_us = 0, model_rejected = 0;
+-    std::size_t budget_ms = 0, forecast_us = 0;
++    PackedStats packed;
++    double packed_seconds = 0;
+     std::array<int, 2> cube_inputs{};
+ };
+ 
+ std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
+                                                 std::vector<int>* phases = nullptr, bool choose_cubes = false,
+-                                                bool adaptive_budget = false);
++                                                bool adaptive_budget = false, const PackedPolicy& policy = {});
+ bool refute_cnf_miter(const Cnf& formula, const char* proof, std::string_view digest, std::ostream& diagnostics);
+ 
+ struct SharedCnf {
+diff --git a/src/main.cpp b/src/main.cpp
+index 3e5cab7..d6e5635 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -36,6 +36,8 @@ constexpr auto usage =
+     "Batch input: hybrid-sat --batch MANIFEST NEW_OUTPUT_DIRECTORY\n"
+     "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep] (--expect INDEX=BIT | --miter FILE)\n"
+     "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped\n"
++    "Adaptive Frobenius packed search: --packed-max-free=N (0–24, default 20)\n"
++    "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–15000, default 900)\n"
+     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
+     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
+     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
+@@ -77,6 +79,30 @@ int parse_literal(std::string_view text) {
+     return literal;
+ }
+ 
++std::size_t parse_packed_number(std::string_view text, std::size_t minimum, std::size_t maximum,
++                               std::string_view option) {
++    std::size_t number;
++    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
++    if (error != std::errc{} || end != text.data() + text.size() || number < minimum || number > maximum) {
++        throw std::runtime_error(std::string(option) + " requires an integer in [" +
++                                 std::to_string(minimum) + ", " + std::to_string(maximum) + "]");
++    }
++    return number;
++}
++
++void log_packed_stats(const circuit::PackedStats& stats, bool witness, double seconds) {
++    std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << witness
++              << " seconds=" << seconds << " stop=" << stats.stop
++              << " support=" << stats.support << " free_inputs=" << stats.free_inputs
++              << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
++              << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
++              << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
++              << " avx2=" << stats.avx2 << " budget_ms=" << stats.budget_ms
++              << " budget_limit_ms=" << stats.budget_limit_ms
++              << " forecast_seconds=" << stats.forecast_seconds
++              << " max_free_inputs=" << stats.max_free_inputs << '\n';
++}
++
+ int solve_command(int argc, char** argv, Clock::time_point entry) {
+     if (argc == 2 && std::string_view(argv[1]) == "--help") {
+         std::cout << usage;
+@@ -99,6 +125,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+         bool native_xnf = false;
+         auto packed = circuit::PackedLimit::legacy;
+         auto packed_kernel = circuit::PackedKernel::graph;
++        circuit::PackedPolicy packed_policy;
+         bool packed_enabled = true;
+         bool explicit_packed = false, explicit_kernel = false;
+         bool counting = true;
+@@ -156,6 +183,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+                 const auto match = std::ranges::find(kernels, token.substr(16));
+                 if (match == kernels.end()) throw std::runtime_error("unknown packed evaluation kernel");
+                 packed_kernel = static_cast<circuit::PackedKernel>(match - kernels.begin());
++            } else if (token.starts_with("--packed-max-free=")) {
++                packed_policy.max_free_inputs = parse_packed_number(token.substr(18), 0,
++                    circuit::PackedPolicy::supported_free_inputs, "--packed-max-free");
++            } else if (token.starts_with("--packed-budget-ms=")) {
++                packed_policy.max_budget_ms = parse_packed_number(token.substr(19), circuit::PackedPolicy::min_budget_ms,
++                    circuit::PackedPolicy::supported_budget_ms, "--packed-budget-ms");
+             } else if (token.starts_with("--packed=")) {
+                 explicit_packed = true;
+                 const auto limit = token.substr(9);
+@@ -297,6 +330,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+             throw std::runtime_error("--packed requires --aiger");
+         }
+         const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive;
++        if ((packed_policy.max_free_inputs || packed_policy.max_budget_ms) &&
++            (!adaptive_frobenius || (aiger && explicit_packed))) {
++            throw std::runtime_error("packed support and budget options require the adaptive Frobenius packed search");
++        }
+         if (aiger && frobenius != policy::FrobeniusMode::off) {
+             if (!explicit_packed) packed = adaptive_frobenius ? circuit::PackedLimit::adaptive : circuit::PackedLimit::timed;
+             if (!explicit_kernel) packed_kernel = circuit::PackedKernel::adaptive;
+@@ -354,6 +391,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+         std::size_t primary_inputs = 0;
+         std::optional<std::vector<int>> witness;
+         double packed_seconds = 0;
++        bool packed_attempted = false;
+         if (circuit_input.enabled) {
+             anf::System equations;
+             circuit::Graph query_graph;
+@@ -459,16 +497,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+                 !explicit_decomposition && !force_hybrid) {
+                 circuit::PackedStats stats;
+                 const auto begin = std::chrono::steady_clock::now();
+-                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel);
++                witness = circuit::packed_witness(query_graph, options.assumptions, stats, packed, packed_kernel,
++                                                  packed_policy);
+                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+-                std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << bool(witness)
+-                          << " seconds=" << packed_seconds << " stop=" << stats.stop
+-                          << " support=" << stats.support << " free_inputs=" << stats.free_inputs
+-                          << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
+-                          << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+-                          << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
+-                          << " avx2=" << stats.avx2 << " budget_ms=" << stats.budget_ms
+-                          << " forecast_seconds=" << stats.forecast_seconds << '\n';
++                packed_attempted = true;
++                log_packed_stats(stats, bool(witness), packed_seconds);
+             }
+             options.assumptions.clear();
+         } else if (may_bind_certificate) {
+@@ -593,7 +626,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+             circuit::RecoveryStats stats;
+             if (recovery != circuit::Recovery::off && (!options.hybrid_proof || mixed_recovery)) {
+                 witness = circuit::recover_witness(original, recovery, stats, &recovery_phases, input_cubes,
+-                                                    adaptive_frobenius);
++                                                    adaptive_frobenius, packed_policy);
++                if (!stats.packed.stop.empty()) {
++                    packed_attempted = true;
++                    log_packed_stats(stats.packed, bool(witness), stats.packed_seconds);
++                }
+             }
+             if (!witness && !stats.cube_inputs.front() && additional_recovery) {
+                 stats = {};
+@@ -610,7 +647,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+                           << " covered=" << stats.covered << " total=" << stats.total
+                           << " majority=" << stats.majority_gates << " driver_conflicts=" << stats.driver_conflicts
+                           << " setup_us=" << stats.setup_us << " model_rejected=" << stats.model_rejected
+-                          << " budget_ms=" << stats.budget_ms << " forecast_us=" << stats.forecast_us
++                          << " budget_ms=" << stats.packed.budget_ms
++                          << " forecast_us=" << static_cast<std::size_t>(stats.packed.forecast_seconds * 1'000'000)
+                           << " phases=" << recovery_phases.size()
+                           << " cube_first=" << cube_inputs[0] << " cube_second=" << cube_inputs[1] << '\n';
+             }
+@@ -665,6 +703,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+             } else if (decompose != decomposition::Mode::off) {
+                 result = decomposition::solve(original, options, decompose, partition);
+             } else {
++                if (packed_attempted) {
++                    std::cerr << "c packed_fallback start_seconds="
++                              << std::chrono::duration<double>(Clock::now() - entry).count() << '\n';
++                }
+                 result = solve_cnf(shared ? shared->formula : original, options);
+                 result.algebra_seconds += share_seconds;
+             }
+@@ -672,6 +714,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+                 circuit::lift_shared_model(original, *shared, result.model);
+             }
+         }
++        const auto backend_seconds = result.solve_seconds;
+         result.solve_seconds += packed_seconds + arithmetic_seconds;
+         if (decompose != decomposition::Mode::off || cube_inputs.front()) {
+             decomposition::log(std::cerr, partition);
+@@ -710,7 +753,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
+         std::cerr << std::setprecision(10) << "c phase_seconds"
+                   << " parse=" << parse_seconds << " selector=" << selector_seconds << " bind=" << bind_seconds
+                   << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
+-                  << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds << '\n';
++                  << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds
++                  << " backend_solve=" << backend_seconds << '\n';
+         if (options.local_search) {
+             std::cerr << "c cdcl_stats conflicts=" << result.search.conflicts << " decisions=" << result.search.decisions
+                       << " propagations=" << result.search.propagations << " ticks=" << result.search.ticks
+diff --git a/tests/circuit.py b/tests/circuit.py
+index cd9a5b3..b878698 100644
+--- a/tests/circuit.py
++++ b/tests/circuit.py
+@@ -153,6 +153,29 @@ def packed_cases(exe, tmp):
+                                    drat=DRAT, cake=CAKE, assume=[]),
+                 read_aiger(source), None, [(0, True), (1, True)], tmp)
+ 
++    net = Aag(22)
++    output = 2
++    for var in range(2, 23):
++        output = net.conjunction(output, 2 * var)
++    net.write(source, [output ^ 1])
++    adaptive_args = [*args, "--frobenius=adaptive"]
++    capped = run([*adaptive_args, source], {10})
++    assert "stop=free_inputs support=22 free_inputs=22" in capped.stderr
++    assert "max_free_inputs=20" in capped.stderr and "c packed_fallback" in capped.stderr
++    extended = run([*adaptive_args, "--packed-max-free=22", source], {10})
++    assert "stop=hit support=22 free_inputs=22" in extended.stderr
++    assert "assignments=512" in extended.stderr and "c packed_fallback" not in extended.stderr
++    assert not any(read_model(extended.stdout.splitlines(), 22).values())
++    fixed = [part for var in range(1, 23) for part in ("--assume", str(-var))]
++    zero = run([*adaptive_args, *fixed, "--packed-max-free=0", source], {10})
++    assert "free_inputs=0" in zero.stderr and "assignments=1" in zero.stderr
++    for invalid in ("-1", "25", "184467440737095516160"):
++        run([*adaptive_args, f"--packed-max-free={invalid}", source], {2})
++    extended_budget = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=2000", source], {10})
++    assert extended_budget.stdout == extended.stdout and "budget_limit_ms=2000" in extended_budget.stderr
++    for invalid in ("199", "15001", "5s"):
++        run([*adaptive_args, f"--packed-budget-ms={invalid}", source], {2})
++
+ 
+ def large_cnf_recovery(exe, tmp):
+     circuit = Aag(5)
+@@ -172,6 +195,12 @@ def large_cnf_recovery(exe, tmp):
+         answer = run(command, {10})
+         model.write_text(answer.stdout)
+         verify(cnf, model)
++    formula.clauses = original
++    formula.write(cnf)
++    answer = run([*command[:-1], "--frobenius=adaptive", "--packed-max-free=0", cnf], {10})
++    assert "stop=free_inputs" in answer.stderr and "max_free_inputs=0" in answer.stderr
++    model.write_text(answer.stdout)
++    verify(cnf, model)
+     formula.clauses = [*original, (-1, -2, -3, -4, -5)]
+     formula.write(cnf)
+     answer = run(command, {20})
+diff --git a/tools/bench/frobenius.py b/tools/bench/frobenius.py
+index 70ac4f7..cb56ff6 100644
+--- a/tools/bench/frobenius.py
++++ b/tools/bench/frobenius.py
+@@ -91,7 +91,8 @@ def sha_case(case, binary, flags, directory, timeout, cpu, kissat):
+     for line in stderr.splitlines():
+         fields = line.split()
+         if len(fields) > 2 and fields[0] == "c" and fields[1] in {
+-            "packed_stats", "circuit_stats", "circuit_seconds", "phase_seconds", "recovered_circuit"
++            "packed_stats", "packed_fallback", "circuit_stats", "circuit_seconds",
++            "phase_seconds", "recovered_circuit"
+         }:
+             phases[fields[1]] = dict(field.split("=", 1) for field in fields[2:])
+     row = dict(process=process, conversion=conversion, diagnostics=phases, wall_seconds=wall)

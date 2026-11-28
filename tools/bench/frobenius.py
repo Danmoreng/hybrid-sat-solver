@@ -169,20 +169,30 @@ def cases(manifest, args):
     return result
 
 
-def variants(specs, manifest):
+def variants(specs, manifest, tools=None):
     selected = {}
     for spec in specs:
         name, *words = shlex.split(spec)
         need(name.replace("-", "").replace("_", "").isalnum() and name not in selected, f"invalid variant {name}")
         need(words, f"missing binary for {name}")
-        binary = {"reference": REFERENCE, "candidate": CANDIDATE, "kissat": KISSAT}.get(words[0], Path(words[0]))
-        binary = binary.resolve()
-        digest = sha256(binary)
-        if binary == REFERENCE:
-            need(digest == manifest["binary_sha256"], "wrong reference binary")
-        if binary == KISSAT:
-            need(digest == manifest["kissat"]["binary_sha256"] and len(words) == 1, "wrong Kissat configuration")
-        selected[name] = dict(binary=str(binary), sha256=digest, flags=words[1:], kissat=binary == KISSAT)
+        alias = words[0]
+        if alias == "kissat-local":
+            need(len(words) == 1, "the locally built Kissat variant takes no flags")
+            if tools is None:
+                tools, _ = artifacts(CANDIDATE)
+            artifact = tools["kissat"]
+            binary = Path(artifact["path"]).resolve()
+            digest = artifact["sha256"]
+        else:
+            binary = {"reference": REFERENCE, "candidate": CANDIDATE, "kissat": KISSAT}.get(alias, Path(alias))
+            binary = binary.resolve()
+            digest = sha256(binary)
+            if binary == REFERENCE:
+                need(digest == manifest["binary_sha256"], "wrong reference binary")
+            if binary == KISSAT:
+                need(digest == manifest["kissat"]["binary_sha256"] and len(words) == 1, "wrong Kissat configuration")
+        selected[name] = dict(binary=str(binary), sha256=digest, flags=words[1:],
+                              kissat=binary == KISSAT or alias == "kissat-local")
     return selected
 
 
@@ -191,8 +201,8 @@ def run(args, manifest):
     need(rows, "no selected cases")
     for case in rows:
         need(sha256(Path(case["path"])) == case["unpacked_sha256"], f"wrong input for {case['id']}")
-    selected = variants(args.variant, manifest)
     tools = artifacts(CANDIDATE)[0] if args.track == "mixed" else None
+    selected = variants(args.variant, manifest, tools)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     config = dict(track=args.track, cpu=args.cpu, timeout=args.timeout, repetitions=args.repetitions,
@@ -285,7 +295,8 @@ def main():
     measure.add_argument("output", type=Path)
     measure.add_argument("cases", nargs="*")
     measure.add_argument("--cases-file", type=Path, help="manifest of derived or synthetic control cases")
-    measure.add_argument("--variant", action="append", required=True, metavar="'NAME BINARY [FLAGS]'")
+    measure.add_argument("--variant", action="append", required=True, metavar="'NAME BINARY [FLAGS]'",
+                         help="binary path or alias: candidate, reference, kissat, kissat-local")
     measure.add_argument("--cpu", type=int, default=4)
     measure.add_argument("--timeout", type=float, default=10)
     measure.add_argument("--repetitions", type=int, default=3)

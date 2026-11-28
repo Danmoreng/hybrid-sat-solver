@@ -32,7 +32,7 @@ def summary(rows):
 def label(case):
     event, seconds, cutoff = case
     if event == "SKIPPED":
-        return "ausgelassen"
+        return "skipped"
     if event == "TIMEOUT":
         return f">{cutoff:g}"
     return f"{seconds:.6f}"
@@ -110,42 +110,42 @@ def generate(trials):
     base_cnf = {k: historical(row["hybrid_cnf_s"], 300) for k, row in public.items()}
     base_aig = {k: historical(row["hybrid_aig_s"], 300) for k, row in public.items()}
     lines = [
-        "# Abschlussmessung M21–M32",
+        "# M21–M32 Final Benchmark Results",
         "",
-        "Der adaptive Endbuild lief auf CPU 4 des Intel Core i7-8750H. Kissat 4.0.4 lief auf demselben",
-        "Kern und bei CNF auf identischen Eingabebytes. Die SHA-Reihen verwendeten 300 Sekunden je Lauf und",
-        "Stopp nach drei aufeinanderfolgenden Timeouts. Pro SHA-Antwort wurden Originalmodell bzw. Originalschaltung",
-        "und der rekonstruierte Digest unabhängig geprüft. Die gemischte Suite verwendete das 30-s-Limit",
-        "mit unabhängig geprüften SAT-Modellen und UNSAT-Beweisen. Einzelzeiten, Prüfdauer, Gesamtkosten,",
-        "RSS und Beweisbytes stehen in der CSV. [Einzelversuche](final-trials.csv)",
+        "The final adaptive build ran on CPU 4 of an Intel Core i7-8750H. Kissat 4.0.4 ran on the same",
+        "core and used identical CNF bytes. The SHA series allowed 300 seconds per trial and stopped",
+        "after three consecutive timeouts. Independent checks verified each SHA witness against the original",
+        "formula or circuit and recomputed the digest. The mixed suite used a 30 s limit",
+        "and independently checked SAT models and UNSAT proofs. The CSV records individual timings, verification time,",
+        "total time, RSS, and proof sizes. [Individual trials](final-trials.csv)",
         "",
-        "Der gemessene Quellstand ist 52583cd. Release und ASan/UBSan bestanden vor der Endmessung",
-        "jeweils 12 von 12 Testzielen. [Endbuild und Aufruf](m32.md)",
+        "The measured revision is 52583cd. Release and ASan/UBSan each passed all 12 test targets",
+        "before the final run. [Final build and invocation](m32.md)",
         "",
-        "| Reihe | Kandidat verifiziert | Kandidat PAR-2, s | Referenz verifiziert | Referenz PAR-2, s |",
+        "| Series | Candidate verified | Candidate PAR-2, s | Reference verified | Reference PAR-2, s |",
         "|---|---:|---:|---:|---:|",
-        f"| SHA CNF gegen Release | {solved(cnf)}/32 | {par2(cnf):.3f} | {solved(base_cnf)}/32 | {par2(base_cnf):.3f} |",
-        f"| SHA AIG gegen Release | {solved(aig)}/32 | {par2(aig):.3f} | {solved(base_aig)}/32 | {par2(base_aig):.3f} |",
-        f"| SHA CNF gegen Kissat lokal | {solved(cnf)}/32 | {par2(cnf):.3f} | {solved(kissat)}/32 | {par2(kissat):.3f} |",
-        f"| Gemischt gegen Kissat lokal | {solved(mix)}/30 | {par2(mix):.3f} | {solved(mix_kissat)}/30 | {par2(mix_kissat):.3f} |",
+        f"| SHA CNF vs. release | {solved(cnf)}/32 | {par2(cnf):.3f} | {solved(base_cnf)}/32 | {par2(base_cnf):.3f} |",
+        f"| SHA AIG vs. release | {solved(aig)}/32 | {par2(aig):.3f} | {solved(base_aig)}/32 | {par2(base_aig):.3f} |",
+        f"| SHA CNF vs. local Kissat | {solved(cnf)}/32 | {par2(cnf):.3f} | {solved(kissat)}/32 | {par2(kissat):.3f} |",
+        f"| Mixed vs. local Kissat | {solved(mix)}/30 | {par2(mix):.3f} | {solved(mix_kissat)}/30 | {par2(mix_kissat):.3f} |",
         "",
     ]
-    for name, challenger, reference in (("SHA CNF", cnf, kissat), ("Gemischte CNFs", mix, mix_kissat)):
+    for name, challenger, reference in (("SHA CNF", cnf, kissat), ("Mixed CNFs", mix, mix_kissat)):
         win, pairs, med = wins(challenger, reference)
-        lines += [f"{name} gegen Kissat. {win} Siege auf {pairs} gemeinsam verifizierten Fällen. "
-                  f"Median der gepaarten Faktoren {med:.3g}×.", ""]
+        lines += [f"{name} vs. Kissat. The candidate won {win} of {pairs} jointly verified cases. "
+                  f"The median paired speedup was {med:.3g}×.", ""]
     lines += [
-        "## Öffentliche SHA-CNFs",
+        "## Public SHA CNFs",
         "",
-        "Faktor bedeutet Kissat lokal geteilt durch Kandidat lokal. Der Restfaktor dividiert den Vorteil von",
-        "Frobenius gegenüber Kissat auf dem Ryzen 9 5950X durch diesen lokalen Faktor. Timeout-Schranken",
-        "stehen mit Größer- bzw. Kleinerzeichen in der Tabelle. Ausgelassene Fälle gehen mit 600 s in PAR-2 ein.",
+        "The local speedup is local Kissat time divided by local candidate time. The remaining gap divides",
+        "the Frobenius advantage over Kissat on the Ryzen 9 5950X by that local speedup. Inequality signs",
+        "mark bounds from timeouts. Skipped cases contribute 600 s to PAR-2.",
         "",
-        "Die Release-Spalte stammt aus der historischen 300-s-Reihe mit gleichzeitig laufenden Fällen",
-        "auf mehreren physischen Kernen. Im isolierten 12-Bit-Release-Paar lagen die Restfaktoren bei",
-        "rund 35 und 88. Der 12-Bit-Kissat-Wert des Endvergleichs stammt aus M26. [Isolierte Ausgangspaare](baseline-kissat-pairs.csv) · [M26-Einzelversuche](m26-trials.csv)",
+        "The release column comes from the historical 300 s series with different cases running",
+        "concurrently on physical cores. The isolated 12-bit release pair had remaining gap factors",
+        "of about 35 and 88. The 12-bit Kissat result comes from M26. [Isolated baseline pairs](baseline-kissat-pairs.csv) · [M26 trials](m26-trials.csv)",
         "",
-        "| Bits | Release, s | Kandidat, s | Kissat lokal, s | Faktor | Rest Release zum Tweet / aktuell | Rest Kandidat zum Tweet / aktuell |",
+        "| Bits | Release, s | Candidate, s | Local Kissat, s | Speedup | Release gap to tweet / update | Candidate gap to tweet / update |",
         "|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for k, reference in public.items():
@@ -158,13 +158,13 @@ def generate(trials):
                      f"{factor_text(*factor(cnf[key], kissat[key]))} | {old_gap} | {new_gap} |")
     lines += [
         "",
-        "## Öffentliche SHA-AIGs",
+        "## Public SHA AIGs",
         "",
-        "Die veröffentlichten AIG-Zeiten stammen vom Ryzen 9 5950X. Der direkte Vergleich",
-        "bleibt hardwareübergreifend. Die Konvertierung für die lokalen AIG-Kissat-Kontrollen",
-        "ist separat bei [M21](m21.md) und [M24](m24.md) ausgewiesen.",
+        "The published AIG times are from the Ryzen 9 5950X. Direct timing comparisons span different",
+        "hardware. Conversion for the local Kissat-from-AIG controls is reported separately",
+        "in [M21](m21.md) and [M24](m24.md).",
         "",
-        "| Bits | Release, s | Kandidat, s | Frobenius Tweet, s | Frobenius aktuell, s |",
+        "| Bits | Release, s | Candidate, s | Frobenius tweet, s | Frobenius update, s |",
         "|---:|---:|---:|---:|---:|",
     ]
     for k, reference in public.items():
@@ -173,9 +173,9 @@ def generate(trials):
                      f"{label(historical(reference['updated_aig_s'], 300))} |")
     lines += [
         "",
-        "## Gemischte öffentliche CNFs",
+        "## Public Mixed CNFs",
         "",
-        "| Fall | Historisches Release, s | Kandidat, s | Kissat lokal, s | Faktor |",
+        "| Case | Historical release, s | Candidate, s | Local Kissat, s | Speedup |",
         "|---|---:|---:|---:|---:|",
     ]
     for name, row in mixed_base.items():

@@ -1,17 +1,19 @@
-# Frobenius-Messbasis für M21–M32
+# Frobenius Benchmark Baseline for M21–M32
 
-Der Ausgangsbuild aus `17369d0` und Kissat 4.0.4 wurden vor dem ersten Neubau unter `build/frobenius-reference/` gesichert. Die Hashes, Buildoptionen und 94 öffentlichen Eingaben stehen im [Manifest](manifest.json). Der ursprüngliche SHA-Lauf und die 30er-Messung liefen teilweise parallel über mehrere physische Kerne. Die vier [isolierten Kissat-Kontrollen](baseline-kissat-pairs.csv) liefen nacheinander auf CPU 4 des Intel Core i7-8750H. CPU 10 ist deren SMT-Geschwister. Vergleichsläufe dieser Reihe verwenden CPU 4 und starten die Varianten pro Fall abwechselnd.
+The starting build from `17369d0` and Kissat 4.0.4 were saved under `build/frobenius-reference/` before the first rebuild. The [manifest](manifest.json) records hashes, build options, and 94 public inputs. The original SHA and 30-case runs used several physical cores in part. The four [isolated Kissat controls](baseline-kissat-pairs.csv) ran sequentially on CPU 4 of the Intel Core i7-8750H. CPU 10 is its SMT sibling. Paired comparisons in this series used CPU 4 and alternated variant order by case.
 
-| Historische Messung | Hybrid-SAT | Kissat | Frobenius |
+| Historical measurement | Hybrid-SAT | Kissat | Frobenius |
 |---|---:|---:|---:|
-| SHA CNF, 300 s | 15/32 | 15/32 beim Autor | 32/32 |
+| SHA CNF, 300 s | 15/32 | 15/32 on the author's machine | 32/32 |
 | SHA AIG, 300 s | 14/32 | | 32/32 |
-| SHA CNF, 12 Bit, isoliert | 7,355 s | 42,148 s lokal | 109,71 / 43,27 ms beim Autor |
-| Gemischte CNFs, 30 s | 22/30, PAR-2 510,03 s | 24/30, PAR-2 415,56 s | |
+| SHA CNF, 12 bits, isolated | 7.355 s | 42.148 s locally | 109.71 / 43.27 ms on the author's machine |
+| Mixed CNFs, 30 s | 22/30, PAR-2 510.03 s | 24/30, PAR-2 415.56 s | |
 
-Die veröffentlichten SHA-Zeiten stammen vom Ryzen 9 5950X. Die ältere und neuere SHA-Tabelle verwenden dieselben Eingaben. Bei elf gemischten Fällen weicht die öffentliche Anzahl der Variablen von der älteren Tabelle ab. [SHA-Einzelwerte](baseline-sha.csv) · [Gemischte CNFs](baseline-mixed.csv)
+The published SHA times are from the Ryzen 9 5950X. Both published SHA tables use the same inputs. Eleven mixed cases have a different variable count from the earlier table. [Individual SHA values](baseline-sha.csv) · [Mixed CNFs](baseline-mixed.csv)
 
-## Reproduktion
+The public inputs and published Frobenius values come from Luke Hutchison's SAT-benchmarks project. The runner fetches the benchmark inputs from the pinned checkout. [Pinned benchmark source](https://github.com/lukehutch/SAT-benchmarks/tree/96b57c7b7e3ed8261f5b647f6253edf97d0c2528) · [Upstream MIT license](UPSTREAM-LICENSE)
+
+## Reproduction
 
 ```sh
 python3 tools/bench/frobenius.py prepare
@@ -20,28 +22,28 @@ python3 tools/bench/frobenius.py run aig results/frobenius-m21-m32/example 2 8 1
   --variant 'candidate candidate --packed=timed' --variant 'kissat kissat'
 ```
 
-`prepare` liest die komprimierten Git-Blobs am festgelegten Commit. Für einen Vergleich auf den veröffentlichten CNF-Bytes `aig` durch `cnf` ersetzen und den AIG-spezifischen Schalter entfernen. `mixed` verwendet für beide Solver prüfbare Beweise bei UNSAT. `fresh` benötigt die Eingaben aus `python3 tools/bench/frobenius_fresh.py`, erzeugt mit Rust 1.93.1. Die frischen Fälle liegen in getrennten Entwicklungs- und Kontrollgruppen. Zur Solverzeit kommen Eingabeprüfung und SHA-Digest-Prüfung als gesonderte Kosten hinzu. Bei Kissat ab AIG zählt die Konvertierung zur Solverzeit. Ein bestehender Lauf lässt sich mit identischem Aufruf fortsetzen. Für die lange Reihe markiert `--stop 3` Fälle nach drei Timeouts je Variante als ausgelassen.
+`prepare` reads the compressed Git blobs at the pinned commit. To compare on the published CNF bytes, replace `aig` with `cnf` and remove the AIG-specific flag. Both solvers in `mixed` produce independently checkable UNSAT proofs. `fresh` uses inputs generated with `python3 tools/bench/frobenius_fresh.py` and Rust 1.93.1. Fresh cases are split into development and control groups. Model checking and SHA digest verification are timed separately. When Kissat starts from AIG, conversion counts toward solver time. Repeat the same invocation to resume an existing run. In the long series, `--stop 3` records higher cases as skipped once a variant has three consecutive timeouts.
 
-## Entscheidungen und Endmessung
+## Decisions and Final Measurements
 
-[Abschlussbericht](final.md) · [Geprüfte Endmessungen](final-trials.csv)
+[Final report](final.md) · [Verified final trials](final-trials.csv)
 
-| Versuch | Entscheidung |
+| Experiment | Decision |
 |---|---|
-| [M21](m21.md) Zeitbegrenzte AIG-Suche | Übernommen im Frobenius-Profil |
-| [M22](m22.md) Vorgezogene AIG-Auswertung | Verworfen |
-| [M23](m23.md) Kompakter Speicherplan | Skalar verworfen, Gruppierung mit M24 weiterverwendet |
-| [M24](m24.md) AVX2-Kern | Optional, im Profil mit CPU-Erkennung und portablem Rückweg |
-| [M25](m25.md) Präfixblöcke | Verworfen |
-| [M26](m26.md) Rekonstruktion großer CNFs | Übernommen im Frobenius-Profil |
-| [M27](m27.md) Wortoperationen | Verworfen |
-| [M28](m28.md) Ausgangspropagation und Stapelmasken | Verworfen |
-| [M29](m29.md) Affine Rücksubstitution | Dünn besetzter Kern übernommen, gepackter Kern optional |
-| [M30](m30.md) Grad-zwei-Zertifikate | Bestehende Option im Profil zugeschaltet |
-| [M31](m31.md) Arithmetischer CNF-Beweis | Übernommen im Frobenius-Profil |
-| [M32](m32.md) Budgetaufteilung | Übernommen als explizites Profil |
+| [M21](m21.md) Time-bounded AIG search | Adopted in the Frobenius profile |
+| [M22](m22.md) Early AIG evaluation | Rejected |
+| [M23](m23.md) Compact storage | Scalar variant rejected, grouping carried forward to M24 |
+| [M24](m24.md) AVX2 kernel | Optional, with CPU detection and portable fallback in the profile |
+| [M25](m25.md) Prefix blocks | Rejected |
+| [M26](m26.md) Large CNF recovery | Adopted in the Frobenius profile |
+| [M27](m27.md) Word operations | Rejected |
+| [M28](m28.md) Output propagation and batch masks | Rejected |
+| [M29](m29.md) Affine back substitution | Sparse kernel adopted, packed kernel optional |
+| [M30](m30.md) Degree-two certificates | Existing option enabled in the profile |
+| [M31](m31.md) Arithmetic CNF proof | Adopted in the Frobenius profile |
+| [M32](m32.md) Budget allocation | Adopted as an opt-in profile |
 
-Vom eingefrorenen Endbuild auf CPU 4, mit je einer Wiederholung je Eingabe:
+Run the frozen final build on CPU 4 with one repetition per input.
 
 ```sh
 candidate='adaptive build/frobenius-final/hybrid-sat --frobenius=adaptive'
@@ -61,4 +63,4 @@ python3 tools/bench/frobenius.py export benchmarks/frobenius/final-trials.csv \
 python3 tools/bench/frobenius_summary.py benchmarks/frobenius/final-trials.csv benchmarks/frobenius/final.md
 ```
 
-Der 12-Bit-Kissat-Wert kommt aus dem direkten M26-Paar. Die Kurzreihe bei 2, 8 und 11 Bit ergänzt die Prüfdauern der isolierten Messbasis. Die exportierte CSV enthält Quell- und Binärhash, Prüfdauer, Gesamtkosten und Diagnostik.
+The 12-bit Kissat value comes from the direct M26 pair. The short 2-, 8-, and 11-bit runs add checker times to the isolated baseline. The exported CSV includes source and binary hashes, verification and total times, and diagnostics.

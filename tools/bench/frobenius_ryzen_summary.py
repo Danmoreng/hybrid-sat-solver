@@ -19,7 +19,7 @@ def result_text(row):
         return " / ".join(formatted(seconds(row, key)) for key in ("solver_s", "checker_s", "total_s"))
     if row["event"] == "TIMEOUT":
         return f">{float(row['timeout_s']):g}"
-    return "ausgelassen"
+    return "skipped"
 
 
 def report(rows, candidate, comparisons):
@@ -38,7 +38,7 @@ def report(rows, candidate, comparisons):
         if len(indexed) != len(trials):
             raise ValueError(f"duplicate trial in {run}")
         print(f"### {run}\n")
-        print("| Profil | Verifiziert | Timeout | Ausgelassen | PAR-2 der erfassten Versuche, s |")
+        print("| Profile | Verified | Timeouts | Skipped | Recorded-trial PAR-2, s |")
         print("|---|---:|---:|---:|---:|")
         for variant in variants:
             present = [row for row in trials if row["variant"] == variant]
@@ -59,11 +59,11 @@ def report(rows, candidate, comparisons):
                     pairs.append(float(right["solver_s"]) / float(left["solver_s"]))
             if pairs:
                 wins = sum(factor > 1 for factor in pairs)
-                print(f"{candidate} gegen {reference} gewann {wins}/{len(pairs)} gemeinsam verifizierte Paare. "
-                      f"Der Medianfaktor der Solverzeiten betrug {median(pairs):.3f}×.\n")
+                print(f"{candidate} won {wins}/{len(pairs)} jointly verified pairs against {reference}. "
+                      f"The median solver speedup was {median(pairs):.3f}×.\n")
 
-        print("Einzelzeiten in Sekunden als Solver / Prüfung / Gesamt. Leere Felder stehen für offene Versuche.\n")
-        print("| Fall | Versuch | " + " | ".join(variants) + " |")
+        print("Individual times are in seconds as solver / verification / total. Blank cells are unfinished trials.\n")
+        print("| Case | Trial | " + " | ".join(variants) + " |")
         print("|---|---:|" + "---:|" * len(variants))
         for case, trial in keys:
             values = []
