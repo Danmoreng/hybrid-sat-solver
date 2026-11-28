@@ -6,11 +6,11 @@ The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standar
 
 **Current** verified **32/32 SHA-256 CNFs and 32/32 direct AIGs** on one Ryzen 5 7600 core. With 32 unknown bits, the final build took **66.61 seconds for CNF** and **68.19 seconds for AIG** under the standard frontier settings. Independent checks verified each original input and SHA-256 digest.
 
-[![Current SHA-256 benchmarks showing time to the first verified witness, fixed-work throughput, and the published Frobenius reference](benchmarks/astra-search-order/search-order.png)](benchmarks/astra-search-order/search-order.svg)
+[![Four benchmark panels comparing Current with Kissat, CryptoMiniSat, and Frobenius](benchmarks/astra-search-order/ryzen7600-current.png)](benchmarks/astra-search-order/ryzen7600-current.svg)
 
-The chart shows both search orders. Ascending is the default. Early AVX-512 code generation is opt-in and reduced the public 18-bit AIG solve from 187.6 to 85.4 ms. The published Frobenius solve times come from a Ryzen 9 5950X.
+The SHA panels use the new Astra runs with the default ascending search order. The mixed CNF panel uses the previous Gemini validation. The published Frobenius reference measurements come from a Ryzen 9 5950X.
 
-[Current benchmark report and reproduction commands](benchmarks/astra-search-order/README.md) · [Public solve measurements](benchmarks/astra-search-order/public-solves.csv) · [Fixed-work measurements](benchmarks/astra-search-order/fixed-work.csv)
+[Current benchmark report and reproduction commands](benchmarks/astra-search-order/README.md) · [Public solve measurements](benchmarks/astra-search-order/public-solves.csv) · [Search-order and throughput chart](benchmarks/astra-search-order/search-order.svg)
 
 ## Build and test
 

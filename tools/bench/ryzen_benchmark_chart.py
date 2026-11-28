@@ -187,8 +187,9 @@ class Figure:
             self.mark(lx + 14, ly - 5, entry.shape, entry.color)
             self.text(lx + 37, ly, f"{entry.label}  ·  {entry.solved}/32", 14, MUTED)
 
-    def mixed_panel(self, x, y, series):
-        self.panel(x, y, "Mixed CNF suite", "Ryzen 5 7600  ·  30 inputs  ·  30 s per case  ·  1 GiB proof cap")
+    def mixed_panel(self, x, y, series, *, prior_validation=False):
+        title = "Mixed CNF suite · prior validation" if prior_validation else "Mixed CNF suite"
+        self.panel(x, y, title, "Ryzen 5 7600  ·  30 inputs  ·  30 s per case  ·  1 GiB proof cap")
         left, span = x + 25, 425
         for count in (0, 10, 20, 30):
             coord = left + count * span / 30
@@ -220,7 +221,7 @@ class Figure:
         output.write_text("\n".join(self.svg) + "\n", encoding="utf-8")
 
 
-def generate(data, output, post_release=None, frontier=None, gemini=None):
+def generate(data, output, post_release=None, frontier=None, gemini=None, astra=None):
     frozen = read(data / "ryzen7600-final-trials.csv")
     cms = read(data / "ryzen7600-cryptominisat-full.csv")
     external = read(data / "published-5950x-sha.csv")
@@ -244,6 +245,8 @@ def generate(data, output, post_release=None, frontier=None, gemini=None):
     mixed_series = []
     prior_cnf, prior_aig = [], []
     headline = ""
+    if astra is not None and gemini is None:
+        gemini = data.parent / "gemini-followup/confirmation.csv"
     if gemini is not None and frontier is None:
         frontier = data.parent / "frontier32"
     if frontier is not None and post_release is None:
@@ -290,6 +293,11 @@ def generate(data, output, post_release=None, frontier=None, gemini=None):
         mixed = [row for row in confirmation if row["experiment"] == "mixed-suite"]
         cnf_current = indexed(ladders, "cnf", "candidate", 32, 300)
         aig_current = indexed(ladders, "aig", "candidate", 32, 300)
+        if astra is not None:
+            production = [{**row, "verified": str(row["digest_verification"] == "VERIFIED")}
+                          for row in read(astra) if row["experiment"] == "production-verification"]
+            cnf_current = indexed(production, "cnf", "default", 32, 300)
+            aig_current = indexed(production, "aig", "default", 32, 300)
         mixed_current = indexed(mixed, "mixed", "candidate", 30, 30)
         check_inputs(cnf_ryzen, cnf_current)
         check_inputs(aig_ryzen, aig_current)
@@ -334,7 +342,7 @@ def generate(data, output, post_release=None, frontier=None, gemini=None):
         *mixed_series,
         ("Kissat 4.0.4", RUST, mixed_kissat),
         ("CryptoMiniSat 5.18.0", PURPLE, mixed_cms),
-    ])
+    ], prior_validation=astra is not None)
     fig.mark(32, 971, "triangle", MUTED)
     fig.text(47, 976, "Open triangles are timeouts. Skipped cases have no point. Legends count verified cases. "
                         "Solver times exclude verification.", 14, MUTED)
@@ -349,8 +357,9 @@ def main():
     parser.add_argument("--post-release", type=Path, help="matched public-release and candidate trial CSV")
     parser.add_argument("--frontier", type=Path, help="directory with the final public and mixed trial CSVs")
     parser.add_argument("--gemini", type=Path, help="Gemini follow-up confirmation CSV")
+    parser.add_argument("--astra", type=Path, help="Astra production verification CSV")
     args = parser.parse_args()
-    generate(args.data, args.output, args.post_release, args.frontier, args.gemini)
+    generate(args.data, args.output, args.post_release, args.frontier, args.gemini, args.astra)
 
 
 if __name__ == "__main__":
