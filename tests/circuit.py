@@ -367,6 +367,37 @@ def fingerprint(outputs, begin, count):
     return f"c packed_interval begin={begin} count={count} hits={hits} checksum={checksum}"
 
 
+def direct_aig_encoding(exe, tmp):
+    source = tmp / "direct-encoding.aag"
+    net = Aag(5)
+    left = net.conjunction(net.xor(2, 4), net.mux(6, 8, 10))
+    right = net.conjunction(left, left ^ 1)
+    net.write(source, [left, right])
+    options = [exe, "--aiger", "--copt=off", "--packed=timed", "--timing"]
+    def matched(args, status, materialized):
+        eager = run([*options, "--aig-encode=eager", *args, source], {status})
+        lazy = run([*options, "--aig-encode=lazy", *args, source], {status})
+        assert eager.stdout == lazy.stdout
+        assert "cnf_materialized=1" in eager.stderr
+        assert f"cnf_materialized={int(materialized)}" in lazy.stderr
+        def circuit_stats(result):
+            return next(line for line in result.stderr.splitlines() if line.startswith("c circuit_stats "))
+        assert circuit_stats(eager) == circuit_stats(lazy)
+        return lazy
+
+    matched(["--expect", "0=1", "--assume", "-1"], 10, False)
+    matched(["--expect", "1=1"], 20, True)
+    matched(["--expect", "0=1", "--packed-interval=3:19"], 0, False)
+    eager_cnf, lazy_cnf = (tmp / f"{mode}.cnf" for mode in ("eager", "lazy"))
+    for mode, cnf in (("eager", eager_cnf), ("lazy", lazy_cnf)):
+        compiled = run([*options, f"--aig-encode={mode}", "--expect", "0=1", "--compile-only",
+                        "--emit-cnf", cnf, source], {0})
+        assert "cnf_materialized=1" in compiled.stderr
+    assert eager_cnf.read_bytes() == lazy_cnf.read_bytes()
+    proof = tmp / "direct-encoding.drat"
+    matched(["--expect", "1=1", "--emit-cnf", lazy_cnf, "--proof", proof], 20, True)
+
+
 def packed_intervals(exe, tmp):
     net = Aag(10)
     left = net.conjunction(net.xor(2, 4), net.disjunction(6, 8))
@@ -681,6 +712,7 @@ if __name__ == "__main__":
         checks = exhaustive(args.candidate, temp)
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
+        direct_aig_encoding(args.candidate, temp)
         packed_intervals(args.candidate, temp)
         generated_schedules(args.candidate, temp)
         direct_aig_fusion(args.candidate, temp)

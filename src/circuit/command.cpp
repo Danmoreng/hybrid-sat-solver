@@ -222,12 +222,12 @@ void Command::emit(const Graph& graph, const Cnf& formula) const {
     output(aig, [&](auto& out) { write_aig(graph, out); });
 }
 
-void log_stats(std::ostream& out, const Stats& s, const Cnf& cnf) {
+void log_stats(std::ostream& out, const Stats& s, CnfDimensions dimensions) {
     out << "c circuit_stats source_nodes=" << s.source_nodes << " live_nodes=" << s.live_nodes
         << " xor_nodes=" << s.xor_nodes << " ite_nodes=" << s.ite_nodes << " small_cuts=" << s.small_cuts
         << " equivalences=" << s.equivalences << " sweep_candidates=" << s.sweep_candidates
         << " sweep_merges=" << s.sweep_merges << " sweep_counterexamples=" << s.sweep_counterexamples
-        << " sweep_unknown=" << s.sweep_unknown << " cnf_variables=" << cnf.variables
-        << " cnf_clauses=" << std::ranges::count(cnf.literals, 0) << '\n';
+        << " sweep_unknown=" << s.sweep_unknown << " cnf_variables=" << dimensions.variables
+        << " cnf_clauses=" << dimensions.clauses << '\n';
 }
 }  // namespace circuit

@@ -65,6 +65,7 @@ constexpr auto usage =
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
     "CNF counting refutation: --counting=auto|off\n"
+    "Direct AIG encoding: --aig-encode=lazy|eager\n"
     "Timing diagnostics: --timing [--cnf-io=legacy|buffered]\n"
     "Selection: --policy=off|fixed|always|adaptive|adaptive-pivot\n"
     "Frobenius benchmark profiles: --frobenius=off|fixed|adaptive|ryzen\n"
@@ -183,7 +184,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
     }
     try {
         SolveOptions options;
-        bool timing = false, buffered = false;
+        bool timing = false, buffered = false, lazy_aig_encoding = true;
         auto decompose = decomposition::Mode::off;
         std::optional<policy::Mode> selection;
         auto progress = policy::ProgressMode::legacy;
@@ -257,6 +258,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 progress = static_cast<policy::ProgressMode>(found - modes.begin());
             } else if (token == "--timing") {
                 timing = true;
+            } else if (token.starts_with("--aig-encode=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "lazy" && value != "eager") throw std::runtime_error("unknown direct AIG encoding mode");
+                lazy_aig_encoding = value == "lazy";
             } else if (token == "--cnf-io=legacy" || token == "--cnf-io=buffered") {
                 buffered = token == "--cnf-io=buffered";
             } else if (token.starts_with("--packed-kernel=")) {
@@ -701,24 +706,43 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " exhausted=" << trace.exhausted << " multiplications=" << trace.multiplications
                           << " cones=" << trace.cones << " forecast_bytes=" << trace.forecast_bytes << '\n';
             }
-            const auto encode_start = preparation.measured ? Clock::now() : start;
-            original = circuit::encode(query_graph, true);
-            if (preparation.measured) {
-                std::cerr << "c circuit_seconds read=" << preparation.read_seconds
-                          << " query=" << preparation.query_seconds
-                          << " optimize=" << preparation.optimize_seconds
-                          << " encode=" << std::chrono::duration<double>(Clock::now() - encode_start).count() << '\n';
+            const bool defer_encoding = lazy_aig_encoding && use_packed && !options.proof &&
+                !circuit_input.compile_only && circuit_input.miter.empty() && circuit_input.cnf.empty() &&
+                circuit_input.view.empty() && circuit_input.aig.empty() && circuit_input.arithmetic_proof.empty() &&
+                circuit_input.anf_trace.empty() && circuit_input.pb_trace.empty() && circuit_input.xnf_trace.empty();
+            bool encoded = false;
+            double encode_seconds = 0;
+            const auto encode_cnf = [&] {
+                const auto encode_start = preparation.measured ? Clock::now() : start;
+                original = circuit::encode(query_graph, true);
+                encoded = true;
+                if (preparation.measured) encode_seconds = std::chrono::duration<double>(Clock::now() - encode_start).count();
+            };
+            const auto emit_circuit = [&] {
+                const auto count_start = preparation.measured ? Clock::now() : start;
+                const auto dimensions = encoded
+                    ? circuit::CnfDimensions{original.variables, static_cast<std::size_t>(std::ranges::count(original.literals, 0))}
+                    : circuit::encoded_dimensions(query_graph, true);
+                if (preparation.measured) {
+                    const auto count_seconds = std::chrono::duration<double>(Clock::now() - count_start).count();
+                    std::cerr << "c circuit_seconds read=" << preparation.read_seconds
+                              << " query=" << preparation.query_seconds << " optimize=" << preparation.optimize_seconds
+                              << " encode=" << encode_seconds << " cnf_count=" << count_seconds
+                              << " cnf_materialized=" << encoded << '\n';
+                }
+                if (!preparation.reason.empty()) {
+                    std::cerr << "c copt_decision mode=" << (preparation.selected == circuit::Mode::off ? "off" : "rewrite")
+                              << " reason=" << preparation.reason << " free_inputs=" << preparation.free_inputs
+                              << " live_gates=" << preparation.live_gates << '\n';
+                }
+                circuit_input.emit(query_graph, original);
+                circuit::log_stats(std::cerr, circuit_stats, dimensions);
+            };
+            if (!defer_encoding) {
+                encode_cnf();
+                emit_circuit();
             }
-            if (!preparation.reason.empty()) {
-                std::cerr << "c copt_decision mode=" << (preparation.selected == circuit::Mode::off ? "off" : "rewrite")
-                          << " reason=" << preparation.reason << " free_inputs=" << preparation.free_inputs
-                          << " live_gates=" << preparation.live_gates << '\n';
-            }
-            circuit_input.emit(query_graph, original);
-            circuit::log_stats(std::cerr, circuit_stats, original);
-            if (circuit_input.compile_only) {
-                return 0;
-            }
+            if (circuit_input.compile_only) return 0;
             if (packed_policy.interval && !use_packed) {
                 throw std::runtime_error("packed interval disabled by query options");
             }
@@ -730,6 +754,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
                 packed_attempted = true;
                 log_packed_stats(stats, bool(witness), packed_seconds);
+                if (defer_encoding) {
+                    if (!witness && !packed_policy.interval) encode_cnf();
+                    emit_circuit();
+                }
                 if (packed_policy.interval) {
                     print_packed_interval(*packed_policy.interval, stats);
                     return 0;

@@ -42,6 +42,6 @@ struct Command {
     void emit(const Graph& graph, const Cnf& formula) const;
 };
 
-void log_stats(std::ostream& out, const Stats& stats, const Cnf& formula);
+void log_stats(std::ostream& out, const Stats& stats, CnfDimensions dimensions);
 
 }  // namespace circuit

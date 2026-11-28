@@ -41,6 +41,21 @@ struct Encoder {
         cnf.literals.push_back(0);
     }
 };
+struct ClauseCounter {
+    std::size_t clauses = 0;
+    void clause(std::initializer_list<Signal> literals) {
+        clauses += std::ranges::find(literals, Signal{1}) == literals.end();
+    }
+};
+
+bool constant_query(const Graph& graph, bool assert_output) {
+    return assert_output && graph.outputs.size() == 1 && graph.outputs.front() < 2;
+}
+
+int encoded_variables(const Graph& graph, bool assert_output) {
+    return static_cast<int>(constant_query(graph, assert_output) ? graph.inputs : graph.nodes.size() - 1);
+}
+
 }  // namespace
 
 Graph query(const Graph& left, const Graph* right,
@@ -100,13 +115,13 @@ std::vector<bool> input_support(const Graph& graph, std::size_t* live_gates) {
     return live;
 }
 
-Cnf encode(const Graph& graph, bool assert_output) {
-    if (assert_output && graph.outputs.size() == 1 && graph.outputs.front() < 2) {
-        Encoder encoder{{static_cast<int>(graph.inputs), {}, {}}};
+namespace {
+template<typename Output>
+void encode_clauses(const Graph& graph, bool assert_output, Output& encoder) {
+    if (constant_query(graph, assert_output)) {
         encoder.clause({graph.outputs.front()});
-        return std::move(encoder.cnf);
+        return;
     }
-    Encoder encoder{{static_cast<int>(graph.nodes.size() - 1), {}, {}}};
     for (std::size_t index = graph.inputs + 1; index < graph.nodes.size(); ++index) {
         const auto output = static_cast<Signal>(2 * index);
         const auto& [op, inputs] = graph.nodes[index];
@@ -139,7 +154,19 @@ Cnf encode(const Graph& graph, bool assert_output) {
         }
         encoder.clause({graph.outputs.front()});
     }
+}
+}  // namespace
+
+Cnf encode(const Graph& graph, bool assert_output) {
+    Encoder encoder{{encoded_variables(graph, assert_output), {}, {}}};
+    encode_clauses(graph, assert_output, encoder);
     return std::move(encoder.cnf);
+}
+
+CnfDimensions encoded_dimensions(const Graph& graph, bool assert_output) {
+    ClauseCounter counter;
+    encode_clauses(graph, assert_output, counter);
+    return {encoded_variables(graph, assert_output), counter.clauses};
 }
 
 void write_cnf(const Cnf& cnf, std::ostream& out) {

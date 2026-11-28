@@ -158,7 +158,12 @@ Graph query(const Graph& left, const Graph* right,
             std::span<const std::pair<std::size_t, bool>> expected, std::span<const int> assumptions);
 Graph optimize(const Graph& graph, Mode mode, Stats& stats);
 std::vector<bool> input_support(const Graph& graph, std::size_t* live_gates = nullptr);
+struct CnfDimensions {
+    int variables = 0;
+    std::size_t clauses = 0;
+};
 Cnf encode(const Graph& graph, bool assert_output);
+CnfDimensions encoded_dimensions(const Graph& graph, bool assert_output);
 void write_cnf(const Cnf& cnf, std::ostream& out);
 
 constexpr std::size_t num_args(Op op) {
