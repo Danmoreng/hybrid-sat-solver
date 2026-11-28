@@ -49,13 +49,18 @@ def development():
             yield rename(case, source, f'{case_id}-mapped-{seed}', seed)
 
 
+def generate_sha(generator, case, aig, cnf):
+    subprocess.run([generator, case['fixed_message'], ','.join(map(str, case['bits'])),
+                    case['digest'], aig, cnf], check=True)
+
+
 def heldout(generator):
     for width, seed, third in ((14, 463721, 1), (24, 463722, 0)):
         base = instance(width, seed, third, 'holdout')
         task = f'gemini-{width}-{seed}'
         base.update(task=task, family='sha256', format='cnf', expected='SAT', primary_variables=list(range(1, width + 1)))
         aig, cnf = (OUT / f'{task}.{suffix}' for suffix in ('aig', 'cnf'))
-        subprocess.run([generator, base['fixed_message'], ','.join(map(str, base['bits'])), base['digest'], aig, cnf], check=True)
+        generate_sha(generator, base, aig, cnf)
         yield entry(cnf, **dict(base, id=task))
         shuffled = OUT / f'{task}-shuffled.cnf'
         shuffle_cnf(cnf, shuffled, seed + 10000)
@@ -93,10 +98,41 @@ def ordinary():
         yield entry(path, id=name, task=name, expected='SAT', seed=seed)
 
 
+def confirmation(generator, target):
+    target.mkdir(parents=True, exist_ok=True)
+    cases = []
+    for width, seed, tercile in ((27, 179113, 1), (29, 179114, 0)):
+        family = f'closed-{width}-{seed}'
+        base = instance(width, seed, tercile, 'holdout')
+        aig, cnf, shuffled, renamed = (target / (family + suffix)
+                                      for suffix in ('.aig', '.cnf', '-shuffle.cnf', '-rename.cnf'))
+        generate_sha(generator, base, aig, cnf)
+        shuffle_cnf(cnf, shuffled, seed + 10000)
+        mapping = permute_cnf(shuffled, renamed, seed + 20000)
+        pins = list(range(1, width + 1))
+        variants = ((aig, 'aig', {}), (cnf, 'cnf', {'primary_variables': pins}),
+                    (shuffled, 'shuffle', {'primary_variables': pins, 'permutation_seed': seed + 10000}),
+                    (renamed, 'rename', {'primary_variables': [mapping[pin - 1] for pin in pins],
+                                         'permutation_seed': seed + 20000}))
+        for path, label, transform in variants:
+            cases.append(dict(base, id=f'{family}-{label}', format=path.suffix[1:],
+                              path=path.relative_to(ROOT).as_posix(), expected='SAT',
+                              unpacked_sha256=sha256(path), **transform))
+    manifest = target / 'manifest.json'
+    if manifest.is_file() and json.loads(manifest.read_text()) != cases:
+        raise ValueError(f'Materialized cases differ from {manifest}')
+    manifest.write_text(json.dumps(cases, indent=2) + '\n')
+    print('confirmation', len(cases), sha256(manifest), flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--generator', type=Path, default=GENERATOR, help='compiled post-release SHA generator')
+    cli.add_argument('--confirmation', action='store_true', help='materialize the two combined-confirmation families')
     args = cli.parse_args()
+    if args.confirmation:
+        confirmation(args.generator.resolve(), OUT.parent / 'final-fresh-inputs')
+        raise SystemExit
     OUT.mkdir(parents=True, exist_ok=True)
     save('development', list(development()))
     save('ordinary', list(ordinary()))
