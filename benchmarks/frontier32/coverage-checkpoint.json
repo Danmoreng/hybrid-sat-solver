@@ -1,0 +1,32 @@
+{
+  "source_revision": "964073677ef8b977cdada34886ecd694159c87d7",
+  "binary_sha256": "eda8966b8e371b96a7bfb25321ea12555dcdb55b55a5b86ee2033b3e57b104bf",
+  "debug_sha256": "11ae0528037ff6f59d5ca530895a89920b9d3887fff7bd5c836db5e38ac3de92",
+  "manifest_sha256": "af030b6838aa6f99d99f36db11981c8f0c0aad4b3dc59553b68eac4dd4d268cc",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "solver_limit_s": 300,
+  "checker_limit_s": 180,
+  "repetitions": 1,
+  "early_stop": 0,
+  "profiles": {
+    "aig": [
+      "--frobenius=ryzen",
+      "--packed-codegen=auto",
+      "--packed-max-free=32",
+      "--packed-frontier",
+      "--packed-wall-ms=300000",
+      "--copt=auto",
+      "--packed-aig-fuse=both"
+    ],
+    "cnf": [
+      "--frobenius=ryzen",
+      "--packed-codegen=auto",
+      "--packed-max-free=32",
+      "--packed-frontier",
+      "--packed-wall-ms=300000",
+      "--cnf-recovery-index=compact",
+      "--packed-fuse=both"
+    ]
+  }
+}
