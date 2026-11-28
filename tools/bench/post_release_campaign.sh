@@ -48,6 +48,25 @@ measure_mixed() {
   python3 tools/bench/frobenius.py export "$out/m50-mixed-general.csv" "$out/m50-mixed-general"
 }
 
+probe_skipped_widths() {
+  local track=$1 flags=$2
+  local -a skipped
+  mapfile -t skipped < <(python3 - "$out/m50-public.csv" "$track" <<'PYTHON'
+import csv, sys
+with open(sys.argv[1]) as source:
+    for row in csv.DictReader(source):
+        if row["track"] == sys.argv[2] and row["variant"] == "candidate" and row["event"] == "SKIPPED":
+            print(int(row["case"][1:]))
+PYTHON
+  )
+  if (( ${#skipped[@]} )); then
+    bounded "$(( ${#skipped[@]} * 500 + 60 ))" "${bench[@]}" "$track" "$out/m50-frontier-$track" "${skipped[@]}" \
+      --cpu 5 --timeout 300 --repetitions 1 --variant "$candidate $flags --packed-wall-ms=300000" \
+      > "$out/m50-frontier-$track.log"
+    python3 tools/bench/frobenius.py export "$out/m50-frontier-$track.csv" "$out/m50-frontier-$track"
+  fi
+}
+
 if [[ "$mode" == holdouts ]]; then
   mapfile -t aigs < <(select_cases "$hold" aig)
   mapfile -t cnfs < <(select_cases "$hold" cnf)
@@ -94,6 +113,8 @@ elif [[ "$mode" == competition ]]; then
   fi
   if [[ -f "$out/m50-cnf/run.json" && -f "$out/m50-aig/run.json" ]]; then
     python3 tools/bench/frobenius.py export "$out/m50-public.csv" "$out"/m50-{mixed-general,cnf,aig}
+    probe_skipped_widths cnf "$final_cnf_flags"
+    probe_skipped_widths aig "$final_aig_flags"
   fi
   TZ=Europe/Berlin date
   df -h / /dev/shm
@@ -101,7 +122,7 @@ elif [[ "$mode" == competition ]]; then
   for cpu in {0..5}; do
     bounded 5150 taskset -c "$cpu" python3 tools/bench/post_release_competition.py run \
       "$out/competition-inputs" "$out/m50-competition/cpu-$cpu" --baseline build/post-release-reference/hybrid-sat \
-      --candidate "$final_binary" --candidate-flags "$final_general_flags --frobenius=ryzen --packed-wall-ms=300000" \
+      --candidate "$final_binary" --candidate-flags="$final_general_flags --frobenius=ryzen --packed-wall-ms=300000" \
       --cpu "$cpu" --shard "$cpu" --shards 6 > "$out/m50-competition-cpu-$cpu.log" & jobs+=("$!")
   done
   rc=0

@@ -4,13 +4,13 @@ The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standar
 
 ## Benchmarks
 
-The Ryzen 5 7600 series compares the opt-in `--frobenius=ryzen` profile, the frozen baseline, Kissat 4.0.4, and CryptoMiniSat 5.18.0. Local CNF comparisons use identical input bytes on one core. The published Frobenius results use a Ryzen 9 5950X.
+The post-release benchmarks compare the opt-in Ryzen profile with public release `748a9e3`, Kissat 4.0.4, and CryptoMiniSat 5.18.0. Local comparisons use one Ryzen 5 7600 core and identical inputs. The published Frobenius measurements use a Ryzen 9 5950X.
 
-[![Four benchmark panels showing local SHA-256 CNF times, published CNF times, AIG times on both hosts, and verified outcomes on the mixed SAT/UNSAT suite](benchmarks/frobenius/ryzen7600-benchmarks.png)](benchmarks/frobenius/ryzen7600-benchmarks.svg)
+[![Four benchmark panels showing local SHA-256 CNF times, published CNF times, AIG times on both hosts, and verified outcomes on the mixed SAT/UNSAT suite](benchmarks/post-release/ryzen7600-post-release.png)](benchmarks/post-release/ryzen7600-post-release.svg)
 
-The Ryzen profile verified 26 of 32 cases in both SHA-256 formats. On the same local CNFs, Kissat verified 16 and CryptoMiniSat verified 13. On the mixed suite, the three solvers verified 29, 24, and 27 of 30 cases, respectively.
+The candidate verified 31/32 SHA-256 CNFs, 29/32 SHA-256 AIGs, and 29/30 mixed CNFs. The public release verified 26/32 in each SHA format and 29/30 on the mixed suite.
 
-[Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Reproduction guide](benchmarks/frobenius/ryzen7600-reproduce.md) · [CryptoMiniSat trials](benchmarks/frobenius/ryzen7600-cryptominisat-full.csv) · [Original Intel measurements](benchmarks/frobenius/final.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
+[Post-release report and reproduction commands](benchmarks/post-release/README.md) · [Public and mixed trial rows](benchmarks/post-release/public-trials.csv) · [Archived Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Original Intel measurements](benchmarks/frobenius/final.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
 
 ## Build and test
 

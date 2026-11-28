@@ -1,6 +1,6 @@
 # Post-release performance campaign
 
-## M43 · Frozen baseline and protocol
+## M43 · Frozen baseline and protocol · Adopted
 
 The local branch `codex/post-release-performance` starts at public revision `748a9e3c6628b2509935d9165dbb70e32515c132`. GCC 16.2.1 built Release and Debug against the pinned local CaDiCaL archives. Release reproduced the historical executable SHA-256 `48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c`. The separately saved release binary, original build record, and compile commands are under `build/post-release-reference/`. Release and Debug passed all 12 CTest targets, with default sanitizer settings.
 
@@ -206,7 +206,7 @@ Per-circuit code generation uses the existing liveness schedule. The AVX2 experi
 
 The public AIG intervals gained 1.64–1.69× from the AVX-512 route. In the native majority/XOR3/MUX controls it reached 100–102 million assignments/s and matched the independently computed full-domain fingerprints. Its worst regression was the small ripple adder, where it achieved 0.651× the better interpreter. AVX-512 code size was about 1.71 MB for the CNF plans and 3.38 MB for AIG. Code generation took 0.80–1.60 ms on the scored public inputs. The observed setup crossover for the tested SHA shapes was about 10,000–19,000 assignments; the automatic mode conservatively requires an adaptive search with at least 26 free inputs and at least 60,000 original graph nodes. The original profile remains available with code generation off.
 
-The prior operation-block and code generation patches are under `results/post-release/m49-*.patch`. Structure diagnostics are in `m49-structure/`; same-process interval measurements are in `m49-{blocks,codegen,evex}-*/trials.csv` and the paired operand change is in `m49-operand-folding/`.
+The prior operation-block and code generation patches are under `results/post-release/m49-*.patch`. Structure diagnostics are in `m49-structure/`; same-binary interval measurements are in `m49-{blocks,codegen,evex}-*/trials.csv` and the paired operand change is in `m49-operand-folding/`.
 
 | Fresh case | Interpreter (s) | Generated AVX2 (s) | Generated AVX-512 (s) | Interpreter / AVX-512 checked medians (s) |
 |---|---:|---:|---:|---:|
@@ -216,7 +216,7 @@ The prior operation-block and code generation patches are under `results/post-re
 | AIG 26-bit early | 2.617 | 1.907 | 1.592 | 2.972 / 1.957 |
 | AIG 28-bit early | 18.725 | 13.186 | 11.348 | 19.081 / 11.702 |
 
-All 48 fresh cold trials verified. At 26 bits the two-group precompiled block also verified, with a slower 1.980 s median. The public 29-bit development probe verified with generated AVX-512 in 52.030 s after 506,952,192 assignments. The interpreter and generated AVX2 timed out at 75 s with their lower effective search limits. In this longer trial, generated AVX-512 averaged 9.77 million assignments/s. The short fixed-work rates above describe isolated intervals.
+All 48 fresh cold trials verified. At 26 bits the two-group precompiled block also verified, with a slower 1.980 s median. The public 29-bit development probe verified with generated AVX-512 in 52.030 s after 506,952,192 assignments. The interpreter and generated AVX2 timed out at 75 s after examining fewer assignments within the same 56.19-second packed limit. In this longer trial, generated AVX-512 averaged 9.77 million assignments/s. The short fixed-work rates above describe isolated intervals.
 
 ```bash
 python3 tools/bench/frobenius_intervals.py results/post-release/m49-repeat \
@@ -231,7 +231,7 @@ Cold trial rows are in `results/post-release/m49-cold.csv`. The final runtime ex
 
 The final implementation reproduced the fixed-work comparison on all 60 release verification trials. On the same 26-bit interval, automatic mode selected generated AVX-512, generated AVX2 when AVX-512 was disabled, and the portable interpreter when explicitly requested. The four routes matched the same nonempty fingerprint. Automatic mode chose the ordinary interpreter on the 8-bit case. Both full CTest presets passed all 12 targets. The final M49 Release SHA-256 was `81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d`.
 
-## M50 · Frozen confirmation
+## M50 · Frozen confirmation · Adopted
 
 The frozen candidate was built from `93b0b921abf563e179bf41541880e24794403acd` with GCC 16.2.1 and the pinned Release and sanitizer CaDiCaL libraries. The reference is the published `748a9e3` solver. Clean Release and Debug builds passed all 12 CTest targets under the default ASan/UBSan settings. The [freeze record](freeze.json) pins both executable hashes, the Debug executable, the five input manifests, solver and checker caps, affinity, and the two candidate profiles.
 
@@ -262,12 +262,117 @@ bash tools/bench/post_release_campaign.sh competition
 
 ### Holdouts and historical regressions
 
-The new holdout evaluation used one trial per representation and per frozen SHA profile. The candidate verified 24/25 representations and at least one representation of all nine source tasks. It verified every representation of eight tasks. The public Release verified 22/25 representations, at least one of eight tasks and every representation of seven tasks. The candidate newly verified both encodings of the 27-bit task. Both profiles timed out on the shuffled 22-bit CNF. Among the 22 jointly verified cases, the candidate won 18 and had a median solver speedup of 1.655×. The independent adder UNSAT proof verified with both profiles.
+The new holdout evaluation used one trial per representation and per frozen SHA profile. The candidate verified 24/25 representations and at least one representation of all nine source tasks. It verified every representation of eight tasks. The public Release verified 22/25 representations, at least one of eight tasks and every representation of seven tasks. The candidate newly verified both encodings of the 27-bit task. Both profiles timed out on the shuffled 22-bit CNF. The prefix sample on that encoding left recovery disabled in both runs. Among the 22 jointly verified cases, the candidate won 18 and had a median solver speedup of 1.655×. The independent adder UNSAT proof verified with both profiles.
 
-The candidate verified all 18 historical representations and every representation of their six source tasks. The Release verified 17/18 and every representation of five tasks. The recovered early permuted 21-bit CNF accounts for the difference. The candidate won all 17 jointly verified cases, with a paired solver median speedup of 1.681×.
+The candidate verified all 18 historical representations and every representation of their six source tasks. The Release verified 17/18 and every representation of five tasks. The recovered early permuted 21-bit CNF accounts for the difference. The candidate won all 17 jointly verified cases, with a paired solver median speedup of 1.681×. [Holdout and historical trial rows](holdout-trials.csv)
 
 ### General CNF budget
 
-The first mixed comparison deliberately applied the SHA frontier budget across the suite. Both profiles verified 29/30 cases. The frontier setting increased the PAR-2 sum from 66.935 to 89.289 seconds. On `sha256_16r_k32`, the Release skipped packed evaluation and verified in 40.35 ms. The candidate examined 908 million assignments for 22.49 seconds, then used about 2.2 ms of backend search. Recovery had identified 7,406 gates and the large-circuit code generator was inactive.
+The first mixed comparison deliberately applied the SHA frontier budget across the suite. Both profiles verified 29/30 cases. The frontier setting increased the PAR-2 sum from 66.935 to 89.289 seconds. On `sha256_16r_k32`, the Release skipped packed evaluation and verified in 40.35 ms. The candidate examined 908 million assignments for 22.49 seconds, then used about 2.2 ms of backend search. Recovery had identified 7,406 gates and the large-circuit code generator was inactive. In three paired same-binary repeats on CPU 4, removing the frontier override restored a 35.69 ms median, versus 22.522 s with the override. All six models verified.
 
 The [general profile record](freeze-general.json) pins the same candidate executable and its ordinary support and budget limits for the mixed repeat and SAT Competition cases. SHA and the one-time protected holdout evaluation retain the earlier frontier settings. The frontier mixed pilot and its original proof records are preserved separately.
+
+In the matched 30-case repeat, both the Release and general candidate verified 29/30, with 19 SAT witnesses and 10 independent UNSAT proofs each. Only the 64-round 16-bit SHA UNSAT case timed out for both. The PAR-2 sums were 66.923 s for the Release and 66.792 s for the candidate. The general candidate verified the 16-round 32-bit case in 33.70 ms. Across the 29 shared results, the paired median solver speedup was 1.015×. The medians for the original-input check were 37.81 and 37.52 ms, respectively. [Matched public and mixed trial rows](public-trials.csv)
+
+### Public SHA ladders
+
+With the 300-second cap and three-timeout stopping rule, the candidate verified 31/32 CNFs. The Release verified 26/32, timed out on widths 27–29 and skipped 30–32. The candidate attempted every width, timed out only at 32, and won all 26 jointly verified cases with a paired median speedup of 1.635×. The summed CNF PAR-2 scores were 3,619.027 seconds for the Release and 770.209 for the candidate. The 32-bit candidate searched 584,799,232 assignments during its 60-second packed stage and then entered the complete backend.
+
+| Unknown bits | Release CNF, Ryzen 5 7600 (s) | Candidate CNF, Ryzen 5 7600 (s) | Frobenius CNF, Ryzen 9 5950X (s) |
+|---:|---:|---:|---:|
+| 12 | 0.110 | 0.069 | 0.043 |
+| 26 | 11.235 | 3.880 | 2.360 |
+| 27 | Timeout | 10.777 | 3.980 |
+| 28 | Timeout | 24.635 | 7.010 |
+| 29 | Timeout | 51.837 | 15.920 |
+| 30 | Skipped | 36.648 | 33.320 |
+| 31 | Skipped | 38.059 | 60.890 |
+| 32 | Skipped | Timeout | 106.620 |
+
+The Frobenius values are the author's measurements on a Ryzen 9 5950X, using the pinned benchmark revision. The local Release and candidate use the same Ryzen 5 7600 core and identical input bytes. [Published reference table](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)
+
+The candidate verified 29/32 direct AIGs, compared with 26/32 for the Release. The candidate verified widths 27, 28 and 30 and timed out at 29, 31 and 32. The Release timed out at 27–29 and skipped 30–32. The candidate was faster on all 26 jointly verified inputs in this run, with a paired median speedup of 6.455×. The two measurements at 22 bits were within 0.1%. Summed AIG PAR-2 was 3,620.606 seconds for the Release and 1,918.720 for the candidate.
+
+| Unknown bits | Release AIG, Ryzen 5 7600 (s) | Candidate AIG, Ryzen 5 7600 (s) | Frobenius AIG, Ryzen 9 5950X (s) |
+|---:|---:|---:|---:|
+| 12 | 0.198 | 0.0168 | 0.020 |
+| 26 | 10.691 | 4.254 | 2.310 |
+| 27 | Timeout | 20.111 | 4.020 |
+| 28 | Timeout | 30.742 | 8.230 |
+| 29 | Timeout | Timeout | 17.520 |
+| 30 | Skipped | 57.248 | 30.760 |
+| 31 | Skipped | Timeout | 46.230 |
+| 32 | Skipped | Timeout | 87.160 |
+
+The 29-, 30- and 31-bit AIGs share the same planted assignment position. In the recorded trials the 29- and 31-bit cases exhausted the 60-second packed budget after about 319 and 327 million assignments. The 30-bit case sustained enough throughput to reach the witness at about 507 million assignments. The figure preserves the gap in verified results.
+
+### Checked time and memory
+
+The medians below use each profile's verified trials. The paired speedups above use only inputs verified by both profiles. Solver, checker and total wall time are measured separately, so their medians need not add up. Peak RSS is for the solver process.
+
+| Suite | Profile | Solver (s) | Checker (s) | Total (s) | Peak RSS (KiB) |
+|---|---|---:|---:|---:|---:|
+| Public SHA CNF | Release | 0.1140 | 0.4527 | 0.5700 | 31,812 |
+| Public SHA CNF | Candidate | 0.0753 | 0.4529 | 0.5355 | 28,016 |
+| Public SHA AIG | Release | 0.2026 | 0.3457 | 0.5472 | 59,348 |
+| Public SHA AIG | Candidate | 0.0394 | 0.3460 | 0.3855 | 39,152 |
+| Mixed CNF | Release | 0.0067 | 0.0378 | 0.0497 | 14,808 |
+| Mixed CNF | Candidate | 0.0068 | 0.0375 | 0.0482 | 14,804 |
+| New holdouts | Release | 0.1709 | 0.3572 | 0.5746 | 33,106 |
+| New holdouts | Candidate | 0.0804 | 0.3603 | 0.5307 | 28,336 |
+| Historical regressions | Release | 0.8840 | 0.4687 | 1.2421 | 30,944 |
+| Historical regressions | Candidate | 0.6298 | 0.4626 | 1.0829 | 30,298 |
+
+### SAT Competition cases
+
+The 24 original [M20 cases](../performance/m20-confirmation.json) ran with a 300-second solver limit, a separate 300-second checker limit, and a 1 GiB proof-file cap. Each release/candidate pair used the same DIMACS bytes, proof configuration and pinned physical core. Six distinct physical cores processed separate pairs, with variant order rotated.
+
+| Profile | Verified | Solver timeouts | Proof-file limits | Checker timeouts | PAR-2 sum (s) |
+|---|---:|---:|---:|---:|---:|
+| Release | 10/24 | 5 | 9 | 0 | 8,948.038 |
+| Candidate | 10/24 | 5 | 9 | 0 | 8,925.027 |
+
+Both profiles verified the same seven SAT instances and three UNSAT instances. The original-input checkers accepted every submitted witness, and independent proof checkers accepted all six UNSAT certificates. The trial audit checked all 48 formula and executable identities and the hashes of the six retained certificates. Both profiles reached exactly 1,073,741,824 proof bytes on cases 030, 039, 057, 082, 112, 140, 174, 279 and 381, and reached the solver time limit on cases 009, 060, 067, 139 and 148. [Competition trial rows](competition-trials.csv)
+
+| Profile | Median solver (s) | Median checker (s) | Median total (s) | Median peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Release | 21.1138 | 0.3989 | 33.5731 | 35,800 |
+| Candidate | 20.9703 | 0.2672 | 33.5067 | 35,870 |
+
+The paired median solver speedup was 1.001×. Case 029 was the largest gain, from 245.18 to 220.42 seconds. Case 218 was the largest slowdown, about 1.4%. The broader sample had identical verified coverage and essentially unchanged median paired solver time.
+
+### Local Kissat and CryptoMiniSat comparison
+
+Three fresh rotated repeats used identical CNFs, one Ryzen 5 7600 core and the 300-second cap. All 24 answers verified both the original CNF and the SHA digest. The full chart uses the archived 32-case and mixed-suite Kissat and CryptoMiniSat series on the same host and logical CPU. [Fresh comparison rows](comparator-trials.csv) · [Archived Ryzen report](../frobenius/ryzen7600.md)
+
+| Public CNF | Release median (s) | Candidate median (s) | Kissat 4.0.4 median (s) | CryptoMiniSat 5.18.0 median (s) |
+|---|---:|---:|---:|---:|
+| 4 bits | 0.107817 | 0.067265 | 0.235916 | 8.627655 |
+| 8 bits | 0.109228 | 0.066883 | 0.598164 | 46.253752 |
+
+The fresh Kissat binary SHA-256 was `e658ce25335648bf48f86cea7bedea27652c1182f2409b882204e0de2f96111a`. The CryptoMiniSat binary SHA-256 was `1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d`.
+
+The English overview uses the latest matched mixed result, the frozen public SHA ladders, and the pinned local and published comparison series. [PNG](ryzen7600-post-release.png) · [SVG](ryzen7600-post-release.svg)
+
+```bash
+figure=benchmarks/post-release/ryzen7600-post-release
+python3 tools/bench/ryzen_benchmark_chart.py "$figure.svg" --post-release benchmarks/post-release/public-trials.csv
+rsvg-convert --width 2712 --output "$figure.png" "$figure.svg"
+```
+
+### Candidate and rollback
+
+The candidate is on `codex/post-release-performance`. The [candidate freeze](freeze.json) pins the exact source revision and binary. Return to `748a9e3` for the published solver or use the preceding source revision to isolate any individual change.
+
+| Milestone | Decision | Change | Previous source |
+|---|---|---|---|
+| M43 | Adopted | `50c91b3` | `748a9e3` |
+| M44 | Adopted | `37020e7` | `50c91b3` |
+| M45 | Opt-in | `7148424` | `37020e7` |
+| M46 | Opt-in | `88e2d9b` | `7148424` |
+| M47 | Opt-in | `9d5b41c` | `88e2d9b` |
+| M48 | Opt-in | `6b2e5be` | `cd3d8a2` |
+| M49 | Opt-in | `d793bcf` | `6b2e5be` |
+| M50 | Adopted | `a44eecc`, `161a8b6` | `93b0b92` |
+
+The next performance experiment should measure equally sized fixed-work intervals throughout several 29–32-bit searches. Compare the generated and interpreted kernels on each interval, with instruction-cache misses, generated code size and effective core frequency. This can explain why long runs fall below the short-interval throughput and why the 29- and 31-bit AIGs ran slower than the 30-bit AIG at the same witness position. Use those measurements to test a SHA-specific time allowance with a preserved fallback reserve. The mixed-suite pilot already measured the cost of applying the larger allowance broadly.
