@@ -100,7 +100,7 @@ struct PackedStats {
     std::size_t words_per_batch = 0;
     std::size_t assignments = 0;
     std::uint64_t node_visits = 0;
-    std::size_t scratch_slots = 0;
+    std::size_t scratch_slots = 0, scratch_mod64 = 0;
     std::size_t plan_gates = 0, fused_majority = 0, fused_parity3 = 0;
     std::size_t generated_bytes = 0;
     double codegen_seconds = 0;

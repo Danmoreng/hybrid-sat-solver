@@ -29,7 +29,7 @@ public:
     ~GeneratedCode();
 
     std::size_t build(std::span<const Instruction> instructions, PackedCodegen mode);
-    void evaluate(std::span<std::array<std::uint64_t, 8>> values) const;
+    void evaluate(std::uint64_t* scratch) const;
 
 private:
     bool full_width_ = false;

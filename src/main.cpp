@@ -107,6 +107,7 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " support=" << stats.support << " free_inputs=" << stats.free_inputs
               << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
               << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+              << " scratch_mod64=" << stats.scratch_mod64
               << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
               << " fused_xor3=" << stats.fused_parity3
               << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds

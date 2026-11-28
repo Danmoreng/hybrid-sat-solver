@@ -165,9 +165,8 @@ std::size_t GeneratedCode::build(std::span<const Instruction> instructions, Pack
     return bytes_;
 }
 
-void GeneratedCode::evaluate(std::span<std::array<std::uint64_t, 8>> values) const {
+void GeneratedCode::evaluate(std::uint64_t* scratch) const {
     using VectorFn = void (*)(std::uint64_t*);
-    auto* scratch = values.front().data();
     for (const auto entry : entries_) {
         const auto run = reinterpret_cast<VectorFn>(code_ + entry);
         run(scratch);

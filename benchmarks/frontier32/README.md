@@ -64,3 +64,22 @@ The tested code is `1389f3c`, Release SHA-256 `efc662f31faeb646740967938c5a03f17
 AIG 32 timed out in both budget modes. The forecast run reached 2,171,425,792 assignments at 7.63 M/s and the fixed run reached 2,173,437,440 at 7.64 M/s. Both used about 284.94 packed seconds before fallback. About 9.32 M/s is required at that allowance, roughly 22% more throughput. The 2-second caller control entered fallback at 0.063 seconds with zero assignments.
 
 All 18 mixed controls verified, including six independent Tseitin UNSAT checks. With the frontier explicitly requested on the 16-round 32-bit SHA control, the median remained 34.09 ms versus 34.89 ms for the general profile. Both AIG 29 and 31 and CNF 32 reproduced with the caller-aware budget. The unresolved AIG 32 case motivates the scratch and plan experiments. [Caller-budget and scoping trial records](m52-frontier-trials.csv)
+
+## M53 · Aligned wide scratch · Adopted
+
+Each wide block now has a 64-byte size and alignment, verified at compile time. Its words retain their layout and ordinary object lifetime. The aligned Release executable is SHA-256 `055ee14a22dfbfb19f8bd9fa640544e1854dd985699a626a5b36ed03fdd68094`. The circuit tests passed with portable, AVX2, AVX-512 and disabled-ISA paths.
+
+The isolated allocation probe used one executable with ordinary, forced aligned and forced 32-byte-offset allocations. All 42 fingerprints matched within their format and interval, including the nonempty control. The rates below are millions of assignments per second. [Same-binary alignment trials](m53-alignment-trials.csv)
+
+| Format and window | Ordinary (offset) | Forced aligned (offset 0) | Forced offset 32 |
+|---|---:|---:|---:|
+| CNF 8M, medians of six | 16.585 (0) | 16.362 | 13.994 |
+| CNF 128M | 16.959 (0) | 16.205 | 13.824 |
+| AIG 8M, medians of six | 7.890 (32) | 9.007 | 7.878 |
+| AIG 128M | 7.865 (32) | 8.722 | 7.532 |
+
+The AIG alignment improvement was 1.145× in paired 8M windows, with all six comparisons favoring alignment. For CNF, the ordinary allocator already returned offset zero. The controlled offset-32 comparison confirmed an alignment benefit of 1.185× on the same binary. A separate 128M interval with the production aligned executable sustained 8.96 M/s on AIG 32 and logged coarse progress. These rates leave the full AIG trial close to the 285-second allowance.
+
+The full aligned AIG 32 trial evaluated 2,495,521,792 assignments at 8.77 M/s and entered fallback at 285.000 seconds. It timed out at the outer limit, about 159 million assignments short of the witness. Reaching the witness at the same allowance requires about 6.2% more throughput. [Full aligned trial](m53-full-trial.csv)
+
+An independent PMU diagnostic used the available per-task Linux counters on two matching 32M windows. The reference and aligned binaries had essentially the same retired instructions per assignment in each format, about 673 for AIG and 362 for CNF. The scaled AIG L1 instruction-cache misses per assignment changed from 0.656 to 0.361, while instruction TLB misses changed from 0.171 to 0.332. The counters ran during roughly 75% of the measured time. This single process pair highlights sensitivity to code and data layout. The controlled scratch comparison above isolates the alignment effect.

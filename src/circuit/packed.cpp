@@ -117,7 +117,9 @@ constexpr std::uint64_t low_mask(std::size_t count) {
 }
 
 template<std::size_t words>
-using Block = std::array<std::uint64_t, words>;
+struct alignas(words * sizeof(std::uint64_t)) Block : std::array<std::uint64_t, words> {};
+
+static_assert(sizeof(Block<8>) == 64 && alignof(Block<8>) == 64);
 
 template<std::size_t words>
 void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array<Signal, 3> pins, Op op) {
@@ -486,6 +488,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const Signal root = materialize ? plan.root : graph.outputs.front();
     stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
     std::vector<Block<words>> values(stats.scratch_slots);
+    stats.scratch_mod64 = reinterpret_cast<std::uintptr_t>(values.data()) % 64;
     for (std::size_t i = 0; i < model.size(); ++i) values[i + 1].fill(-std::uint64_t(model[i] > 0));
     for (std::size_t i = 0; i < std::min(free.size(), columns.size()); ++i) {
         values[free[i] + 1].fill(columns[i]);
@@ -526,7 +529,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             };
 #ifdef CIRCUIT_PACKED_CODEGEN
             if (stats.generated_bytes) {
-                generated.evaluate(values);
+                generated.evaluate(values.front().data());
             } else
 #endif
             if (fused.empty()) {
