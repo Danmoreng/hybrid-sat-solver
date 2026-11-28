@@ -54,6 +54,7 @@ constexpr auto usage =
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
+    "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
     "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
@@ -182,6 +183,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         bool counting = true;
         bool input_cubes = false;
         auto recovery_index = circuit::RecoveryIndex::separate;
+        auto recovery_detection = policy::RecoveryDetection::sampled;
         std::optional<bool> cnf_arithmetic;
         auto share = GateSharing::off;
         auto recovery = circuit::Recovery::wide;
@@ -200,6 +202,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (match == names.end()) throw std::runtime_error("unknown CNF gate recovery mode");
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
                 explicit_recovery = true;
+            } else if (token.starts_with("--cnf-recovery-detection=")) {
+                constexpr std::array names{"prefix", "shape", "sampled"};
+                const auto match = std::ranges::find(names, token.substr(token.find('=') + 1));
+                if (match == names.end()) throw std::runtime_error("unknown CNF recovery detection mode");
+                recovery_detection = static_cast<policy::RecoveryDetection>(match - names.begin());
             } else if (token.starts_with("--cnf-recovery-index=")) {
                 constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared", "compact"};
                 const auto found = std::ranges::find(modes, token.substr(21));
@@ -755,7 +762,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             if (!sampled || (selection != policy::Mode::adaptive && selection != policy::Mode::adaptive_pivot)) {
                 sampled = policy::select(policy::Mode::adaptive_pivot, original);
             }
-            frobenius_plan = policy::plan_frobenius(frobenius, original, *sampled);
+            const auto detection_start = Clock::now();
+            frobenius_plan = policy::plan_frobenius(frobenius, original, *sampled,
+                explicit_recovery ? policy::RecoveryDetection::prefix : recovery_detection);
+            const auto detection_seconds = std::chrono::duration<double>(Clock::now() - detection_start).count();
             if (!explicit_recovery && frobenius_plan.recover) recovery = circuit::Recovery::large;
             if (!explicit_affine && frobenius_plan.affine) options.affine = parity::AffineMode::sparse;
             if (!explicit_graph && frobenius_plan.parity_graph && !(options.proof && proof_format == "drat")) {
@@ -768,6 +778,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " parity_graph=" << options.degree_two
                       << " miter=" << (allow_arithmetic && cnf_arithmetic.value_or(frobenius_plan.miter))
                       << " sampled=" << sampled->sampled_clauses << " covered=" << sampled->covered_clauses << '\n';
+            const auto& scan = frobenius_plan.scan;
+            if (scan.reason != std::string_view("not_scanned")) {
+                std::cerr << "c recovery_detection reason=" << scan.reason << " seconds=" << detection_seconds
+                          << " clauses=" << scan.clauses << " units=" << scan.units << " binaries=" << scan.binaries
+                          << " long_clauses=" << scan.long_clauses << " supports=" << scan.supports
+                          << " parity3=" << scan.parity3 << " parity4=" << scan.parity4
+                          << " complementary=" << scan.complementary << '\n';
+            }
         }
         const bool arithmetic_miter = allow_arithmetic && cnf_arithmetic.value_or(frobenius_plan.miter);
         const auto bind_start = std::chrono::steady_clock::now();

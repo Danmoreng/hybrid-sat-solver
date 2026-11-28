@@ -2,6 +2,7 @@
 import argparse
 from itertools import product
 from pathlib import Path
+from random import Random
 import sys
 import tempfile
 
@@ -50,6 +51,43 @@ def progress_profiles(exe, source, proof, check):
     assert "walk=0" in result.stderr
     result = run([*base, "--progress=legacy", source], {10})
     assert "progress_stats" not in result.stderr
+
+
+def recovery_detection(exe, source):
+    prefix = [(False, [-1])] + [(False, [-1, -2])] * 1024
+    triples = [row for output in range(4, 2800) for row in parity([1, 2, output], False)]
+    quads = [row for output in range(2800, 4200) for row in parity([1, 2, 3, output], False)]
+    command = [exe, "--frobenius=ryzen", "--cnf-recovery-index=compact"]
+    sampled = [*command, "--cnf-recovery-detection=sampled"]
+    query(source, 5000, prefix + triples + quads)
+    baseline = run([*command, "--cnf-recovery-detection=prefix", source], {10})
+    assert "frobenius_stats recover=0" in baseline.stderr and "recovery_detection" not in baseline.stderr
+
+    def signal(result):
+        row, = (line for line in result.stderr.splitlines() if line.startswith("c recovery_detection "))
+        fields = dict(item.split("=", 1) for item in row.split()[2:])
+        fields.pop("seconds")
+        return fields
+
+    detected = run([*sampled, source], {10})
+    fields = signal(detected)
+    assert "frobenius_stats recover=1" in detected.stderr
+    assert fields["reason"] == "sampled_parity" and int(fields["parity3"]) > 0 and int(fields["parity4"]) > 0
+    reordered = [(native, clause[::-1]) for native, clause in triples + quads]
+    Random(221927).shuffle(reordered)
+    query(source, 5000, prefix + reordered)
+    assert signal(run([*sampled, source], {10})) == fields
+    override = run([*sampled, "--cnf-circuit=off", source], {10})
+    assert "frobenius_stats recover=0" in override.stderr and "recovery_detection" not in override.stderr
+
+    weak = [(False, clause) for output in range(4, 4200)
+            for clause in ((-1, 2, output), (1, -2, -output))] * 2
+    query(source, 5000, prefix + weak)
+    ordinary = run([*sampled, source], {10})
+    weak_fields = signal(ordinary)
+    assert "frobenius_stats recover=0" in ordinary.stderr
+    assert weak_fields["reason"] == "pattern_miss" and int(weak_fields["complementary"]) > 0
+    assert weak_fields["parity3"] == weak_fields["parity4"] == "0"
 
 
 def main():
@@ -123,6 +161,7 @@ def main():
         assert b"hybrid-xlrup 2 " in proof.read_bytes()
         run([*check, "--native-xor"], {0})
         progress_profiles(exe, source, proof, check)
+        recovery_detection(exe, source)
     print("Policy coverage, native decisions, overrides and independent proofs passed.")
 
 
