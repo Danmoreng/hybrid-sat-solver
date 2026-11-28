@@ -143,3 +143,70 @@ With the frontier and fusion explicitly selected, the adopted automatic crossove
 The cold, original-input 32-bit runs verified in 146.271 s for CNF and 151.811 s for AIG, from 165.731 and 161.752 s at the complete checkpoint. Independent checks took 0.460 and 0.354 s. The generator avoided 21,622 loads and 771 stores per CNF evaluation group, and 21,509 loads and 741 stores per AIG group. Schedule tests checked the portable fallback, partial intervals and the first witness when two assignments satisfy the query. [Cold 32-bit confirmations](m55-cold-trials.csv)
 
 A separate 32M-window PMU diagnostic matched output fingerprints across the full grouped function, its 512-operation/two-group tiled variant and locality plus forwarding. In CNF, instructions per assignment were 365.13, 365.12 and 318.74 respectively. The corresponding AIG values were 371.69, 373.28 and 327.16. The generic L1 data-read miss counter per assignment rose from 25.35 to 53.40 under CNF tiling and from 25.70 to 52.99 under AIG tiling. Locality plus forwarding reduced the counts to 21.49 and 19.27. These process-level sampled counters support the fixed-work observations.
+
+## M56 · Final frozen validation
+
+The final solver source is `99ef45f8b37821f4828ada377da8795f6c08a561`. Clean Release and ASan/UBSan builds each passed all 12 CTest targets. The [freeze](freeze.json) records the single Release executable, the sanitizer executable, compiler, dependencies, input manifests, exact profile arguments and CPU affinity. The two SHA profiles use the caller-aware frontier limit, and the mixed and competition suites use the general profile.
+
+```bash
+# Prepare the original corpus and local checkers using the M50 reproduction guide.
+# Run either format from the root of a checkout with the Release solver built.
+taskset -c 5 python3 tools/bench/frobenius.py run cnf results/frontier32/replay-cnf {1..32} --cpu 5 --timeout 300 --stop 0 --repetitions 1 --variant 'candidate candidate --frobenius=ryzen --cnf-recovery-index=compact --packed-fuse=both --packed-max-free=32 --packed-frontier --packed-codegen=auto --packed-order=locality --packed-codegen-forward --packed-wall-ms=300000'
+taskset -c 5 python3 tools/bench/frobenius.py run aig results/frontier32/replay-aig {1..32} --cpu 5 --timeout 300 --stop 0 --repetitions 1 --variant 'candidate candidate --frobenius=ryzen --copt=auto --packed-aig-fuse=both --packed-max-free=32 --packed-frontier --packed-codegen=auto --packed-order=locality --packed-codegen-forward --packed-wall-ms=300000'
+python3 tools/bench/frobenius.py export results/frontier32/replay.csv results/frontier32/replay-{cnf,aig}
+python3 tools/bench/frontier32_audit.py results/frontier32/replay.csv
+```
+
+The audit requires one binary across both format ladders. Use `--freeze benchmarks/frontier32/freeze.json` when replaying with the exact archived executable to verify its binary hash and both argument lists.
+
+The README figure compares the final matched runs with M50, the public release, Kissat, CryptoMiniSat and the published Frobenius reference. [PNG](ryzen7600-frontier.png) · [SVG](ryzen7600-frontier.svg)
+
+```bash
+figure=benchmarks/frontier32/ryzen7600-frontier
+python3 tools/bench/ryzen_benchmark_chart.py "$figure.svg" --frontier benchmarks/frontier32
+rsvg-convert --width 2712 --output "$figure.png" "$figure.svg"
+```
+
+### Public 300-second ladder
+
+The final frozen binary verified every original format/width identity. All 64 trials ran as fresh processes on CPU 5. The audit verified the input hashes, one executable and both frozen option lists. Every answer passed the original-input check and the independent SHA-256 digest computation. [All 64 checked rows](public-trials.csv)
+
+| Format | M50 coverage | First checkpoint coverage | Final coverage | Checkpoint solver sum (s) | Final solver sum (s) |
+|---|---:|---:|---:|---:|---:|
+| CNF | 31/32 | 32/32 | 32/32 | 290.609 | 255.175 |
+| AIG | 29/32 | 32/32 | 32/32 | 282.991 | 254.162 |
+
+Both complete runs solved every case, so the solver sums are also their PAR-2 sums. The final sum improved 12.2% for CNF and 10.2% for AIG. The final profile generated code at CNF 18 and AIG 20, with generation inactive at 12 bits in both formats.
+
+| Final format | Median solver (s) | Median checker (s) | Median total (s) | Median solver peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| CNF | 0.0788 | 0.4536 | 0.5359 | 28,076 |
+| AIG | 0.0584 | 0.3482 | 0.4089 | 39,096 |
+
+| 32-bit case | Solver (s) | Independent check (s) | Combined (s) | Generated rate (M/s) | Published Frobenius reference (s) |
+|---|---:|---:|---:|---:|---:|
+| CNF | 149.071 | 0.458 | 149.529 | 17.879 | 106.620 |
+| AIG | 144.690 | 0.351 | 145.041 | 18.425 | 87.160 |
+
+The 32-bit trials both visited 2,654,435,840 assignments. The final AIG ran the same enumeration as the earlier timeout. The CPU and machine differ from Frobenius's published Ryzen 9 5950X measurements. [Pinned Frobenius reference](https://github.com/lukehutch/SAT-benchmarks/blob/96b57c7b7e3ed8261f5b647f6253edf97d0c2528/sha256-64r-nonce-scaling/README.md)
+
+### Repeats of the four former misses
+
+The same binary and per-format arguments verified all eight extra runs. Each solver ran in a fresh process, followed by the independent formula or circuit check and the digest check. [All repetition records](frontier-repeats.csv)
+
+| Case | Full ladder (s) | Additional run 1 (s) | Additional run 2 (s) | Smallest margin to 300 s (s) |
+|---|---:|---:|---:|---:|
+| AIG 29 | 28.518 | 27.741 | 28.779 | 271.221 |
+| AIG 31 | 28.619 | 28.593 | 29.343 | 270.657 |
+| AIG 32 | 144.690 | 150.253 | 153.772 | 146.228 |
+| CNF 32 | 149.071 | 148.074 | 148.198 | 150.929 |
+
+### Mixed SAT and UNSAT regression
+
+The two general profiles verified the same 29/30 inputs, with 19 SAT witnesses and ten independently checked UNSAT proofs each. The 64-round SHA UNSAT control with 16 unknown bits timed out in both profiles. The matched PAR-2 sums were 66.845 s for M50 and 66.811 s for the final solver. Median checked wall time was 49.68 ms for M50 and 48.87 ms for the final solver. [Paired mixed trial rows](mixed-trials.csv)
+
+### Previously opened holdouts
+
+Both profiles verified 24/25 representations of the nine original M50 holdout tasks, with at least one checked representation of every task and full coverage on eight. The shuffled 22-bit CNF reached the 75-second cap in both runs. The solver diagnostics selected `recover=0` on that input. The independent UNSAT proof verified in both profiles.
+
+Both profiles verified all 18 historical representations and all six source tasks. The final solver won all 18 historical pairs, with a median paired solver speedup of 2.251×. A distributed clause sample for the shuffled CNF selector remains a separate experiment with its own controls.

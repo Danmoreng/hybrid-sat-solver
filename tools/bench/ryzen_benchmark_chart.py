@@ -11,6 +11,7 @@ WIDTH, HEIGHT = 1356, 1030
 CARD_WIDTH, CARD_HEIGHT = 644, 389
 INK, MUTED, GRID, PAPER = "#16283f", "#465b73", "#dce5ef", "#f6f8fb"
 BLUE, SLATE, RUST, PURPLE, TEAL = "#125bb8", "#62748b", "#b33e2a", "#7d3b9b", "#00746a"
+GOLD = "#876000"
 
 
 @dataclass(frozen=True)
@@ -179,8 +180,9 @@ class Figure:
                     shift = (peers.index(entry.label) - (len(peers) - 1) / 2) * 6
                     self.mark(px(k) + shift, py(300), "triangle", entry.color,
                               f"{entry.label} · {k} bits · 300 s timeout")
+        legend_top = 328 if len(series) > 4 else 342
         for i, entry in enumerate(series):
-            lx, ly = x + 26 + (i % 2) * 304, y + 342 + (i // 2) * 24
+            lx, ly = x + 26 + (i % 2) * 304, y + legend_top + (i // 2) * 24
             self.line(lx, ly - 5, lx + 28, ly - 5, entry.color, 2, entry.dash)
             self.mark(lx + 14, ly - 5, entry.shape, entry.color)
             self.text(lx + 37, ly, f"{entry.label}  ·  {entry.solved}/32", 14, MUTED)
@@ -218,7 +220,7 @@ class Figure:
         output.write_text("\n".join(self.svg) + "\n", encoding="utf-8")
 
 
-def generate(data, output, post_release=None):
+def generate(data, output, post_release=None, frontier=None):
     frozen = read(data / "ryzen7600-final-trials.csv")
     cms = read(data / "ryzen7600-cryptominisat-full.csv")
     external = read(data / "published-5950x-sha.csv")
@@ -240,6 +242,9 @@ def generate(data, output, post_release=None):
     candidate_label = "Ryzen profile"
     title = "Hybrid SAT Solver benchmarks"
     mixed_series = []
+    prior_cnf, prior_aig = [], []
+    if frontier is not None and post_release is None:
+        post_release = data.parent / "post-release/public-trials.csv"
     if post_release is not None:
         current = read(post_release)
         cnf_base = indexed(current, "cnf", "release", 32, 300)
@@ -257,6 +262,24 @@ def generate(data, output, post_release=None):
         candidate_label = "Post-release candidate"
         title = "Hybrid SAT Solver · Post-release benchmarks"
         mixed_series.append((release_label, SLATE, mixed_base))
+    if frontier is not None:
+        sha_trials = read(frontier / "public-trials.csv")
+        mixed_trials = read(frontier / "mixed-trials.csv")
+        cnf_final = indexed(sha_trials, "cnf", "candidate", 32, 300)
+        aig_final = indexed(sha_trials, "aig", "candidate", 32, 300)
+        mixed_final = indexed(mixed_trials, "mixed", "candidate", 30, 30)
+        mixed_m50 = indexed(mixed_trials, "mixed", "m50", 30, 30)
+        check_inputs(cnf_final, cnf_ryzen)
+        check_inputs(aig_final, aig_ryzen)
+        check_inputs(mixed_final, mixed_m50, mixed_ryzen)
+        require(all(row["event"] == "SOLVED" and float(row["solver_s"]) <= 300
+                    for row in (*cnf_final.values(), *aig_final.values())), "Frontier ladder is incomplete")
+        prior_cnf.append(Series("Post-release M50", GOLD, "ring", ladder(cnf_ryzen), "3 4"))
+        prior_aig.append(Series("Post-release M50 · 7600", GOLD, "ring", ladder(aig_ryzen), "3 4"))
+        cnf_ryzen, aig_ryzen, mixed_ryzen = cnf_final, aig_final, mixed_final
+        mixed_series = [("Post-release M50", GOLD, mixed_m50)]
+        candidate_label = "Current"
+        title = "Hybrid SAT Solver · 32/32 SHA frontier"
 
     fig = Figure()
     fig.text(26, 62, title, 43, bold=True)
@@ -264,6 +287,7 @@ def generate(data, output, post_release=None):
     fig.text(1328, 99, "Single-core wall time · SHA plots use a log scale", 16, MUTED, anchor="end")
     fig.runtime_panel(24, 146, "SHA-256 CNF · Local", "Ryzen 5 7600  ·  Identical CNFs  ·  300 s per case", [
         Series(release_label, SLATE, "ring", ladder(cnf_base), "5 5"),
+        *prior_cnf,
         Series(candidate_label, BLUE, "circle", ladder(cnf_ryzen)),
         Series("Kissat 4.0.4", RUST, "square", ladder(cnf_kissat)),
         Series("CryptoMiniSat 5.18.0", PURPLE, "diamond", ladder(cnf_cms)),
@@ -275,6 +299,7 @@ def generate(data, output, post_release=None):
     ])
     fig.runtime_panel(24, 554, "SHA-256 AIG · Both hosts", "Direct AIG input  ·  Hardware shown in legend  ·  300 s per case", [
         Series(release_aig_label, SLATE, "ring", ladder(aig_base), "5 5"),
+        *prior_aig,
         Series("Frobenius 1C · 5950X", TEAL, "hexagon", reference_ladder(external, "frobenius_aig_s")),
         Series(f"{candidate_label} · 7600", BLUE, "circle", ladder(aig_ryzen)),
     ])
@@ -296,8 +321,9 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--data", type=Path, default=DATA)
     parser.add_argument("--post-release", type=Path, help="matched public-release and candidate trial CSV")
+    parser.add_argument("--frontier", type=Path, help="directory with the final public and mixed trial CSVs")
     args = parser.parse_args()
-    generate(args.data, args.output, args.post_release)
+    generate(args.data, args.output, args.post_release, args.frontier)
 
 
 if __name__ == "__main__":

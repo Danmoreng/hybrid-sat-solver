@@ -4,13 +4,13 @@ The C++20 solver reads plain DIMACS CNF, calls pinned CaDiCaL and prints standar
 
 ## Benchmarks
 
-The post-release benchmarks compare the opt-in Ryzen profile with public release `748a9e3`, Kissat 4.0.4, and CryptoMiniSat 5.18.0. Local comparisons use one Ryzen 5 7600 core and identical inputs. The published Frobenius measurements use a Ryzen 9 5950X.
+The opt-in frontier profile verified **32/32 SHA-256 CNFs and 32/32 direct AIGs** on one Ryzen 5 7600 core. The 32-bit solver times were 149.07 seconds for CNF and 144.69 seconds for AIG. Independent checks verified each original input and SHA-256 digest.
 
-[![Four benchmark panels showing local SHA-256 CNF times, published CNF times, AIG times on both hosts, and verified outcomes on the mixed SAT/UNSAT suite](benchmarks/post-release/ryzen7600-post-release.png)](benchmarks/post-release/ryzen7600-post-release.svg)
+[![Four benchmark panels showing the current 32/32 SHA-256 CNF and AIG ladders, earlier Hybrid SAT Solver versions, Kissat, CryptoMiniSat, Frobenius, and the mixed SAT/UNSAT suite](benchmarks/frontier32/ryzen7600-frontier.png)](benchmarks/frontier32/ryzen7600-frontier.svg)
 
-The candidate verified 31/32 SHA-256 CNFs, 29/32 SHA-256 AIGs, and 29/30 mixed CNFs. The public release verified 26/32 in each SHA format and 29/30 on the mixed suite.
+Local comparisons use identical inputs on the Ryzen 5 7600. The published Frobenius measurements use a Ryzen 9 5950X. The final solver and the preceding M50 profile verified the same 29 of 30 inputs on the mixed CNF suite.
 
-[Post-release report and reproduction commands](benchmarks/post-release/README.md) · [Public and mixed trial rows](benchmarks/post-release/public-trials.csv) · [Archived Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Original Intel measurements](benchmarks/frobenius/final.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
+[Frontier results and reproduction commands](benchmarks/frontier32/README.md) · [All 64 SHA trial rows](benchmarks/frontier32/public-trials.csv) · [Post-release M50 report](benchmarks/post-release/README.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
 
 ## Build and test
 
