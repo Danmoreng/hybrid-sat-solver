@@ -9,7 +9,7 @@ enum class EvalOp {
     conjunction = static_cast<int>(Op::conjunction),
     parity = static_cast<int>(Op::parity),
     select = static_cast<int>(Op::select),
-    majority, parity3,
+    majority, parity3, lut3,
 };
 
 struct Instruction {
@@ -17,6 +17,8 @@ struct Instruction {
     Signal output;
     std::array<Signal, 3> args;
     bool dies_at_next_instruction = false;
+    // Generic LUT rows use the first plan pin as the least significant bit.
+    std::uint8_t truth = 0;
 };
 
 #if defined(__linux__) && defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))

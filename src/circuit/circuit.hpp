@@ -63,7 +63,7 @@ inline constexpr std::array packed_kernel_names{"graph", "compact", "grouped", "
 struct PackedInterval {
     std::size_t begin, count;
 };
-enum class PackedFusion { off, majority, parity3, both };
+enum class PackedFusion { off, majority, parity3, both, select, lut3 };
 enum class PackedCodegen { off, automatic, avx2, avx512 };
 enum class PackedOrder { automatic, grouped, source, locality, reuse };
 
@@ -72,6 +72,9 @@ struct RecoveredTernary {
     std::array<Signal, 3> pins;
     PackedFusion operation;
 };
+
+enum class PackedCutPlanner { rows, lookup, bounded };
+enum class AigLutMode { off, count, select, ternary };
 
 struct PackedPolicy {
     static constexpr std::size_t size_bits = std::numeric_limits<std::size_t>::digits;
@@ -93,6 +96,9 @@ struct PackedPolicy {
     std::size_t codegen_residents = 0;
     std::size_t codegen_bases = 0;
     bool lowest_scratch_slot = false;
+    PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
+    bool profile_cuts = false;
+    AigLutMode aig_luts = AigLutMode::off;
     bool fixed_budget = false;
     bool progress = false;
     bool disable_avx512 = false;
@@ -115,6 +121,10 @@ struct PackedStats {
     std::size_t plan_gates = 0, fused_majority = 0, fused_parity3 = 0;
     std::size_t aig_majority_cuts = 0, aig_parity_cuts = 0, aig_select_cuts = 0, aig_removed_gates = 0;
     double aig_cut_seconds = 0;
+    std::size_t aig_extra_lut_removed = 0, aig_extra_lut_pairs = 0, aig_extra_select_removed = 0;
+    std::size_t aig_luts_applied = 0;
+    std::size_t aig_cut_bound_skips = 0, aig_lift_calls = 0, aig_savings_calls = 0;
+    std::uint64_t aig_lift_sample_ns = 0, aig_savings_sample_ns = 0;
     std::size_t generated_bytes = 0;
     std::size_t forward_loads = 0, forward_stores = 0;
     Avx512CodegenStats avx512_codegen;

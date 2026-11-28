@@ -44,6 +44,8 @@ constexpr auto usage =
     "AVX-512 short displacement experiment: --packed-codegen-bases=0..8\n"
     "Generated plan schedule: --packed-order=auto|grouped|source|locality|reuse [--packed-codegen-forward]\n"
     "Scratch-slot reuse: --packed-slot-reuse=lifo|lowest\n"
+    "Additional AIG cuts: --packed-aig-luts=off|count|select|ternary\n"
+    "AIG cut planner: --packed-cut-planner=rows|lookup|bounded [--packed-cut-profile]\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
     "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
@@ -119,6 +121,14 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " aig_majority_cuts=" << stats.aig_majority_cuts << " aig_parity_cuts=" << stats.aig_parity_cuts
               << " aig_select_cuts=" << stats.aig_select_cuts << " aig_removed_gates=" << stats.aig_removed_gates
               << " aig_cut_seconds=" << stats.aig_cut_seconds
+              << " aig_extra_lut_removed=" << stats.aig_extra_lut_removed
+              << " aig_extra_lut_pairs=" << stats.aig_extra_lut_pairs
+              << " aig_extra_select_removed=" << stats.aig_extra_select_removed
+              << " aig_luts_applied=" << stats.aig_luts_applied
+              << " aig_cut_bound_skips=" << stats.aig_cut_bound_skips
+              << " aig_lift_calls=" << stats.aig_lift_calls << " aig_lift_sample_ns=" << stats.aig_lift_sample_ns
+              << " aig_savings_calls=" << stats.aig_savings_calls
+              << " aig_savings_sample_ns=" << stats.aig_savings_sample_ns
               << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds
               << " forward_loads=" << stats.forward_loads << " forward_stores=" << stats.forward_stores
               << " jit_loads=" << stats.avx512_codegen.loads << " jit_stores=" << stats.avx512_codegen.stores
@@ -288,6 +298,18 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto value = token.substr(token.find('=') + 1);
                 if (value != "lifo" && value != "lowest") throw std::runtime_error("unknown scratch-slot reuse policy");
                 packed_policy.lowest_scratch_slot = value == "lowest";
+            } else if (token.starts_with("--packed-cut-planner=")) {
+                constexpr std::array names{"rows", "lookup", "bounded"};
+                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
+                if (found == names.end()) throw std::runtime_error("unknown AIG cut planner");
+                packed_policy.cut_planner = static_cast<circuit::PackedCutPlanner>(found - names.begin());
+            } else if (token.starts_with("--packed-aig-luts=")) {
+                constexpr std::array names{"off", "count", "select", "ternary"};
+                const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
+                if (found == names.end()) throw std::runtime_error("unknown additional AIG cut mode");
+                packed_policy.aig_luts = static_cast<circuit::AigLutMode>(found - names.begin());
+            } else if (token == "--packed-cut-profile") {
+                packed_policy.profile_cuts = true;
             } else if (token.starts_with("--packed-fuse=") || token.starts_with("--packed-aig-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
                 const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
@@ -475,6 +497,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (packed_policy.fusion != circuit::PackedFusion::off &&
             (!dimacs || (recovery != circuit::Recovery::large && frobenius == policy::FrobeniusMode::off))) {
             throw std::runtime_error("--packed-fuse requires large CNF recovery");
+        }
+        if (packed_policy.aig_luts != circuit::AigLutMode::off &&
+            (!aiger || packed_policy.aig_fusion == circuit::PackedFusion::off)) {
+            throw std::runtime_error("--packed-aig-luts requires direct AIGER input and --packed-aig-fuse");
         }
         if (packed_policy.aig_fusion != circuit::PackedFusion::off && !aiger) {
             throw std::runtime_error("--packed-aig-fuse requires direct AIGER input");

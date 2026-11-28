@@ -110,7 +110,7 @@ struct EvaluationPlan {
 };
 
 EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const RecoveredTernary> fused,
-                         PackedFusion aig_fusion, PackedOrder ordering, bool lowest_slot, PackedStats& stats) {
+                         PackedFusion aig_fusion, PackedOrder ordering, const PackedPolicy& policy, PackedStats& stats) {
     const auto first_gate = graph.inputs + 1;
     std::vector<const RecoveredTernary*> replacement;
     std::vector<bool> omit;
@@ -133,25 +133,32 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
     packed_detail::AigCover aig;
     if (aig_fusion != PackedFusion::off) {
         const auto start = Clock::now();
-        aig = packed_detail::cover_aig(graph, aig_fusion, stats);
+        aig = packed_detail::cover_aig(graph, aig_fusion, policy, stats);
         stats.aig_cut_seconds = std::chrono::duration<double>(Clock::now() - start).count();
     }
-    const auto operation = [&](Signal node) {
+    struct Operation {
+        EvalOp op;
+        std::array<Signal, 3> pins;
+        std::uint8_t truth = 0;
+    };
+    const auto operation = [&](Signal node) -> Operation {
         if (!aig.replacements.empty()) {
             const auto& gate = aig.replacements[node];
+            if (gate.operation == PackedFusion::select) return {EvalOp::select, gate.pins};
+            if (gate.operation == PackedFusion::lut3) return {EvalOp::lut3, gate.pins, gate.truth};
             if (gate.operation != PackedFusion::off) {
                 const auto op = gate.operation == PackedFusion::majority ? EvalOp::majority : EvalOp::parity3;
-                return std::pair{op, gate.pins};
+                return {op, gate.pins};
             }
         }
         if (!replacement.empty()) {
             if (const auto* gate = replacement[node]) {
                 const auto op = gate->operation == PackedFusion::majority ? EvalOp::majority : EvalOp::parity3;
-                return std::pair{op, gate->pins};
+                return {op, gate->pins};
             }
         }
         const auto& [op, pins] = graph.nodes[node];
-        return std::pair{static_cast<EvalOp>(op), pins};
+        return {static_cast<EvalOp>(op), pins};
     };
     std::vector<Signal> order;
     order.reserve(graph.nodes.size() - first_gate);
@@ -160,21 +167,21 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
             order.push_back(static_cast<Signal>(node));
     }
     if (ordering == PackedOrder::locality || ordering == PackedOrder::reuse) {
-        schedule_local(order, graph.nodes.size(), first_gate, [&](Signal node) { return operation(node).second; },
+        schedule_local(order, graph.nodes.size(), first_gate, [&](Signal node) { return operation(node).pins; },
                        ordering == PackedOrder::reuse);
     } else if (ordering == PackedOrder::grouped || (ordering == PackedOrder::automatic && grouped)) {
         std::vector<unsigned> depth(graph.nodes.size());
         for (const Signal node : order) {
-            const auto [a, b, c] = operation(node).second;
+            const auto [a, b, c] = operation(node).pins;
             depth[node] = 1 + std::max({depth[a / 2], depth[b / 2], depth[c / 2]});
         }
         std::ranges::sort(order, {}, [&](Signal node) {
-            return std::tuple{depth[node], operation(node).first, node};
+            return std::tuple{depth[node], operation(node).op, node};
         });
     }
     std::vector<std::size_t> last(graph.nodes.size());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        for (const Signal pin : operation(order[i]).second) last[pin / 2] = i + 1;
+        for (const Signal pin : operation(order[i]).pins) last[pin / 2] = i + 1;
     }
     last[graph.outputs.front() / 2] = order.size() + 1;
     EvaluationPlan plan;
@@ -185,18 +192,18 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
     const auto translate = [&](Signal signal) { return 2 * aliases[signal / 2] + (signal & 1); };
     const auto release_slot = [&](Signal slot) {
         available.push_back(slot);
-        if (lowest_slot) std::push_heap(available.begin(), available.end(), std::greater<>{});
+        if (policy.lowest_scratch_slot) std::push_heap(available.begin(), available.end(), std::greater<>{});
     };
     const auto take_slot = [&]() {
         if (available.empty()) return static_cast<Signal>(plan.slots++);
-        if (lowest_slot) std::pop_heap(available.begin(), available.end(), std::greater<>{});
+        if (policy.lowest_scratch_slot) std::pop_heap(available.begin(), available.end(), std::greater<>{});
         const auto slot = available.back();
         available.pop_back();
         return slot;
     };
     for (std::size_t i = 0; i < order.size(); ++i) {
         const auto node = order[i];
-        const auto [op, args] = operation(node);
+        const auto [op, args, truth] = operation(node);
         const std::array pins{translate(args[0]), translate(args[1]), translate(args[2])};
         for (const Signal pin : args) {
             const auto source = pin / 2;
@@ -207,7 +214,7 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         }
         const auto slot = take_slot();
         aliases[node] = slot;
-        plan.instructions.push_back({op, slot, pins, last[node] == i + 2});
+        plan.instructions.push_back({op, slot, pins, last[node] == i + 2, truth});
         if (!last[node]) release_slot(slot);
     }
     plan.root = translate(graph.outputs.front());
@@ -252,11 +259,28 @@ void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array
     }
 }
 
-template<bool fused, std::size_t words>
+std::uint64_t evaluate_lut3(std::uint8_t truth, std::uint64_t a, std::uint64_t b, std::uint64_t c) {
+    const auto mask = [&](unsigned bit) { return -std::uint64_t((truth >> bit) & 1); };
+    const auto pair = [&](unsigned bit) { return (a & mask(bit + 1)) | (~a & mask(bit)); };
+    const auto half = [&](unsigned bit) { return (b & pair(bit + 2)) | (~b & pair(bit)); };
+    return (c & half(4)) | (~c & half(0));
+}
+
+template<bool fused, bool generic = false, std::size_t words>
 void execute_instruction(std::vector<Block<words>>& values, const Instruction& instruction) {
     const auto op = instruction.op;
     const auto out = instruction.output;
     const auto& pins = instruction.args;
+    if constexpr (generic) {
+        if (op == EvalOp::lut3) {
+            const auto [a, b, c] = pins;
+            for (std::size_t w = 0; w < words; ++w) {
+                values[out][w] = evaluate_lut3(instruction.truth, values[a / 2][w] ^ inverted(a),
+                                               values[b / 2][w] ^ inverted(b), values[c / 2][w] ^ inverted(c));
+            }
+            return;
+        }
+    }
     if constexpr (fused) {
         if (op == EvalOp::majority || op == EvalOp::parity3) {
             const auto [a, b, c] = pins;
@@ -603,25 +627,30 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const auto plan_order = compile_code ? policy.order : PackedOrder::automatic;
     const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty() || compile_code ||
                              aig_fusion != PackedFusion::off;
-    const bool simd = stats.avx2 || stats.avx512;
+    bool simd = stats.avx2 || stats.avx512;
     stats.folded_parity = policy.fold_parity && (stats.avx2 || (stats.avx512 && !narrow_ternary));
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
     if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
-    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, plan_order,
-                                                   policy.lowest_scratch_slot, stats) : EvaluationPlan{};
+    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, plan_order, policy, stats) : EvaluationPlan{};
     if (interval && plan_order != PackedOrder::automatic) measure_reuse(plan, stats);
-    const bool native_ternary_plan = stats.fused_majority || stats.fused_parity3;
+    const bool native_ternary_plan = stats.fused_majority || stats.fused_parity3 || stats.aig_luts_applied;
     stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
     stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
 #ifdef CIRCUIT_PACKED_CODEGEN
     packed_detail::GeneratedCode generated;
-    if (compile_code) {
+    if (compile_code && (codegen == PackedCodegen::avx512 || stats.aig_luts_applied == 0)) {
         const auto code_start = Clock::now();
         stats.generated_bytes = generated.build(plan.instructions, plan.root / 2, codegen, policy, stats);
         stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
     }
 #endif
+    const bool scalar_luts = stats.aig_luts_applied != 0 && !stats.generated_bytes;
+    if (scalar_luts && simd) {
+        stats.avx2 = stats.avx512 = simd = false;
+        stats.isa_fallback = true;
+        kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
+    }
     if (frontier && !stats.generated_bytes && !apply_budget(false)) return std::nullopt;
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
     const Signal root = materialize ? plan.root : graph.outputs.front();
@@ -680,6 +709,8 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         if (!simd && materialize) {
             if (!native_ternary_plan) {
                 for (const auto& instruction : plan.instructions) execute_instruction<false>(values, instruction);
+            } else if (scalar_luts) {
+                for (const auto& instruction : plan.instructions) execute_instruction<true, true>(values, instruction);
             } else {
                 for (const auto& instruction : plan.instructions) execute_instruction<true>(values, instruction);
             }

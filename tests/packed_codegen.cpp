@@ -35,6 +35,15 @@ void interpret(std::span<const Instruction> instructions, Scratch& scratch) {
             case EvalOp::select: out = (a & b) | (~a & c); break;
             case EvalOp::majority: out = (a & b) | (b & c) | (a & c); break;
             case EvalOp::parity3: out = a ^ b ^ c; break;
+            case EvalOp::lut3: {
+                std::uint64_t result = 0;
+                for (unsigned bit = 0; bit < 64; ++bit) {
+                    const unsigned row = ((a >> bit) & 1) | (((b >> bit) & 1) << 1) | (((c >> bit) & 1) << 2);
+                    result |= std::uint64_t((instruction.truth >> row) & 1) << bit;
+                }
+                out = result;
+                break;
+            }
             }
         }
     }
@@ -61,6 +70,10 @@ PackedStats verify(std::span<const Instruction> instructions, Signal root, std::
                 word = state;
             }
         }
+        actual[0].fill(0);
+        actual[1].fill(0xaaaaaaaaaaaaaaaaULL);
+        actual[2].fill(0xccccccccccccccccULL);
+        actual[3].fill(0xf0f0f0f0f0f0f0f0ULL);
         auto reference = actual;
         interpret(instructions, reference);
         machine.evaluate(actual.front().data());
@@ -117,6 +130,27 @@ void register_boundaries() {
         }
     }
 }
+void generic_luts() {
+    for (unsigned truth = 0; truth < 256; ++truth) {
+        for (unsigned pin = 0; pin < 3; ++pin) {
+            std::array args{2U, 4U, 6U};
+            const auto input = args[pin];
+            args[pin] = 300;
+            for (unsigned i = 0; i < 3; ++i) args[i] |= (truth >> i) & 1;
+            const std::array instructions{
+                Instruction{EvalOp::conjunction, 150, {input, 1, 0}, true},
+                Instruction{EvalOp::lut3, 150, args, false, static_cast<std::uint8_t>(truth)},
+            };
+            verify(instructions, 150, pin == 0 ? 0 : 1);
+            verify(instructions, 150, 2);
+        }
+        const std::array alias{
+            Instruction{EvalOp::lut3, 128, {2, 3, 1}, false, static_cast<std::uint8_t>(truth)},
+        };
+        verify(alias, 128, 8);
+    }
+}
+
 void address_boundaries() {
     std::vector<Instruction> instructions;
     constexpr Signal root = 75;
@@ -141,6 +175,7 @@ int main() {
         repeated_select();
         register_boundaries();
         address_boundaries();
+        generic_luts();
     }
 #endif
 }

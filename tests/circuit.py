@@ -486,6 +486,33 @@ def direct_aig_fusion(exe, tmp):
                             assert fallback.stdout.strip() == fingerprint(domain, 61, 137)
 
 
+def additional_aig_cuts(exe, tmp):
+    source = tmp / "additional-aig-cuts.aag"
+    for shared in (False, True):
+        net = Aag(6)
+        mux = net.mux(2, 5, 6)
+        inner = net.disjunction(8, 11)
+        combined = net.conjunction(mux, net.conjunction(inner, 12))
+        outputs = [combined, inner ^ 1] if shared else [combined]
+        net.write(source, outputs)
+        graph = read_aiger(source)
+        expects = [item for i in range(len(outputs)) for item in ("--expect", f"{i}={int(i == 0)}")]
+        desired = [True, False] if shared else [True]
+        domain = [list(evaluate(graph, [bool(index & (1 << bit)) for bit in range(6)])) == desired
+                  for index in range(64)]
+        command = [exe, "--aiger", "--copt=off", "--packed=timed", "--packed-aig-fuse=both", *expects]
+        for mode, planner in product(("off", "count", "select", "ternary"), ("rows", "lookup", "bounded")):
+            args = [*command, f"--packed-aig-luts={mode}", f"--packed-cut-planner={planner}"]
+            for hardware in (["--packed-kernel=wide-grouped", "--packed-codegen=off"],
+                             ["--packed-kernel=avx2-grouped", "--packed-codegen=avx2"],
+                             ["--packed-kernel=avx512-ternary-grouped", "--packed-codegen=avx512",
+                              "--packed-codegen-forward", "--packed-codegen-residents=4"]):
+                actual = run([*args, *hardware, "--packed-interval=3:59", source], {0})
+                assert actual.stdout.strip() == fingerprint(domain, 3, 59)
+                if not shared and mode == "ternary":
+                    assert "aig_luts_applied=0 " not in actual.stderr, actual.stderr
+
+
 def majority_clauses(out, pins):
     return [clause for a, b in combinations(pins, 2) for clause in ((-out, a, b), (out, -a, -b))]
 
@@ -657,6 +684,7 @@ if __name__ == "__main__":
         packed_intervals(args.candidate, temp)
         generated_schedules(args.candidate, temp)
         direct_aig_fusion(args.candidate, temp)
+        additional_aig_cuts(args.candidate, temp)
         recovered_intervals(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)
         arithmetic_cnf_miter(args.candidate, temp)

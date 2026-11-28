@@ -57,6 +57,7 @@ void emit_avx2(Bytes& code, const Instruction& instruction) {
     case EvalOp::conjunction:
     case EvalOp::parity:
     case EvalOp::parity3:
+    case EvalOp::lut3:
         break;
     case EvalOp::select:
         emit_vex_register(code, vandnot, 3, 0, 2);
@@ -91,6 +92,7 @@ constexpr bool evaluate(EvalOp op, bool a, bool b, bool c) {
     case EvalOp::select: return a ? b : c;
     case EvalOp::majority: return (a && b) || ((a || b) && c);
     case EvalOp::parity3: return (a != b) != c;
+    case EvalOp::lut3: return false;
     }
     return false;
 }
@@ -140,6 +142,22 @@ static_assert([] {
     return true;
 }());
 static_assert(signed_truth[static_cast<unsigned>(EvalOp::majority) - 1][1][0] == 0x8e);
+
+std::uint8_t instruction_truth(const Instruction& instruction, unsigned order) {
+    const auto& pins = instruction.args;
+    const unsigned signs = (pins[0] & 1) | ((pins[1] & 1) << 1) | ((pins[2] & 1) << 2);
+    if (instruction.op != EvalOp::lut3) {
+        return signed_truth[static_cast<unsigned>(instruction.op) - 1][signs][order];
+    }
+    const auto& permutation = pin_orders[order];
+    unsigned output = 0;
+    for (unsigned row = 0; row < 8; ++row) {
+        unsigned canonical = 0;
+        for (unsigned pin = 0; pin < 3; ++pin) canonical |= ((row >> (2 - pin)) & 1U) << permutation[pin];
+        output |= ((instruction.truth >> (canonical ^ signs)) & 1U) << row;
+    }
+    return static_cast<std::uint8_t>(output);
+}
 
 constexpr std::uint8_t evex_registers(std::uint8_t map, unsigned out, unsigned rm, bool memory) {
     return map ^ ((out & 8) ? 0x80 : 0) ^ ((out & 16) ? 0x10 : 0) ^
@@ -301,7 +319,7 @@ int forward_input(const Instruction& instruction, Signal slot, bool permute) {
     for (unsigned input = 0; input < arity(op); ++input) {
         if (instruction.args[input] / 2 != slot) continue;
         if (permute) return static_cast<int>(input);
-        if (result != -1 || (op == EvalOp::select && input != 0)) return -1;
+        if (result != -1 || ((op == EvalOp::select || op == EvalOp::lut3) && input != 0)) return -1;
         result = static_cast<int>(input);
     }
     return result;
@@ -316,8 +334,7 @@ void emit_avx512(Avx512Emitter& emit, const Instruction& instruction, int forwar
     const auto a = args[pins[0]] / 2;
     const auto b = args[pins[1]] / 2;
     const auto c = args[pins[ternary ? 2 : 1]] / 2;
-    const auto sign = (args[0] & 1) | ((args[1] & 1) << 1) | ((args[2] & 1) << 2);
-    const auto truth = signed_truth[static_cast<unsigned>(instruction.op) - 1][sign][order];
+    const auto truth = instruction_truth(instruction, order);
     if (forward < 0) emit.load(0, a);
     const bool alias_b = forward >= 0 && a == b;
     if (ternary && !alias_b) emit.load(1, b);
@@ -402,8 +419,7 @@ public:
         }
         const auto& chosen = pin_orders[order];
         const auto last = chosen[pins - 1];
-        const auto sign = (args[0] & 1) | ((args[1] & 1) << 1) | ((args[2] & 1) << 2);
-        const auto truth = signed_truth[static_cast<unsigned>(instruction.op) - 1][sign][order];
+        const auto truth = instruction_truth(instruction, order);
         unsigned middle = out;
         if (pins == 3) {
             const auto pin = chosen[1];
