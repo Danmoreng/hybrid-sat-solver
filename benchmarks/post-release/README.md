@@ -75,3 +75,31 @@ python3 tools/bench/frobenius.py run aig results/post-release/m45-repeat \
 ```
 
 The measured Release binary SHA-256 was `81d1be76229173b8c7f3897ff6233341a2f24cca8d2de87007eb317762489dd6`. Raw records are in `results/post-release/m45-auto-trials.csv`. The separate forced-only comparison is in `m45-forced-trials.csv`.
+
+## M46 · Compact CNF recovery index · Opt-in
+
+`--cnf-recovery-index=compact` shares one open-addressed index of canonical triples and collects MAJ and MUX candidates in one traversal. AND orientation, majority orientation, MUX orientation and parity orientation still occur in that order. The fast index deduplicates lookups. AND recognition still counts binary clause multiplicity, and coverage still visits every original clause.
+
+The original 12-bit ablation measured 109.95 ms for separate, 88.21 ms for keyed, 105.61 ms for shared and 83.22 ms for keyed-shared. Keyed sorting reduced its diagnostic phase from 26.43 to 5.21 ms. In a separate same-build 12-bit diagnostic, the compact lookup and combined collection took 0.84 and 9.90 ms, with a further 0.23 ms for orientation. The keyed-shared MAJ and MUX phases together took 19.48 ms. Compact coverage, ordering, model reconstruction and original-clause validation took 11.88, 1.95, 0.13 and 0.58 ms, respectively.
+
+| Public CNF | Release solver (ms) | Keyed-shared solver (ms) | Compact solver (ms) | Release / compact checked (ms) | Compact RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| 8 bits | 109.11 | 77.04 | 67.76 | 555.52 / 514.41 | 30,900 |
+| 12 bits | 110.54 | 78.01 | 68.52 | 561.27 / 521.32 | 31,400 |
+| 16 bits | 124.23 | 91.82 | 80.82 | 576.01 / 536.51 | 28,096 |
+
+On the fresh 12-bit input, the prototype ran in 68.66 ms versus 77.54 ms for keyed-shared. Renaming variables gave 81.90 versus 91.57 ms. The ordinary selector left recovery disabled for the shuffled 12-bit CNF, and all four measured configurations timed out after 6 seconds. Forcing large recovery verified all 15 shuffled-input trials and reduced the keyed-shared median from 96.15 to 86.41 ms. Three general CNF controls verified all 30 trials, including independent proofs for both UNSAT cases.
+
+The historical permuted 21-bit input exposed mutually dependent false MAJ drivers on original inputs 1 and 2. One genuine MAJ output had multiple candidate orientations. Four clauses containing that output were uncovered. After the first order fails, compact mode can try at most four local alternatives for a single ambiguous MAJ and a corresponding two-driver cycle. An alternative requires full original-clause coverage, successful topological ordering and original-CNF validation of the lifted witness. The repaired orientation covered all 286,543 clauses and verified the SHA digest in all five repeats at a 160.45 ms solver median. The separate index timed out in five matched trials at 3 seconds. Other unresolved cycles continue to the complete backend. Release and ASan/UBSan passed 12/12 targets.
+
+```bash
+python3 tools/bench/frobenius.py run cnf results/post-release/m46-repeat \
+  8 12 16 --cpu 5 --timeout 10 --repetitions 5 \
+  --variant 'separate candidate --frobenius=ryzen --cnf-recovery-index=separate' \
+  --variant 'keyed candidate --frobenius=ryzen --cnf-recovery-index=keyed' \
+  --variant 'shared candidate --frobenius=ryzen --cnf-recovery-index=shared' \
+  --variant 'keyed-shared candidate --frobenius=ryzen --cnf-recovery-index=keyed-shared' \
+  --variant 'compact candidate --frobenius=ryzen --cnf-recovery-index=compact'
+```
+
+The measured final SHA-256 was `ab5de94110ae2e39f5f125f1a78cebceef129bc5e0b569c033c395446db0d60f`. Raw data is in `results/post-release/m46-{index,compact,compact-shuffled-forced,final-trials}.csv`. The diagnostic trace and patch are under the same results directory.

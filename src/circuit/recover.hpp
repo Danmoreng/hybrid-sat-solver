@@ -7,12 +7,14 @@
 
 namespace circuit {
 enum class Recovery { off, word, wide, xor_gates, mux_gates, cone, large };
-enum class RecoveryIndex { separate, shared, keyed, keyed_shared };
+enum class RecoveryIndex { separate, shared, keyed, keyed_shared, compact };
 struct RecoveryPhases {
     std::size_t collect_us = 0, index_us = 0, and_orientation_us = 0;
+    std::size_t triple_index_us = 0, combined_recognition_us = 0;
     std::size_t majority_us = 0, mux_us = 0, parity_index_us = 0, parity_orientation_us = 0;
     std::size_t cover_us = 0, order_us = 0, lift_us = 0, validate_us = 0;
-    bool shared_index = false, keyed_sort = false;
+    std::size_t orientation_attempts = 0;
+    bool shared_index = false, keyed_sort = false, orientation_resolved = false;
 };
 struct RecoveryStats {
     std::size_t gates = 0, inputs = 0, batches = 0;

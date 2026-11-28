@@ -292,33 +292,35 @@ TripleIndex index_triples(std::span<const Triple> rows, bool reserve = false) {
     return clauses;
 }
 
-void mux_definitions(const TripleIndex& clauses, DriverScan& scan, bool ascending) {
-    std::map<std::pair<int, int>, std::array<std::vector<int>, 2>> halves;
-    for (const Triple& row : clauses) {
-        for (std::size_t fixed = 0; fixed < row.size(); ++fixed) {
-            const int selector = row[fixed], a = row[(fixed + 1) % 3], b = row[(fixed + 2) % 3];
-            const auto mirror = sorted_clause(selector, -a, -b);
-            if (row >= mirror || !clauses.contains(mirror)) {
-                continue;
-            }
-            // Complete parity tables provide both half pairs on the same
-            // variables. Leave those clauses for the parity recognizer.
-            if ((clauses.contains(sorted_clause(-selector, -a, b)) &&
-                 clauses.contains(sorted_clause(-selector, a, -b))) ||
-                (clauses.contains(sorted_clause(-selector, a, b)) &&
-                 clauses.contains(sorted_clause(-selector, -a, -b)))) {
-                continue;
-            }
-            const auto half = [&](int out, int partner) {
-                auto& branch = halves[{std::abs(selector), std::abs(out)}][selector > 0];
-                if (branch.size() < 8) {
-                    branch.push_back(out > 0 ? -partner : partner);
-                }
-            };
-            half(a, b);
-            half(b, a);
+using MuxHalves = std::map<std::pair<int, int>, std::array<std::vector<int>, 2>>;
+
+void find_mux_halves(const auto& clauses, const Triple& row, MuxHalves& halves) {
+    for (std::size_t fixed = 0; fixed < row.size(); ++fixed) {
+        const int selector = row[fixed], a = row[(fixed + 1) % 3], b = row[(fixed + 2) % 3];
+        const auto mirror = sorted_clause(selector, -a, -b);
+        if (row >= mirror || !clauses.contains(mirror)) {
+            continue;
         }
+        // Complete parity tables provide both half pairs on the same
+        // variables. Leave those clauses for the parity recognizer.
+        if ((clauses.contains(sorted_clause(-selector, -a, b)) &&
+             clauses.contains(sorted_clause(-selector, a, -b))) ||
+            (clauses.contains(sorted_clause(-selector, a, b)) &&
+             clauses.contains(sorted_clause(-selector, -a, -b)))) {
+            continue;
+        }
+        const auto half = [&](int out, int partner) {
+            auto& branch = halves[{std::abs(selector), std::abs(out)}][selector > 0];
+            if (branch.size() < 8) {
+                branch.push_back(out > 0 ? -partner : partner);
+            }
+        };
+        half(a, b);
+        half(b, a);
     }
+}
+
+void orient_mux_halves(const MuxHalves& halves, DriverScan& scan, bool ascending) {
     for (const auto& [roles, branches] : halves) {
         const auto [selector, out] = roles;
         bool selected = false;
@@ -334,6 +336,12 @@ void mux_definitions(const TripleIndex& clauses, DriverScan& scan, bool ascendin
             if (selected) break;
         }
     }
+}
+
+void mux_definitions(const TripleIndex& clauses, DriverScan& scan, bool ascending) {
+    MuxHalves halves;
+    for (const auto& row : clauses) find_mux_halves(clauses, row, halves);
+    orient_mux_halves(halves, scan, ascending);
 }
 
 void xor_definitions(const Cnf& formula, std::span<const int> units, std::vector<Definition>& drivers,
@@ -593,19 +601,22 @@ std::vector<parity::Equation> packed_equations(const Cnf& formula) {
     return rows;
 }
 
-void majority_definitions(const TripleIndex& index, std::vector<Definition>& drivers, bool ascending,
-                          RecoveryStats& stats) {
-    using Pair = std::pair<int, int>;
-    std::vector<std::vector<Pair>> pairs(drivers.size());
-    for (const auto& row : index) {
-        if (!index.contains(sorted_clause(-row[0], -row[1], -row[2]))) continue;
-        for (int i = 0; i < 3; ++i) {
-            const int out = -row[i], a = row[(i + 1) % 3], b = row[(i + 2) % 3];
-            if (out > 0 && !drivers[out].out && (!ascending || out > std::max(std::abs(a), std::abs(b)))) {
-                pairs[out].emplace_back(std::min(a, b), std::max(a, b));
-            }
+using MajorityPairs = std::vector<std::vector<std::pair<int, int>>>;
+
+void find_majority_pairs(const auto& index, const Triple& row, const std::vector<Definition>& drivers,
+                         bool ascending, MajorityPairs& pairs) {
+    if (!index.contains({-row[2], -row[1], -row[0]})) return;
+    for (int i = 0; i < 3; ++i) {
+        const int out = -row[i], a = row[(i + 1) % 3], b = row[(i + 2) % 3];
+        if (out > 0 && !drivers[out].out && (!ascending || out > std::max(std::abs(a), std::abs(b)))) {
+            pairs[out].emplace_back(std::min(a, b), std::max(a, b));
         }
     }
+}
+
+void orient_majorities(MajorityPairs& pairs, std::vector<Definition>& drivers, RecoveryStats& stats,
+                       std::vector<Definition>* alternatives = nullptr) {
+    using Pair = std::pair<int, int>;
     for (std::size_t out = 1; out < drivers.size(); ++out) {
         auto& candidates = pairs[out];
         if (candidates.size() < 3 || candidates.size() > 64) continue;
@@ -617,8 +628,15 @@ void majority_definitions(const TripleIndex& index, std::vector<Definition>& dri
             for (std::size_t j = i + 1; j < candidates.size() && candidates[j].first == a; ++j) {
                 const int c = candidates[j].second;
                 if (!std::ranges::binary_search(candidates, Pair{b, c})) continue;
-                if (choice.out) conflict = true;
-                choice = {static_cast<int>(out), a, b, c, Op::select, true};
+                const Definition candidate{static_cast<int>(out), a, b, c, Op::select, true};
+                if (choice.out) {
+                    if (alternatives && alternatives->size() <= 4) {
+                        if (!conflict) alternatives->push_back(choice);
+                        alternatives->push_back(candidate);
+                    }
+                    conflict = true;
+                }
+                choice = candidate;
             }
         }
         stats.driver_conflicts += conflict;
@@ -628,6 +646,49 @@ void majority_definitions(const TripleIndex& index, std::vector<Definition>& dri
         }
     }
 }
+
+void majority_definitions(const TripleIndex& index, std::vector<Definition>& drivers, bool ascending,
+                          RecoveryStats& stats) {
+    MajorityPairs pairs(drivers.size());
+    for (const auto& row : index) find_majority_pairs(index, row, drivers, ascending, pairs);
+    orient_majorities(pairs, drivers, stats);
+}
+
+// Only used by large recovery, where literals are bounded by 150,000.
+class CompactTriples {
+public:
+    explicit CompactTriples(std::span<const Triple> rows)
+        : slots_(std::bit_ceil(2 * rows.size())), mask_(slots_.size() - 1) {
+        for (const auto& row : rows) {
+            const auto key = encode(row);
+            slots_[position(key)] = key;
+        }
+    }
+
+    bool contains(const Triple& row) const {
+        const auto key = encode(row);
+        return slots_[position(key)] == key;
+    }
+
+private:
+    static std::uint64_t encode(const Triple& row) {
+        std::uint64_t key = 0;
+        for (const int literal : row) {
+            key = (key << 19) | (static_cast<unsigned>(std::abs(literal)) * 2 + unsigned(literal < 0));
+        }
+        return key;
+    }
+
+    std::size_t position(std::uint64_t key) const {
+        auto hash = (key ^ (key >> 29)) * 0x9e3779b97f4a7c15ULL;
+        auto i = static_cast<std::size_t>(hash ^ (hash >> 32)) & mask_;
+        while (slots_[i] && slots_[i] != key) i = (i + 1) & mask_;
+        return i;
+    }
+
+    std::vector<std::uint64_t> slots_;
+    std::size_t mask_;
+};
 
 Definition parity_definition(const parity::Equation& row, int output) {
     std::array<int, 3> pins{};
@@ -746,13 +807,15 @@ void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, Rec
 struct RecoveredDefinitionSet {
     std::vector<Definition> drivers;
     std::vector<int> units;
+    std::vector<Definition> alternatives;
 };
 
 std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, RecoveryStats& stats,
                                                           RecoveryIndex mode = RecoveryIndex::separate) {
     if (formula.variables > 150'000 || formula.literals.size() > 4'000'000) return std::nullopt;
-    stats.phases.shared_index = mode == RecoveryIndex::shared || mode == RecoveryIndex::keyed_shared;
-    stats.phases.keyed_sort = mode == RecoveryIndex::keyed || mode == RecoveryIndex::keyed_shared;
+    const bool compact = mode == RecoveryIndex::compact;
+    stats.phases.shared_index = mode == RecoveryIndex::shared || mode == RecoveryIndex::keyed_shared || compact;
+    stats.phases.keyed_sort = mode == RecoveryIndex::keyed || mode == RecoveryIndex::keyed_shared || compact;
     using Clock = std::chrono::steady_clock;
     auto stamp = Clock::now();
     const auto mark = [&](std::size_t& phase) {
@@ -800,17 +863,36 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
         orient(encoding, drivers, true, true);
     }
     mark(stats.phases.and_orientation_us);
-    std::optional<TripleIndex> index;
-    // Keep the MUX index's iteration order because it caps the branches considered.
-    if (stats.phases.shared_index) index.emplace(index_triples(rows));
-    if (index) majority_definitions(*index, drivers, ascending, stats);
-    else majority_definitions(index_triples(rows, true), drivers, ascending, stats);
-    mark(stats.phases.majority_us);
-    DriverScan scan(drivers, ascending, true);
-    if (index) mux_definitions(*index, scan, ascending);
-    else mux_definitions(index_triples(rows), scan, ascending);
-    index.reset();
-    mark(stats.phases.mux_us);
+    std::vector<Definition> alternatives;
+    if (compact) {
+        const auto last = std::ranges::unique(rows).begin();
+        rows.erase(last, rows.end());
+        const CompactTriples index(rows);
+        mark(stats.phases.triple_index_us);
+        MajorityPairs pairs(drivers.size());
+        MuxHalves halves;
+        for (const auto& row : rows) {
+            find_majority_pairs(index, row, drivers, ascending, pairs);
+            find_mux_halves(index, row, halves);
+        }
+        mark(stats.phases.combined_recognition_us);
+        orient_majorities(pairs, drivers, stats, ascending ? nullptr : &alternatives);
+        mark(stats.phases.majority_us);
+        DriverScan scan(drivers, ascending, true);
+        orient_mux_halves(halves, scan, ascending);
+        mark(stats.phases.mux_us);
+    } else {
+        std::optional<TripleIndex> index;
+        // Keep the MUX index's iteration order because it caps the branches considered.
+        if (stats.phases.shared_index) index.emplace(index_triples(rows));
+        if (index) majority_definitions(*index, drivers, ascending, stats);
+        else majority_definitions(index_triples(rows, true), drivers, ascending, stats);
+        mark(stats.phases.majority_us);
+        DriverScan scan(drivers, ascending, true);
+        if (index) mux_definitions(*index, scan, ascending);
+        else mux_definitions(index_triples(rows), scan, ascending);
+        mark(stats.phases.mux_us);
+    }
     const auto equations = packed_equations(formula);
     mark(stats.phases.parity_index_us);
     orient_parities(equations, drivers, ascending, stats);
@@ -818,7 +900,53 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
     std::ranges::sort(encoding.units);
     large_cover(formula, drivers, stats);
     mark(stats.phases.cover_us);
-    return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units)};
+    return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units), std::move(alternatives)};
+}
+
+std::optional<Recovered> resolve_majority_cycle(const Cnf& formula, const RecoveredDefinitionSet& definitions,
+                                                RecoveryStats& stats) {
+    constexpr std::size_t max_alternatives = 4;
+    if (definitions.alternatives.empty() || definitions.alternatives.size() > max_alternatives ||
+        stats.driver_conflicts != 1 || stats.total - stats.covered > 4) {
+        return std::nullopt;
+    }
+    const auto references = [](const Definition& def, int var) {
+        return std::ranges::any_of(def.pins(), [&](int pin) { return std::abs(pin) == var; });
+    };
+    const auto& drivers = definitions.drivers;
+    for (const auto& choice : definitions.alternatives) {
+        const auto pins = choice.pins();
+        for (std::size_t i = 0; i < pins.size(); ++i) {
+            const auto a = std::abs(pins[i]), b = std::abs(pins[(i + 1) % pins.size()]);
+            if (!drivers[a].majority || !drivers[b].majority ||
+                !references(drivers[a], b) || !references(drivers[b], a) ||
+                !references(drivers[a], choice.out) || !references(drivers[b], choice.out)) {
+                continue;
+            }
+            if (stats.phases.orientation_attempts == max_alternatives) return std::nullopt;
+            ++stats.phases.orientation_attempts;
+            auto trial = drivers;
+            trial[choice.out] = choice;
+            trial[a] = {};
+            trial[b] = {};
+            auto net = order(trial, definitions.units);
+            if (!net) continue;
+            RecoveryStats cover;
+            const auto checking = std::chrono::steady_clock::now();
+            large_cover(formula, trial, cover);
+            stats.phases.cover_us += std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - checking).count();
+            if (cover.covered != cover.total) continue;
+            stats.gates = cover.gates;
+            stats.covered = cover.covered;
+            stats.xor_gates = cover.xor_gates;
+            stats.mux_gates = cover.mux_gates;
+            --stats.majority_gates;
+            stats.phases.orientation_resolved = true;
+            return net;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats& stats, bool adaptive_budget,
@@ -828,8 +956,10 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
     if (!definitions) return std::nullopt;
     const auto ordering = std::chrono::steady_clock::now();
     auto net = order(definitions->drivers, definitions->units);
+    const auto cover_us = stats.phases.cover_us;
+    if (!net) net = resolve_majority_cycle(formula, *definitions, stats);
     stats.phases.order_us = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now() - ordering).count();
+        std::chrono::steady_clock::now() - ordering).count() - (stats.phases.cover_us - cover_us);
     stats.setup_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - start).count();
     if (!net) return std::nullopt;

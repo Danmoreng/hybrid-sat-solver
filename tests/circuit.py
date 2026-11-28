@@ -1,6 +1,6 @@
 """Exhaustive small encodings, parser regressions and independent miter proofs."""
 import argparse
-from itertools import product
+from itertools import combinations, product
 from pathlib import Path
 import random
 import subprocess
@@ -272,7 +272,7 @@ def large_cnf_recovery(exe, tmp):
     variables, clauses = read_formula(cnf)
     original = [literals for _, literals in clauses]
     command = [exe, "--cnf-circuit=large", "--proof", proof, cnf]
-    for rows in (original, original[1:]):
+    for rows in (original, original[1:], [*original, *original[:2]], list(reversed(original))):
         formula = CNF(variables)
         formula.clauses = rows
         formula.write(cnf)
@@ -282,7 +282,7 @@ def large_cnf_recovery(exe, tmp):
         shared = run([*command[:-1], "--timing", "--cnf-recovery-index=shared", cnf], {10})
         assert "c recovery_phases" in shared.stderr and "shared_index=1" in shared.stderr
         assert shared.stdout == answer.stdout
-        for mode in ("keyed", "keyed-shared"):
+        for mode in ("keyed", "keyed-shared", "compact"):
             keyed = run([*command[:-1], "--timing", f"--cnf-recovery-index={mode}", cnf], {10})
             assert "keyed_sort=1" in keyed.stderr and keyed.stdout == answer.stdout
     formula.clauses = original
@@ -303,9 +303,43 @@ def large_cnf_recovery(exe, tmp):
     shared = run([*command[:-1], "--cnf-recovery-index=shared", cnf], {20})
     assert "model_rejected=1" in shared.stderr
     check_unsat_proof(cnf, proof, DRAT, CAKE)
-    combined = run([*command[:-1], "--cnf-recovery-index=keyed-shared", cnf], {20})
-    assert "model_rejected=1" in combined.stderr
-    check_unsat_proof(cnf, proof, DRAT, CAKE)
+    for mode in ("keyed-shared", "compact"):
+        combined = run([*command[:-1], f"--cnf-recovery-index={mode}", cnf], {20})
+        assert "model_rejected=1" in combined.stderr
+        check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+    # The two conjunctions can drive one another. The source CNF still has a model.
+    cyclic = CNF(4)
+    cyclic.clauses = [(3, -4, -1), (-3, 4), (-3, 1),
+                      (4, -3, -2), (-4, 3), (-4, 2), (3,)]
+    cyclic.write(cnf)
+    for mode in ("separate", "compact"):
+        answer = run([*command[:-1], "--timing", f"--cnf-recovery-index={mode}", cnf], {10})
+        assert "witness=0" in answer.stderr
+        model.write_text(answer.stdout)
+        verify(cnf, model)
+    # Reversing the asserted value contradicts the original formula. Check the fallback proof.
+    cyclic.clauses.append((-3,))
+    cyclic.write(cnf)
+    for mode in ("separate", "compact"):
+        run([*command[:-1], f"--cnf-recovery-index={mode}", cnf], {20})
+        check_unsat_proof(cnf, proof, DRAT, CAKE)
+
+
+    # Shared majority clauses also admit false drivers for the first two inputs.
+    ambiguous = CNF(7)
+    for out, pins in ((4, (-1, -2, 3)), (5, (1, 2, 4))):
+        for a, b in combinations(pins, 2):
+            ambiguous.clauses += [(-out, a, b), (out, -a, -b)]
+    for out, a, b in ((6, 1, 3), (7, 6, 2)):
+        ambiguous.clauses += [(out, -a, -b), (-out, a), (-out, b)]
+    ambiguous.clauses += [(5,), (7,)]
+    ambiguous.write(cnf)
+    answer = run([*command[:-1], "--timing", "--cnf-recovery-index=compact", cnf], {10})
+    assert "orientation_resolved=1" in answer.stderr and "witness=1" in answer.stderr
+    model.write_text(answer.stdout)
+    verify(cnf, model)
+
 
 def packed_intervals(exe, tmp):
     net = Aag(10)

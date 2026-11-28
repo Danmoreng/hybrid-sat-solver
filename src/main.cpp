@@ -47,7 +47,7 @@ constexpr auto usage =
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
-    "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared\n"
+    "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
@@ -114,9 +114,13 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
 
 void log_recovery_phases(const circuit::RecoveryPhases& phases) {
     std::cerr << "c recovery_phases collect_us=" << phases.collect_us << " index_us=" << phases.index_us
-              << " and_orientation_us=" << phases.and_orientation_us << " majority_us=" << phases.majority_us
+              << " and_orientation_us=" << phases.and_orientation_us
+              << " triple_index_us=" << phases.triple_index_us
+              << " combined_recognition_us=" << phases.combined_recognition_us << " majority_us=" << phases.majority_us
               << " mux_us=" << phases.mux_us << " parity_index_us=" << phases.parity_index_us
               << " parity_orientation_us=" << phases.parity_orientation_us << " cover_us=" << phases.cover_us
+              << " orientation_attempts=" << phases.orientation_attempts
+              << " orientation_resolved=" << phases.orientation_resolved
               << " order_us=" << phases.order_us << " lift_us=" << phases.lift_us
               << " validate_us=" << phases.validate_us << " shared_index=" << phases.shared_index
               << " keyed_sort=" << phases.keyed_sort << '\n';
@@ -169,7 +173,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 recovery = static_cast<circuit::Recovery>(match - names.begin());
                 explicit_recovery = true;
             } else if (token.starts_with("--cnf-recovery-index=")) {
-                constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared"};
+                constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared", "compact"};
                 const auto found = std::ranges::find(modes, token.substr(21));
                 if (found == modes.end()) throw std::runtime_error("unknown CNF recovery index mode");
                 recovery_index = static_cast<circuit::RecoveryIndex>(found - modes.begin());
