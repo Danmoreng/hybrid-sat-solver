@@ -1,0 +1,57 @@
+{
+  "reference_revision": "748a9e3c6628b2509935d9165dbb70e32515c132",
+  "candidate_revision": "93b0b921abf563e179bf41541880e24794403acd",
+  "binary_sha256": {
+    "release_reference": "48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c",
+    "release_candidate": "81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d",
+    "debug_candidate": "fa97692503da554c7790b7ceac7008de9e72cac5fa36b9138e96ae8d2d7fa8e3"
+  },
+  "manifest_sha256": {
+    "benchmarks/post-release/development.json": "2cb76b0655862098e2ca95a54e3deb48da29089d11b396743611718bad738ff6",
+    "benchmarks/post-release/holdout.json": "e9d90d20176078553160d81422e5e87db042715063eb3cdc9c4951c115483c13",
+    "benchmarks/frobenius/manifest.json": "af030b6838aa6f99d99f36db11981c8f0c0aad4b3dc59553b68eac4dd4d268cc",
+    "benchmarks/frobenius/ryzen-fresh-direct-holdout.json": "f4c049abd446c85f10a14579d3a110357e2044c0b39ecce4c3fd86677ac580c0",
+    "benchmarks/performance/m20-confirmation.json": "50a86d91cb516004d025fc15caf064a2fbfc156da9c2b6dc2e5e93704ec3d291"
+  },
+  "profiles": {
+    "release": [
+      "--frobenius=ryzen"
+    ],
+    "candidate_aig": [
+      "--frobenius=ryzen",
+      "--copt=auto",
+      "--packed-codegen=auto",
+      "--packed-max-free=32",
+      "--packed-budget-ms=60000"
+    ],
+    "candidate_cnf": [
+      "--frobenius=ryzen",
+      "--cnf-recovery-index=compact",
+      "--packed-fuse=both",
+      "--packed-codegen=auto",
+      "--packed-max-free=32",
+      "--packed-budget-ms=60000"
+    ]
+  },
+  "paired_cpu": 5,
+  "idle_smt_sibling": 11,
+  "competition_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "solver_caps_seconds": {
+    "new_holdouts": 75,
+    "historical_holdouts": 10,
+    "public_sha": 300,
+    "mixed": 30,
+    "competition": 300
+  },
+  "checker_cap_seconds": {
+    "default": 180,
+    "competition": 300
+  }
+}
