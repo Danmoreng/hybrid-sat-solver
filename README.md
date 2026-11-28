@@ -162,7 +162,7 @@ The larger public comparison includes a [30-second development baseline](docs/pu
 
 The M13–M20 evaluation includes arithmetic equivalence, circuit recovery, and specialist scheduling. Its experiment reports include the verified baseline, structured comparisons and the 300-second public confirmation. [Performance measurement protocol](docs/performance-protocol.md)
 
-The public Frobenius benchmark campaign covers SHA-256 CNF and AIG inputs and a mixed SAT/UNSAT suite. The Ryzen 5 7600 report compares the opt-in `--frobenius=ryzen` profile with the frozen baseline and Kissat. [Original Intel measurements](benchmarks/frobenius/final.md) · [Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Reproduction guide](benchmarks/frobenius/ryzen7600-reproduce.md)
+The public Frobenius benchmark campaign covers SHA-256 CNF and AIG inputs and a mixed SAT/UNSAT suite. The Ryzen 5 7600 report compares the opt-in `--frobenius=ryzen` profile with the frozen baseline and Kissat. [Original Intel measurements](benchmarks/frobenius/final.md) · [Ryzen report](benchmarks/frobenius/ryzen7600.md) · [Reproduction guide](benchmarks/frobenius/ryzen7600-reproduce.md) · [Benchmark source revisions](docs/benchmark-source-revisions.csv)
 
 ### Proof format selection
 

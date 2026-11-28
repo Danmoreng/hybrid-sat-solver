@@ -53,7 +53,7 @@ python3 tools/bench/frobenius_fresh.py --ryzen holdout --cnf-layout direct --rus
 
 For an exact replay, use the frozen candidate and Ryzen baseline binaries with the hashes in the report. The historical `kissat` alias checks the transferred Kissat 4.0.4 at `build/frobenius-reference/kissat` against the pinned hash. If only a source checkout is available, use `kissat-local` in a fresh run, with the same limits and input bytes, and record it as a separate build.
 
-The Ryzen baseline was built from measurement revision `b6a380c46846353855e6857c7ba9d81a47a134ae`. Rebuild it in a separate checkout using the pinned CaDiCaL library and record the resulting hash. Put its executable under `build/ryzen7600-baseline/hybrid-sat` and retain the build record and `compile_commands.json` beside it.
+The Ryzen baseline was built from measurement revision `b6a380c46846353855e6857c7ba9d81a47a134ae`. In this checkout the same source tree is at `b6a380c46846353855e6857c7ba9d81a47a134ae`. The [revision mapping](../../docs/benchmark-source-revisions.csv) resolves historical IDs in the reports and trial exports. Rebuild it in a separate checkout using the pinned CaDiCaL library and record the resulting hash. Put its executable under `build/ryzen7600-baseline/hybrid-sat` and retain the build record and `compile_commands.json` beside it.
 
 ```bash
 out=results/ryzen7600-final
