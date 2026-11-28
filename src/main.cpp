@@ -39,7 +39,8 @@ constexpr auto usage =
     "Ternary evaluation: --packed-kernel=avx512-ternary-grouped|avx512vl-ternary-grouped\n"
     "Packed diagnostics: --packed-interval=START:COUNT (AIGER) [--packed-disable-avx512]\n"
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
-    "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–15000, default 900)\n"
+    "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
+    "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–60000, default 900)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
     "ANF: --anf-input [--anf=off|elimlin|xl2|xl3|gb-graded|gb-lex|factor] [--emit-anf-trace FILE]\n"
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
@@ -109,6 +110,7 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " folded_parity=" << stats.folded_parity
               << " budget_limit_ms=" << stats.budget_limit_ms
               << " forecast_seconds=" << stats.forecast_seconds
+              << " sample_assignments_s=" << stats.sampled_assignments_per_second
               << " max_free_inputs=" << stats.max_free_inputs << '\n';
 }
 
@@ -149,6 +151,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         auto packed = circuit::PackedLimit::legacy;
         auto packed_kernel = circuit::PackedKernel::graph;
         circuit::PackedPolicy packed_policy;
+        std::optional<std::size_t> packed_wall_ms;
         bool packed_enabled = true;
         bool explicit_packed = false, explicit_kernel = false;
         bool counting = true;
@@ -231,6 +234,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             } else if (token.starts_with("--packed-budget-ms=")) {
                 packed_policy.max_budget_ms = parse_packed_number(token.substr(19), circuit::PackedPolicy::min_budget_ms,
                     circuit::PackedPolicy::supported_budget_ms, "--packed-budget-ms");
+            } else if (token == "--packed-budget-mode=fixed" || token == "--packed-budget-mode=forecast") {
+                packed_policy.fixed_budget = token == "--packed-budget-mode=fixed";
+            } else if (token.starts_with("--packed-wall-ms=")) {
+                packed_wall_ms = parse_packed_number(token.substr(17), 2000, 600'000, "--packed-wall-ms");
             } else if (token.starts_with("--packed=")) {
                 explicit_packed = true;
                 const auto limit = token.substr(9);
@@ -382,9 +389,16 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         packed_policy.ryzen_profile = frobenius == policy::FrobeniusMode::ryzen;
         const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive || packed_policy.ryzen_profile;
-        if ((packed_policy.max_free_inputs || packed_policy.max_budget_ms) &&
+        if ((packed_policy.max_free_inputs || packed_policy.max_budget_ms || packed_wall_ms || packed_policy.fixed_budget) &&
             (!adaptive_frobenius || (aiger && explicit_packed))) {
             throw std::runtime_error("packed support and budget options require the adaptive Frobenius packed search");
+        }
+        if (packed_policy.fixed_budget && !packed_policy.max_budget_ms) {
+            throw std::runtime_error("fixed packed budget requires --packed-budget-ms");
+        }
+        if (packed_wall_ms) {
+            const auto fallback_reserve = std::max(std::size_t{1000}, *packed_wall_ms / 4);
+            packed_policy.search_deadline = entry + std::chrono::milliseconds(*packed_wall_ms - fallback_reserve);
         }
         if (aiger && frobenius != policy::FrobeniusMode::off) {
             if (!explicit_packed) packed = adaptive_frobenius ? circuit::PackedLimit::adaptive : circuit::PackedLimit::timed;

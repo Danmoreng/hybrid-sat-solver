@@ -103,3 +103,29 @@ python3 tools/bench/frobenius.py run cnf results/post-release/m46-repeat \
 ```
 
 The measured final SHA-256 was `ab5de94110ae2e39f5f125f1a78cebceef129bc5e0b569c033c395446db0d60f`. Raw data is in `results/post-release/m46-{index,compact,compact-shuffled-forced,final-trials}.csv`. The diagnostic trace and patch are under the same results directory.
+
+## M47 · Measured frontier search budget · Opt-in
+
+The manual ceiling is 60,000 ms. The search support limit is a separate option. `--packed-budget-mode=fixed` uses the requested ceiling. `--packed-wall-ms=N` specifies the caller's overall solver allowance, measured from command entry. The packed stage reserves at least the larger of 1 second and one quarter of that allowance for fallback. With the supplied allowance, the forecast uses sampled assignments per second, remaining assignments and elapsed planning time. Ordinary profiles retain their existing budget and support defaults.
+
+Three same-core paired repeats on the public CNF ladder reproduced the 27-bit result. The larger-budget variants and the support-only variant used the same executable and compact recovery. The release used its original profile.
+
+| Configuration | 26 bits, solver median (s) | 27 bits, verified | 27 bits, solver median and range (s) | 27 bits, checked median (s) |
+|---|---:|---:|---:|---:|
+| Release | 11.018 | 0/3 | 75 s cap | — |
+| Support only | 9.785 | 0/3 | 75 s cap | — |
+| Fixed 60 s | 10.104 | 3/3 | 30.875 [30.307, 31.118] | 31.135 |
+| Forecast with 75 s caller allowance | 9.875 | 3/3 | 30.679 [30.398, 31.900] | 31.138 |
+
+Each successful 27-bit trial visited 104,299,008 assignments, including the final SIMD batch. Independent checkers and the SHA digest verified all six answers. The fixed-budget median evaluation time was 30.783 s, or 3.39 million assignments/s. Forecast trials sampled 2.86–2.92 million assignments/s at startup and received a 56.19 s effective packed limit. The support-only trials spent 15 s in packed search, visited about 50.6 million assignments and then entered the complete backend with about 60 s remaining. Peak RSS medians at 27 bits were 109,896 KiB for release, 108,816 KiB for support only, 26,712 KiB with the fixed budget and 28,596 KiB with the forecast budget.
+
+```bash
+python3 tools/bench/frobenius.py run cnf results/post-release/m47-repeat \
+  26 27 --cpu 5 --timeout 75 --repetitions 3 \
+  --variant 'release build/post-release-reference/hybrid-sat --frobenius=ryzen' \
+  --variant 'cap-only candidate --frobenius=ryzen --cnf-recovery-index=compact --packed-max-free=27' \
+  --variant 'fixed candidate --frobenius=ryzen --cnf-recovery-index=compact --packed-max-free=27 --packed-budget-ms=60000 --packed-budget-mode=fixed' \
+  --variant 'forecast candidate --frobenius=ryzen --cnf-recovery-index=compact --packed-max-free=27 --packed-budget-ms=60000 --packed-wall-ms=75000'
+```
+
+The measured Release SHA-256 was `c688b9dd91131cde5e41927f1cc8cd5c182233abaa78fc98fab5070400964deb`. Release and ASan/UBSan passed all 12 targets, including budget parsing, the reserved wall allowance and upper-end interval arithmetic. The paired boundary trials are in `results/post-release/m47-budget.csv`.

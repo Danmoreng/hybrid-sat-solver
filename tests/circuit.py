@@ -257,8 +257,16 @@ def packed_cases(exe, tmp):
         run([*adaptive_args, f"--packed-max-free={invalid}", source], {2})
     extended_budget = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=2000", source], {10})
     assert extended_budget.stdout == extended.stdout and "budget_limit_ms=2000" in extended_budget.stderr
-    for invalid in ("199", "15001", "5s"):
+    for invalid in ("199", "60001", "5s"):
         run([*adaptive_args, f"--packed-budget-ms={invalid}", source], {2})
+    fixed = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=60000", "--packed-budget-mode=fixed", source], {10})
+    assert "budget_limit_ms=60000" in fixed.stderr
+    window = run([*adaptive_args, "--packed-max-free=22", "--packed-budget-ms=60000", "--packed-wall-ms=2000", source], {10})
+    budget = next(field for field in window.stderr.split() if field.startswith("budget_limit_ms="))
+    assert 200 <= int(budget.split("=")[1]) <= 1000
+    run([*adaptive_args, "--packed-budget-mode=fixed", source], {2})
+    run([*adaptive_args, "--packed-wall-ms=1999", source], {2})
+    run([*adaptive_args, "--packed-wall-ms=600001", source], {2})
 
 
 def large_cnf_recovery(exe, tmp):

@@ -292,6 +292,18 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         stats.budget_ms = stats.budget_limit_ms;
         deadline = started + std::chrono::milliseconds(stats.budget_ms);
     }
+    if (adaptive && policy.search_deadline && !interval) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            *policy.search_deadline - started).count();
+        stats.budget_limit_ms = std::min(stats.budget_limit_ms,
+                                       static_cast<std::size_t>(std::max(std::chrono::milliseconds::rep{0}, remaining)));
+        stats.budget_ms = stats.budget_limit_ms;
+        if (stats.budget_ms < PackedPolicy::min_budget_ms) {
+            stats.stop = "wall_limit";
+            return std::nullopt;
+        }
+        deadline = started + std::chrono::milliseconds(stats.budget_ms);
+    }
     if (free.size() > stats.max_free_inputs) {
         stats.stop = "free_inputs";
         return std::nullopt;
@@ -390,12 +402,20 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             }
         }
         if (diagnose) stats.evaluation_seconds += std::chrono::duration<double>(Clock::now() - eval_start).count();
-        if (adaptive && !interval && stats.batches >= 32 && !stats.forecast_seconds) {
-            stats.forecast_seconds = stats.evaluation_seconds * total_words / stats.batches;
-            const double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
-            stats.budget_ms = static_cast<std::size_t>(std::clamp(
-                estimate_ms, static_cast<double>(PackedPolicy::min_budget_ms), static_cast<double>(stats.budget_limit_ms)));
-            deadline = started + std::chrono::milliseconds(stats.budget_ms);
+        if (adaptive && !interval && stats.batches >= 32 && !stats.forecast_seconds && stats.evaluation_seconds > 0) {
+            stats.sampled_assignments_per_second = stats.assignments / stats.evaluation_seconds;
+            stats.forecast_seconds = assignments / stats.sampled_assignments_per_second;
+            if (!policy.fixed_budget) {
+                double estimate_ms = stats.forecast_seconds * 1500 + 20 + stats.plan_seconds * 1000;
+                if (policy.search_deadline) {
+                    const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+                    const auto remaining = (assignments - stats.assignments) / stats.sampled_assignments_per_second;
+                    estimate_ms = elapsed + remaining * 1500 + 20;
+                }
+                stats.budget_ms = static_cast<std::size_t>(std::clamp(estimate_ms,
+                    static_cast<double>(PackedPolicy::min_budget_ms), static_cast<double>(stats.budget_limit_ms)));
+                deadline = started + std::chrono::milliseconds(stats.budget_ms);
+            }
         }
         for (std::size_t w = 0; w < used; ++w) {
             auto hits = values[root / 2][w] ^ -std::uint64_t(root & 1);

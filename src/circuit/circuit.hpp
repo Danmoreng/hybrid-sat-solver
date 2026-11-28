@@ -3,6 +3,7 @@
 #include "dimacs.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <istream>
@@ -67,11 +68,13 @@ struct PackedPolicy {
     static constexpr std::size_t supported_free_inputs = size_bits > 32 ? 32 : size_bits - 1;
     static constexpr std::size_t min_budget_ms = 200;
     static constexpr std::size_t default_budget_ms = 900;
-    static constexpr std::size_t supported_budget_ms = 15'000;
+    static constexpr std::size_t supported_budget_ms = 60'000;
     std::optional<std::size_t> max_free_inputs;
     std::optional<std::size_t> max_budget_ms;
     std::optional<PackedKernel> recovery_kernel;
     std::optional<PackedInterval> interval;
+    std::optional<std::chrono::steady_clock::time_point> search_deadline;
+    bool fixed_budget = false;
     bool disable_avx512 = false;
     bool fold_parity = false;
     bool ryzen_profile = false;
@@ -95,7 +98,7 @@ struct PackedStats {
     bool folded_parity = false;
     std::size_t interval_hits = 0;
     std::uint64_t interval_checksum = 0xcbf29ce484222325ULL;
-    double forecast_seconds = 0;
+    double forecast_seconds = 0, sampled_assignments_per_second = 0;
     std::size_t budget_ms = 0;
     std::size_t budget_limit_ms = 0;
     std::string_view stop;
