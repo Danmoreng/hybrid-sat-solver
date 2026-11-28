@@ -258,8 +258,12 @@ def run(args, manifest):
                         row = mixed_case(*argv, tools, cryptominisat=cryptominisat)
                     record(summary, row)
                     print(case["id"], name, repetition, row["event"], row["wall_seconds"], flush=True)
-                need(row["event"] in {"SOLVED", "TIMEOUT", "SKIPPED"}, f"failed validation or run at {summary}")
-                events[name].append(row["event"])
+                event = row["event"]
+                capped_proof = (args.track == "mixed" and selected[name].get("cryptominisat")
+                                and event == "FILE_LIMIT")
+                need(event in {"SOLVED", "TIMEOUT", "SKIPPED"} or capped_proof,
+                     f"failed validation or run at {summary}")
+                events[name].append(event)
         for name, statuses in events.items():
             consecutive[name] = 0 if "SOLVED" in statuses else consecutive[name] + 1
 

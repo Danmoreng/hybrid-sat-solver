@@ -19,13 +19,15 @@ def result_text(row):
         return " / ".join(formatted(seconds(row, key)) for key in ("solver_s", "checker_s", "total_s"))
     if row["event"] == "TIMEOUT":
         return f">{float(row['timeout_s']):g}"
+    if row["event"] == "FILE_LIMIT":
+        return "proof-size limit"
     return "skipped"
 
 
 def report(rows, candidate, comparisons):
     runs = defaultdict(list)
     for row in rows:
-        if row["event"] not in {"SOLVED", "TIMEOUT", "SKIPPED"}:
+        if row["event"] not in {"SOLVED", "TIMEOUT", "SKIPPED", "FILE_LIMIT"}:
             raise ValueError(f"unexpected event in {row}")
         if row["event"] == "SOLVED" and row["verified"] != "True":
             raise ValueError(f"unverified solution in {row}")
@@ -38,16 +40,17 @@ def report(rows, candidate, comparisons):
         if len(indexed) != len(trials):
             raise ValueError(f"duplicate trial in {run}")
         print(f"### {run}\n")
-        print("| Profile | Verified | Timeouts | Skipped | Recorded-trial PAR-2, s |")
-        print("|---|---:|---:|---:|---:|")
+        print("| Profile | Verified | Timeouts | File limits | Skipped | Recorded-trial PAR-2, s |")
+        print("|---|---:|---:|---:|---:|---:|")
         for variant in variants:
             present = [row for row in trials if row["variant"] == variant]
             solved = [row for row in present if row["event"] == "SOLVED"]
             timeout = sum(row["event"] == "TIMEOUT" for row in present)
+            capped = sum(row["event"] == "FILE_LIMIT" for row in present)
             skipped = sum(row["event"] == "SKIPPED" for row in present)
             par2 = sum(float(row["solver_s"]) if row["event"] == "SOLVED" else 2 * float(row["timeout_s"])
                        for row in present)
-            print(f"| {variant} | {len(solved)}/{len(present)} | {timeout} | {skipped} | {par2:.3f} |")
+            print(f"| {variant} | {len(solved)}/{len(present)} | {timeout} | {capped} | {skipped} | {par2:.3f} |")
         print()
 
         for reference in comparisons:
