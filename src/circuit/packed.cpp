@@ -17,8 +17,16 @@ namespace circuit {
 namespace {
 using Clock = std::chrono::steady_clock;
 
+// Keep plan-only operations separate from the graph used for semantics and proofs.
+enum class EvalOp {
+    conjunction = static_cast<int>(Op::conjunction),
+    parity = static_cast<int>(Op::parity),
+    select = static_cast<int>(Op::select),
+    majority, parity3,
+};
+
 struct Instruction {
-    Op op;
+    EvalOp op;
     Signal output;
     std::array<Signal, 3> args;
 };
@@ -29,23 +37,55 @@ struct EvaluationPlan {
     std::size_t slots = 0;
 };
 
-EvaluationPlan make_plan(const Graph& graph, bool grouped) {
+EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const RecoveredTernary> fused,
+                         PackedStats& stats) {
     const auto first_gate = graph.inputs + 1;
-    std::vector<Signal> order(graph.nodes.size() - first_gate);
-    std::iota(order.begin(), order.end(), static_cast<Signal>(first_gate));
+    std::vector<const RecoveredTernary*> replacement;
+    std::vector<bool> omit;
+    if (!fused.empty()) {
+        replacement.resize(graph.nodes.size());
+        omit.resize(graph.nodes.size());
+        for (const auto& gate : fused) {
+            const auto node = gate.output / 2;
+            replacement[node] = &gate;
+            // Recovery appends these private intermediates immediately before the result.
+            omit[node - 1] = true;
+            if (gate.operation == PackedFusion::majority) {
+                omit[node - 2] = true;
+                ++stats.fused_majority;
+            } else {
+                ++stats.fused_parity3;
+            }
+        }
+    }
+    const auto operation = [&](Signal node) {
+        if (!replacement.empty()) {
+            if (const auto* gate = replacement[node]) {
+                const auto op = gate->operation == PackedFusion::majority ? EvalOp::majority : EvalOp::parity3;
+                return std::pair{op, gate->pins};
+            }
+        }
+        const auto& [op, pins] = graph.nodes[node];
+        return std::pair{static_cast<EvalOp>(op), pins};
+    };
+    std::vector<Signal> order;
+    order.reserve(graph.nodes.size() - first_gate);
+    for (std::size_t node = first_gate; node < graph.nodes.size(); ++node) {
+        if (omit.empty() || !omit[node]) order.push_back(static_cast<Signal>(node));
+    }
     if (grouped) {
         std::vector<unsigned> depth(graph.nodes.size());
         for (const Signal node : order) {
-            const auto [a, b, c] = graph.nodes[node].args;
+            const auto [a, b, c] = operation(node).second;
             depth[node] = 1 + std::max({depth[a / 2], depth[b / 2], depth[c / 2]});
         }
         std::ranges::sort(order, {}, [&](Signal node) {
-            return std::tuple{depth[node], graph.nodes[node].op, node};
+            return std::tuple{depth[node], operation(node).first, node};
         });
     }
     std::vector<std::size_t> last(graph.nodes.size());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        for (const Signal pin : graph.nodes[order[i]].args) last[pin / 2] = i + 1;
+        for (const Signal pin : operation(order[i]).second) last[pin / 2] = i + 1;
     }
     last[graph.outputs.front() / 2] = order.size() + 1;
     std::vector<Signal> aliases(graph.nodes.size()), available;
@@ -56,7 +96,7 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped) {
     const auto translate = [&](Signal signal) { return 2 * aliases[signal / 2] + (signal & 1); };
     for (std::size_t i = 0; i < order.size(); ++i) {
         const auto node = order[i];
-        const auto& [op, args] = graph.nodes[node];
+        const auto [op, args] = operation(node);
         const std::array pins{translate(args[0]), translate(args[1]), translate(args[2])};
         for (const Signal pin : args) {
             const auto source = pin / 2;
@@ -94,6 +134,24 @@ void execute_gate(std::vector<Block<words>>& values, std::size_t out, std::array
     }
 }
 
+template<bool fused, std::size_t words>
+void execute_instruction(std::vector<Block<words>>& values, const Instruction& instruction) {
+    const auto& [op, out, pins] = instruction;
+    if constexpr (fused) {
+        if (op == EvalOp::majority || op == EvalOp::parity3) {
+            const auto [a, b, c] = pins;
+            for (std::size_t w = 0; w < words; ++w) {
+                const auto x = values[a / 2][w] ^ inverted(a);
+                const auto y = values[b / 2][w] ^ inverted(b);
+                const auto z = values[c / 2][w] ^ inverted(c);
+                values[out][w] = op == EvalOp::majority ? (x & y) | ((x | y) & z) : x ^ y ^ z;
+            }
+            return;
+        }
+    }
+    execute_gate(values, out, pins, static_cast<Op>(op));
+}
+
 #ifdef CIRCUIT_PACKED_X86
 using WideValues = std::vector<Block<8>>;
 
@@ -113,12 +171,24 @@ __m256i load_pin(const WideValues& values, Signal pin, std::size_t offset) {
                             _mm256_set1_epi64x(-std::int64_t(pin & 1)));
 }
 
-template<bool fold_parity>
+template<bool fold_parity, bool fused>
 [[gnu::target("avx2")]]
-void avx_gate(WideValues& values, std::size_t output, std::array<Signal, 3> pins, Op op) {
+void avx_gate(WideValues& values, std::size_t output, std::array<Signal, 3> pins, EvalOp op) {
     for (std::size_t offset = 0; offset < 8; offset += 4) {
+        if constexpr (fused) {
+            if (op == EvalOp::majority || op == EvalOp::parity3) {
+                const auto a = load_pin(values, pins[0], offset);
+                const auto b = load_pin(values, pins[1], offset);
+                const auto c = load_pin(values, pins[2], offset);
+                const auto result = op == EvalOp::majority
+                    ? _mm256_or_si256(_mm256_and_si256(a, b), _mm256_and_si256(_mm256_or_si256(a, b), c))
+                    : _mm256_xor_si256(_mm256_xor_si256(a, b), c);
+                _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset), result);
+                continue;
+            }
+        }
         if constexpr (fold_parity) {
-            if (op == Op::parity) {
+            if (op == EvalOp::parity) {
                 const auto* a = values[pins[0] / 2].data() + offset;
                 const auto* b = values[pins[1] / 2].data() + offset;
                 const auto value = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(a)),
@@ -131,25 +201,25 @@ void avx_gate(WideValues& values, std::size_t output, std::array<Signal, 3> pins
         }
         const auto left = load_pin(values, pins[0], offset);
         const auto right = load_pin(values, pins[1], offset);
-        const auto result = op == Op::conjunction ? _mm256_and_si256(left, right)
-            : op == Op::parity ? _mm256_xor_si256(left, right)
+        const auto result = op == EvalOp::conjunction ? _mm256_and_si256(left, right)
+            : op == EvalOp::parity ? _mm256_xor_si256(left, right)
             : _mm256_or_si256(_mm256_and_si256(left, right),
                               _mm256_andnot_si256(left, load_pin(values, pins[2], offset)));
         _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset), result);
     }
 }
 
-template<bool fold_parity>
+template<bool fold_parity, bool fused = false>
 [[gnu::target("avx2")]]
 void avx_batch(WideValues& values, const Graph& graph, const EvaluationPlan& plan, bool materialize) {
     if (materialize) {
         for (const auto& instruction : plan.instructions) {
-            avx_gate<fold_parity>(values, instruction.output, instruction.args, instruction.op);
+            avx_gate<fold_parity, fused>(values, instruction.output, instruction.args, instruction.op);
         }
     } else {
         for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
             const auto& [op, args] = graph.nodes[i];
-            avx_gate<fold_parity>(values, i, args, op);
+            avx_gate<fold_parity, false>(values, i, args, static_cast<EvalOp>(op));
         }
     }
 }
@@ -160,11 +230,21 @@ __m512i load_pin_512(const WideValues& values, Signal pin) {
                             _mm512_set1_epi64(-std::int64_t(pin & 1)));
 }
 
-template<bool ternary, bool fold_parity>
+template<bool ternary, bool fold_parity, bool fused>
 [[gnu::target("avx512f")]]
-void avx512_gate(WideValues& values, std::size_t output, const std::array<Signal, 3>& pins, Op op) {
+void avx512_gate(WideValues& values, std::size_t output, const std::array<Signal, 3>& pins, EvalOp op) {
+    if constexpr (fused) {
+        if (op == EvalOp::majority || op == EvalOp::parity3) {
+            const auto a = load_pin_512(values, pins[0]), b = load_pin_512(values, pins[1]);
+            const auto c = load_pin_512(values, pins[2]);
+            const auto result = op == EvalOp::majority ? _mm512_ternarylogic_epi64(a, b, c, 0xe8)
+                                                       : _mm512_ternarylogic_epi64(a, b, c, 0x96);
+            _mm512_storeu_si512(values[output].data(), result);
+            return;
+        }
+    }
     if constexpr (fold_parity) {
-        if (op == Op::parity) {
+        if (op == EvalOp::parity) {
             const auto left = _mm512_loadu_si512(values[pins[0] / 2].data());
             const auto right = _mm512_loadu_si512(values[pins[1] / 2].data());
             // 0xc3 gives the complement of a XOR b, independent of its third input.
@@ -179,9 +259,9 @@ void avx512_gate(WideValues& values, std::size_t output, const std::array<Signal
     // Preserve the AVX2 operation boundaries for the register-width comparison.
     asm("" : "+v"(left), "+v"(right));
     __m512i result;
-    if (op == Op::conjunction) {
+    if (op == EvalOp::conjunction) {
         result = _mm512_and_si512(left, right);
-    } else if (op == Op::parity) {
+    } else if (op == EvalOp::parity) {
         result = _mm512_xor_si512(left, right);
     } else {
         auto third = load_pin_512(values, pins[2]);
@@ -199,21 +279,22 @@ void avx512_gate(WideValues& values, std::size_t output, const std::array<Signal
     _mm512_storeu_si512(values[output].data(), result);
 }
 
-template<bool ternary, bool fold_parity>
+template<bool ternary, bool fold_parity, bool fused = false>
 [[gnu::target("avx512f")]]
 void avx512_batch(WideValues& values, const Graph& graph, const EvaluationPlan& plan, bool materialize) {
     if (materialize) {
         for (const auto& instruction : plan.instructions) {
-            avx512_gate<ternary, fold_parity>(values, instruction.output, instruction.args, instruction.op);
+            avx512_gate<ternary, fold_parity, fused>(values, instruction.output, instruction.args, instruction.op);
         }
     } else {
         for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
             const auto& [op, args] = graph.nodes[i];
-            avx512_gate<ternary, fold_parity>(values, i, args, op);
+            avx512_gate<ternary, fold_parity, false>(values, i, args, static_cast<EvalOp>(op));
         }
     }
 }
 
+template<bool fused>
 [[gnu::target("avx2,avx512f,avx512vl")]]
 void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
     for (const auto& [op, output, pins] : plan.instructions) {
@@ -221,8 +302,18 @@ void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
             auto left = load_pin(values, pins[0], offset);
             auto right = load_pin(values, pins[1], offset);
             asm("" : "+v"(left), "+v"(right));
-            const auto result = op == Op::conjunction ? _mm256_and_si256(left, right)
-                : op == Op::parity ? _mm256_xor_si256(left, right)
+            if constexpr (fused) {
+                if (op == EvalOp::majority || op == EvalOp::parity3) {
+                    const auto third = load_pin(values, pins[2], offset);
+                    const auto result = op == EvalOp::majority
+                        ? _mm256_ternarylogic_epi64(left, right, third, 0xe8)
+                        : _mm256_ternarylogic_epi64(left, right, third, 0x96);
+                    _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset), result);
+                    continue;
+                }
+            }
+            const auto result = op == EvalOp::conjunction ? _mm256_and_si256(left, right)
+                : op == EvalOp::parity ? _mm256_xor_si256(left, right)
                 : _mm256_ternarylogic_epi64(left, right, load_pin(values, pins[2], offset), 0xca);
             _mm256_storeu_si256(reinterpret_cast<__m256i*>(values[output].data() + offset), result);
         }
@@ -233,7 +324,8 @@ void avx512vl_batch(WideValues& values, const EvaluationPlan& plan) {
 template<std::size_t words>
 std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> assumptions, PackedStats& stats,
                                        PackedLimit mode, PackedKernel kernel, bool diagnose,
-                                       const PackedPolicy& policy = {}) {
+                                       const PackedPolicy& policy = {},
+                                       std::span<const RecoveredTernary> fused = {}) {
     // Each word simulates 64 consecutive assignments to the primary inputs.
     constexpr std::size_t gate_budget = 12'000'000;
     const bool legacy = mode == PackedLimit::legacy;
@@ -319,6 +411,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         stats.stop = "interval_out_of_range";
         return std::nullopt;
     }
+    if (interval) stats.interval_inputs = free;
     const auto first_assignment = interval ? interval->begin : 0;
     const auto end_assignment = interval ? interval->begin + interval->count : assignments;
     const auto first_block = first_assignment / (64 * words) * words;
@@ -332,7 +425,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     const bool grouped = kernel == PackedKernel::grouped || kernel == PackedKernel::wide_grouped ||
                          kernel == PackedKernel::avx2_grouped || kernel == PackedKernel::avx512_grouped ||
                          ternary || narrow_ternary;
-    const bool materialize = kernel == PackedKernel::compact || grouped;
+    const bool materialize = kernel == PackedKernel::compact || grouped || !fused.empty();
     const bool request_avx2 = kernel == PackedKernel::avx2 || kernel == PackedKernel::avx2_grouped;
     const bool request_avx512 = kernel == PackedKernel::avx512 || kernel == PackedKernel::avx512_grouped ||
                                  ternary || narrow_ternary;
@@ -349,7 +442,8 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
     if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
-    const auto plan = materialize ? make_plan(graph, grouped) : EvaluationPlan{};
+    const auto plan = materialize ? make_plan(graph, grouped, fused, stats) : EvaluationPlan{};
+    stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
     const Signal root = materialize ? plan.root : graph.outputs.front();
     stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
@@ -367,7 +461,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         stats.batches += used;
         stats.assignments += std::min((block + used) * 64, end_assignment) - std::max(block * 64, first_assignment);
         stats.executed_kernel = kernel;
-        stats.node_visits += words * (graph.nodes.size() - graph.inputs - 1);
+        stats.node_visits += words * stats.plan_gates;
         for (std::size_t i = columns.size(); i < free.size(); ++i) {
             for (std::size_t w = 0; w < words; ++w)
                 values[free[i] + 1][w] = -std::uint64_t(((block + w) >> (i - columns.size())) & 1);
@@ -375,25 +469,31 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
         const auto eval_start = diagnose ? Clock::now() : Clock::time_point{};
 #ifdef CIRCUIT_PACKED_X86
         if constexpr (words == 8) {
-            if (stats.avx2) {
-                if (stats.folded_parity) avx_batch<true>(values, graph, plan, materialize);
-                else avx_batch<false>(values, graph, plan, materialize);
-            }
-            if (stats.avx512) {
-                if (narrow_ternary) avx512vl_batch(values, plan);
-                else if (ternary) {
-                    if (stats.folded_parity) avx512_batch<true, true>(values, graph, plan, materialize);
-                    else avx512_batch<true, false>(values, graph, plan, materialize);
-                } else {
-                    if (stats.folded_parity) avx512_batch<false, true>(values, graph, plan, materialize);
-                    else avx512_batch<false, false>(values, graph, plan, materialize);
+            const auto evaluate_simd = [&]<bool native_ternary>() {
+                if (stats.avx2) {
+                    if (stats.folded_parity) avx_batch<true, native_ternary>(values, graph, plan, materialize);
+                    else avx_batch<false, native_ternary>(values, graph, plan, materialize);
                 }
-            }
+                if (stats.avx512) {
+                    if (narrow_ternary) avx512vl_batch<native_ternary>(values, plan);
+                    else if (ternary) {
+                        if (stats.folded_parity) avx512_batch<true, true, native_ternary>(values, graph, plan, materialize);
+                        else avx512_batch<true, false, native_ternary>(values, graph, plan, materialize);
+                    } else {
+                        if (stats.folded_parity) avx512_batch<false, true, native_ternary>(values, graph, plan, materialize);
+                        else avx512_batch<false, false, native_ternary>(values, graph, plan, materialize);
+                    }
+                }
+            };
+            if (fused.empty()) evaluate_simd.template operator()<false>();
+            else evaluate_simd.template operator()<true>();
         }
 #endif
         if (!simd && materialize) {
-            for (const auto& instruction : plan.instructions) {
-                execute_gate(values, instruction.output, instruction.args, instruction.op);
+            if (fused.empty()) {
+                for (const auto& instruction : plan.instructions) execute_instruction<false>(values, instruction);
+            } else {
+                for (const auto& instruction : plan.instructions) execute_instruction<true>(values, instruction);
             }
         } else if (!simd) {
             for (std::size_t i = graph.inputs + 1; i < graph.nodes.size(); ++i) {
@@ -457,8 +557,9 @@ std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<con
 
 std::optional<std::vector<int>> packed_witness(const Graph& graph, std::span<const int> assumptions,
                                                 PackedStats& stats, PackedLimit limit, PackedKernel kernel,
-                                                const PackedPolicy& policy) {
-    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true, policy);
-    return search<1>(graph, assumptions, stats, limit, kernel, true, policy);
+                                                const PackedPolicy& policy,
+                                                std::span<const RecoveredTernary> fused) {
+    if (kernel >= PackedKernel::wide) return search<8>(graph, assumptions, stats, limit, kernel, true, policy, fused);
+    return search<1>(graph, assumptions, stats, limit, kernel, true, policy, fused);
 }
 }  // namespace circuit

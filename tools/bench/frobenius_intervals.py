@@ -1,4 +1,4 @@
-"""Compare packed kernels on the same fixed AIG assignment intervals."""
+"""Compare packed kernels on fixed AIG or actual recovered-CNF assignment intervals."""
 import argparse
 import csv
 import json
@@ -16,12 +16,17 @@ def fields(text, label):
     return dict(field.split("=", 1) for field in lines[0].split())
 
 
-def measure(binary, case, cpu, timeout, begin, count, kernel, trial_dir, max_free, folded):
+def measure(binary, case, args, begin, count, kernel, folded, fusion, trial_dir):
     trial_dir.mkdir(parents=True)
+    if args.track == "cnf":
+        front = ["--cnf-circuit=large", f"--cnf-recovery-index={args.cnf_index}", f"--packed-fuse={fusion}"]
+    else:
+        front = AIG
     flags = ["--packed-fold-parity"] if folded else []
-    process = execute([binary, *AIG, "--frobenius=adaptive", f"--packed-max-free={max_free}",
+    profile = "--frobenius=ryzen" if args.track == "cnf" else "--frobenius=adaptive"
+    process = execute([binary, *front, profile, f"--packed-max-free={args.max_free}",
                        f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", *flags, case["path"]],
-                      trial_dir, "solver", timeout, MEMORY, cpu)
+                      trial_dir, "solver", args.timeout, MEMORY, args.cpu)
     stdout, stderr = (read_log(trial_dir, process[key]) for key in ("stdout", "stderr"))
     failure = failure_kind(process, stdout, stderr)
     need(failure is None and process["exit_code"] == 0, f"{trial_dir}: {failure or stderr}")
@@ -32,12 +37,33 @@ def measure(binary, case, cpu, timeout, begin, count, kernel, trial_dir, max_fre
     need(not folded or packed["folded_parity"] == "1", f"parity folding unavailable for {kernel}")
     evaluation = float(packed["eval_seconds"])
     need(evaluation > 0, f"missing kernel timing in {trial_dir}")
-    record(trial_dir / "trial.json", dict(process=process, packed=packed, interval=interval))
-    return dict(begin=begin, assignments=count, hits=int(interval["hits"]), checksum=interval["checksum"],
+    order = ""
+    if args.track == "cnf":
+        order = fields(stderr, "packed_input_order")["variables"]
+        variables = [int(var) for var in order.split(",") if var]
+        original = case.get("primary_variables", range(1, input_width(case) + 1))
+        need(len(variables) == len(original) and set(variables) == set(original),
+             f"wrong original variables in {trial_dir}")
+        if args.public_witness:
+            need(variables == list(original), "public witness is bound to the original input order")
+    hits = int(interval["hits"])
+    need(not args.require_hits or hits > 0, f"no hit in {trial_dir}")
+    known = case.get("fingerprint")
+    if known and (known["begin"], known["count"]) == (begin, count):
+        need((hits, interval["checksum"], order) == (known["hits"], known["checksum"], known["input_order"]),
+             f"independent fingerprint differs in {trial_dir}")
+    record(trial_dir / "trial.json", dict(process=process, packed=packed, interval=interval, input_order=order))
+    return dict(begin=begin, assignments=count, hits=hits, checksum=interval["checksum"], input_order=order,
                 plan_s=float(packed["plan_seconds"]), eval_s=evaluation,
                 assignments_s=count / evaluation, ns_assignment=1e9 * evaluation / count,
                 packed_s=float(packed["seconds"]), wall_s=process["wall_seconds"],
-                rss_kib=process["peak_rss_kib"], scratch_slots=int(packed["scratch_slots"]))
+                rss_kib=process["peak_rss_kib"], scratch_slots=int(packed["scratch_slots"]),
+                node_visits=int(packed["node_visits"]), plan_gates=int(packed.get("plan_gates", 0)),
+                fused_maj3=int(packed.get("fused_maj3", 0)), fused_xor3=int(packed.get("fused_xor3", 0)))
+
+
+def input_width(case):
+    return len(case["bits"]) if "bits" in case else case["primary_inputs"]
 
 
 def main():
@@ -45,6 +71,12 @@ def main():
     cli.add_argument("output", type=Path)
     cli.add_argument("--binary", type=Path, required=True)
     cli.add_argument("--public", nargs="+", default=[])
+    cli.add_argument("--track", choices=("aig", "cnf"), default="aig")
+    cli.add_argument("--cnf-index", default="compact")
+    cli.add_argument("--cases-file", type=Path, default=ROOT / "benchmarks/frobenius/ryzen-fresh-development.json")
+    cli.add_argument("--public-witness", action="store_true", help="center intervals near the known public nonce")
+    cli.add_argument("--require-hits", action="store_true")
+    cli.add_argument("--fusion", action="append", choices=("off", "maj3", "xor3", "both"))
     cli.add_argument("--fresh", nargs="+", default=[])
     cli.add_argument("--kernel", action="append", required=True)
     cli.add_argument("--cpu", type=int, required=True)
@@ -56,40 +88,48 @@ def main():
     args = cli.parse_args()
     need(args.assignments > 0 and args.repetitions > 0 and args.timeout > 0, "positive work and timeout required")
     need(len(set(args.kernel)) == len(args.kernel), "kernel list has duplicates")
-    choices = [(kernel, False) for kernel in args.kernel]
-    if args.compare_fold_parity:
-        choices += [(kernel, True) for kernel in args.kernel]
+    need(not args.fusion or args.track == "cnf", "fusion is available for CNF recovery")
+    need(not args.public_witness or not args.fresh, "the known nonce applies only to the public ladder")
+    modes = args.fusion or ["off"]
+    need(len(set(modes)) == len(modes), "fusion list has duplicates")
+    folds = (False, True) if args.compare_fold_parity else (False,)
+    choices = [(kernel, fold, fusion) for kernel in args.kernel for fusion in modes for fold in folds]
     manifest = json.loads(MANIFEST.read_text())
-    selected = cases(manifest, argparse.Namespace(track="aig", cases=args.public, cases_file=None)) if args.public else []
+    selected = cases(manifest, argparse.Namespace(track=args.track, cases=args.public, cases_file=None)) if args.public else []
     if args.fresh:
-        fresh = ROOT / "benchmarks/frobenius/ryzen-fresh-development.json"
-        selected += cases(manifest, argparse.Namespace(track="aig", cases=args.fresh, cases_file=fresh))
+        selected += cases(manifest, argparse.Namespace(track=args.track, cases=args.fresh, cases_file=args.cases_file))
     need(selected and len(selected) == len(args.public) + len(args.fresh), "unknown or duplicate input")
     for case in selected:
         source = Path(case["path"]).resolve()
-        need(source.suffix == ".aig" and sha256(source) == case["unpacked_sha256"], f"invalid input {source}")
+        need(source.suffix == "." + args.track and sha256(source) == case["unpacked_sha256"], f"invalid input {source}")
         case["path"] = str(source)
     binary = args.binary.resolve()
     output = args.output.resolve()
     output.mkdir(parents=True)
     record(output / "run.json", dict(binary=str(binary), binary_sha256=sha256(binary),
-                                     cases=selected, kernels=choices, cpu=args.cpu, max_free=args.max_free,
-                                     repeats=args.repetitions, max_assignments=args.assignments, timeout=args.timeout))
+                                     cases=selected, variants=choices, cpu=args.cpu, max_free=args.max_free,
+                                     repeats=args.repetitions, max_assignments=args.assignments, timeout=args.timeout,
+                                     track=args.track, cnf_index=args.cnf_index, public_witness=args.public_witness,
+                                     require_hits=args.require_hits, runner_sha256=sha256(Path(__file__))))
     with (output / "trials.csv").open("w") as result:
         writer = None
         for index, case in enumerate(selected):
-            domain = 1 << len(case["bits"])
+            domain = 1 << input_width(case)
             count = min(domain, args.assignments)
             begin = (domain - count) // 3
+            if args.public_witness:
+                nonce = 0x9E3779B9 & (domain - 1)
+                begin = min(domain - count, max(0, nonce - count // 2 + 7))
             expected = None
             for trial in range(args.repetitions):
                 rotation = (index + trial) % len(choices)
-                for kernel, folded in choices[rotation:] + choices[:rotation]:
+                for kernel, folded, fusion in choices[rotation:] + choices[:rotation]:
                     variant = kernel + ("+folded" if folded else "")
+                    if args.track == "cnf":
+                        variant += "+" + fusion
                     directory = output / case["id"] / variant / str(trial)
-                    metrics = measure(binary, case, args.cpu, args.timeout, begin, count, kernel, directory,
-                                      args.max_free, folded)
-                    fingerprint = (metrics["hits"], metrics["checksum"])
+                    metrics = measure(binary, case, args, begin, count, kernel, folded, fusion, directory)
+                    fingerprint = (metrics["hits"], metrics["checksum"], metrics["input_order"])
                     if expected is None:
                         expected = fingerprint
                     need(fingerprint == expected, f"kernel result differs for {directory}")

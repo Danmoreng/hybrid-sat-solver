@@ -349,6 +349,16 @@ def large_cnf_recovery(exe, tmp):
     verify(cnf, model)
 
 
+def fingerprint(outputs, begin, count):
+    checksum = 0xcbf29ce484222325
+    for word in range(begin // 64, (begin + count + 63) // 64):
+        mask = sum(int(outputs[index]) << (index % 64)
+                   for index in range(max(64 * word, begin), min(64 * (word + 1), begin + count)))
+        checksum = ((checksum ^ mask) * 0x100000001b3) & ((1 << 64) - 1)
+    hits = sum(outputs[begin:begin + count])
+    return f"c packed_interval begin={begin} count={count} hits={hits} checksum={checksum}"
+
+
 def packed_intervals(exe, tmp):
     net = Aag(10)
     left = net.conjunction(net.xor(2, 4), net.disjunction(6, 8))
@@ -363,13 +373,7 @@ def packed_intervals(exe, tmp):
     kernels = ("graph", "wide", "wide-grouped", "avx2", "avx2-grouped", "avx512", "avx512-grouped",
                "avx512-ternary-grouped", "avx512vl-ternary-grouped")
     for begin, count in ((0, 1024), (67, 733), (513, 3)):
-        checksum = 0xcbf29ce484222325
-        for word in range(begin // 64, (begin + count + 63) // 64):
-            mask = sum(int(outputs[index]) << (index % 64)
-                       for index in range(max(64 * word, begin), min(64 * (word + 1), begin + count)))
-            checksum = ((checksum ^ mask) * 0x100000001b3) & ((1 << 64) - 1)
-        hits = sum(outputs[begin:begin + count])
-        expected = f"c packed_interval begin={begin} count={count} hits={hits} checksum={checksum}"
+        expected = fingerprint(outputs, begin, count)
         for kernel in kernels:
             command = [*args, f"--packed-kernel={kernel}", f"--packed-interval={begin}:{count}", source]
             assert run(command, {0}).stdout.strip() == expected
@@ -397,6 +401,86 @@ def packed_intervals(exe, tmp):
         last = run([*args[:-1], "--frobenius=adaptive", "--packed-max-free=32",
                     "--packed-kernel=avx2", "--packed-interval=4294967291:5", source], {0})
         assert "begin=4294967291 count=5 hits=4" in last.stdout
+
+
+def majority_clauses(out, pins):
+    return [clause for a, b in combinations(pins, 2) for clause in ((-out, a, b), (out, -a, -b))]
+
+
+def parity_clauses(out, pins):
+    rows = []
+    for values in product((False, True), repeat=len(pins)):
+        mismatch = tuple(-lit if value else lit for lit, value in zip(pins, values, strict=True))
+        rows.append((*mismatch, out if sum(values) % 2 else -out))
+    return rows
+
+
+def recovered_intervals(exe, tmp):
+    source, proof, model = (tmp / f"ternary.{extension}" for extension in ("cnf", "drat", "out"))
+    args = [exe, "--cnf-circuit=large", "--cnf-recovery-index=compact", "--frobenius=ryzen"]
+    for polarity in product((1, -1), repeat=3):
+        for invert_output in (False, True):
+            formula = CNF(16)
+            pins = tuple(sign * var for var, sign in enumerate(polarity, 1))
+            formula.clauses += majority_clauses(8, pins)
+            formula.clauses += parity_clauses(9, pins)
+            formula.clauses += parity_clauses(16, (15, 9))
+            for out, a, b in ((10, 4, -5), (11, 6, 7), (12, 6, 4), (13, 8, 10), (14, 8, 11)):
+                formula.clauses += [(out, -a, -b), (-out, a), (-out, b)]
+            formula.clauses += [(-3, -13, 15), (-3, 13, -15), (3, -14, 15), (3, 14, -15)]
+            # The asserted core output is shared, and 12 has a fixed value in satisfying assignments.
+            formula.clauses += [(-16 if invert_output else 16,), (12,)]
+            formula.write(source)
+            outputs = []
+            for index in range(128):
+                a, b, c, d, e, f, g = (bool(index & (1 << i)) for i in range(7))
+                signed = [bit if sign > 0 else not bit for bit, sign in zip((a, b, c), polarity, strict=True)]
+                majority = sum(signed) >= 2
+                parity = sum(signed) % 2
+                selected = majority and ((d and not e) if c else (f and g))
+                outputs.append((bool(selected ^ parity) != invert_output) and f and d)
+            assert 0 < sum(outputs) < len(outputs)
+            for kernel in ("wide-grouped", "avx2-grouped"):
+                command = [*args, f"--packed-kernel={kernel}", "--packed-fuse=both"]
+                for begin, count in ((0, 128), (67, 57), (127, 1)):
+                    result = run([*command, f"--packed-interval={begin}:{count}", source], {0})
+                    assert result.stdout.strip() == fingerprint(outputs, begin, count)
+                    assert "fused_maj3=1 fused_xor3=1" in result.stderr
+                    assert "variables=1,2,3,4,5,6,7" in result.stderr
+            if polarity == (1, 1, 1):
+                for fusion in ("off", "maj3", "xor3", "both"):
+                    for kernel in ("avx512-ternary-grouped", "avx512vl-ternary-grouped"):
+                        command = [*args, f"--packed-kernel={kernel}", f"--packed-fuse={fusion}"]
+                        measured = run([*command, "--packed-interval=0:128", source], {0})
+                        assert measured.stdout.strip() == fingerprint(outputs, 0, 128)
+                answer = run([*args, "--packed-fuse=both", "--proof", proof, source], {10})
+                model.write_text(answer.stdout)
+                verify(source, model)
+    # Incomplete coverage and out-of-range intervals cannot produce fingerprints.
+    run([*args, "--packed-interval=128:1", source], {2})
+    formula.clauses.append((1, 2, 3, 4, 5))
+    formula.write(source)
+    run([*args, "--packed-interval=0:128", source], {2})
+    formula.clauses += [(16,), (-16,)]
+    formula.write(source)
+    run([*args, "--packed-fuse=both", "--proof", proof, source], {20})
+    check_unsat_proof(source, proof, DRAT, CAKE)
+
+
+    # Gates 4 and 5 agree on every input, and the unit assertion fixes input 3.
+    degenerate = CNF(12)
+    for out, a, b in ((4, 1, 2), (5, 1, 2), (6, 1, 3), (7, 2, 3),
+                      (10, 8, -9), (11, 10, 6), (12, 11, 7)):
+        degenerate.clauses += [(out, -a, -b), (-out, a), (-out, b)]
+    degenerate.clauses += majority_clauses(8, (4, -5, 3))
+    degenerate.clauses += parity_clauses(9, (4, 5, -3))
+    degenerate.clauses += [(3,), (12,)]
+    degenerate.write(source)
+    expectation = fingerprint([False] * 7 + [True], 0, 8)
+    for kernel in ("wide-grouped", "avx2-grouped"):
+        result = run([*args, f"--packed-kernel={kernel}", "--packed-fuse=both", "--packed-interval=0:8", source], {0})
+        assert result.stdout.strip() == expectation
+        assert "fused_maj3=1 fused_xor3=1" in result.stderr
 
 
 def arithmetic_cnf_miter(exe, tmp):
@@ -477,6 +561,7 @@ if __name__ == "__main__":
         proofs(args.candidate, temp)
         packed_cases(args.candidate, temp)
         packed_intervals(args.candidate, temp)
+        recovered_intervals(args.candidate, temp)
         large_cnf_recovery(args.candidate, temp)
         arithmetic_cnf_miter(args.candidate, temp)
         arithmetic_miters(args.candidate, temp)

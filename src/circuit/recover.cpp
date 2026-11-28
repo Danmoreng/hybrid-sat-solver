@@ -113,6 +113,7 @@ struct Recovered {
     Graph graph;
     std::vector<Signal> variables;  // signal giving each original variable's positive value
     std::vector<int> inputs;
+    std::vector<RecoveredTernary> ternary;
 };
 
 std::vector<int> ordered_variables(const std::vector<Definition>& drivers) {
@@ -142,12 +143,13 @@ std::vector<int> ordered_variables(const std::vector<Definition>& drivers) {
     return ready;
 }
 
-std::optional<Recovered> order(const std::vector<Definition>& drivers, const std::vector<int>& units) {
+std::optional<Recovered> order(const std::vector<Definition>& drivers, const std::vector<int>& units,
+                               PackedFusion fusion = PackedFusion::off) {
     const auto ready = ordered_variables(drivers);
     if (ready.size() + 1 != drivers.size()) return std::nullopt;
     const auto first_gate = std::ranges::find_if(ready, [&](int var) { return drivers[var].out; });
     Recovered net{Graph(static_cast<std::size_t>(first_gate - ready.begin())),
-                  std::vector<Signal>(drivers.size()), {ready.begin(), first_gate}};
+                  std::vector<Signal>(drivers.size()), {ready.begin(), first_gate}, {}};
     const auto signal = [&](int lit) { return net.variables[std::abs(lit)] ^ (lit < 0); };
     for (std::size_t i = 0; i < ready.size(); ++i) {
         const int var = ready[i];
@@ -156,16 +158,22 @@ std::optional<Recovered> order(const std::vector<Definition>& drivers, const std
             net.variables[var] = static_cast<Signal>(2 * (i + 1));
             continue;
         }
-        auto a = signal(def.left);
+        const auto a = signal(def.left);
         const auto b = signal(def.right), c = signal(def.third);
         Signal result;
         if (def.majority) {
             const auto both = net.graph.add(Op::conjunction, b, c);
             const auto either = net.graph.add(Op::conjunction, b ^ 1, c ^ 1) ^ 1;
             result = net.graph.add(Op::select, a, either, both);
+            if (fusion == PackedFusion::majority || fusion == PackedFusion::both) {
+                net.ternary.push_back({result, {a, b, c}, PackedFusion::majority});
+            }
         } else if (def.op == Op::parity && def.third) {
-            a = net.graph.add(Op::parity, a, b);
-            result = net.graph.add(Op::parity, a, c);
+            const auto pair = net.graph.add(Op::parity, a, b);
+            result = net.graph.add(Op::parity, pair, c);
+            if (fusion == PackedFusion::parity3 || fusion == PackedFusion::both) {
+                net.ternary.push_back({result, {a, b, c}, PackedFusion::parity3});
+            }
         } else {
             result = net.graph.add(def.op, a, b, c);
         }
@@ -904,7 +912,7 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
 }
 
 std::optional<Recovered> resolve_majority_cycle(const Cnf& formula, const RecoveredDefinitionSet& definitions,
-                                                RecoveryStats& stats) {
+                                                RecoveryStats& stats, PackedFusion fusion) {
     constexpr std::size_t max_alternatives = 4;
     if (definitions.alternatives.empty() || definitions.alternatives.size() > max_alternatives ||
         stats.driver_conflicts != 1 || stats.total - stats.covered > 4) {
@@ -929,7 +937,7 @@ std::optional<Recovered> resolve_majority_cycle(const Cnf& formula, const Recove
             trial[choice.out] = choice;
             trial[a] = {};
             trial[b] = {};
-            auto net = order(trial, definitions.units);
+            auto net = order(trial, definitions.units, fusion);
             if (!net) continue;
             RecoveryStats cover;
             const auto checking = std::chrono::steady_clock::now();
@@ -955,16 +963,17 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
     const auto definitions = recover_definitions(formula, stats, index);
     if (!definitions) return std::nullopt;
     const auto ordering = std::chrono::steady_clock::now();
-    auto net = order(definitions->drivers, definitions->units);
+    auto net = order(definitions->drivers, definitions->units, policy.fusion);
     const auto cover_us = stats.phases.cover_us;
-    if (!net) net = resolve_majority_cycle(formula, *definitions, stats);
+    if (!net) net = resolve_majority_cycle(formula, *definitions, stats, policy.fusion);
     stats.phases.order_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - ordering).count() - (stats.phases.cover_us - cover_us);
     stats.setup_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - start).count();
     if (!net) return std::nullopt;
     stats.inputs = net->graph.inputs;
-    if (adaptive_budget && stats.covered * 20 < stats.total * 19) {
+    if ((policy.interval && stats.covered != stats.total) ||
+        (adaptive_budget && stats.covered * 20 < stats.total * 19)) {
         stats.packed.stop = "coverage";
         return std::nullopt;
     }
@@ -972,9 +981,10 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
     const auto kernel = policy.recovery_kernel.value_or(adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
     const auto witness = packed_witness(net->graph, {}, stats.packed,
                                         adaptive_budget ? PackedLimit::adaptive : PackedLimit::timed,
-                                        kernel, policy);
+                                        kernel, policy, net->ternary);
     stats.packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
     stats.batches = stats.packed.batches;
+    for (const auto index : stats.packed.interval_inputs) stats.interval_variables.push_back(net->inputs[index]);
     auto model = witness ? lift(formula, *net, *witness, &stats.phases) : std::nullopt;
     stats.model_rejected = witness && !model;
     return model;

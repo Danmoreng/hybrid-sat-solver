@@ -63,6 +63,14 @@ inline constexpr std::array packed_kernel_names{"graph", "compact", "grouped", "
 struct PackedInterval {
     std::size_t begin, count;
 };
+enum class PackedFusion { off, majority, parity3, both };
+
+struct RecoveredTernary {
+    Signal output;
+    std::array<Signal, 3> pins;
+    PackedFusion operation;
+};
+
 struct PackedPolicy {
     static constexpr std::size_t size_bits = std::numeric_limits<std::size_t>::digits;
     static constexpr std::size_t supported_free_inputs = size_bits > 32 ? 32 : size_bits - 1;
@@ -74,6 +82,7 @@ struct PackedPolicy {
     std::optional<PackedKernel> recovery_kernel;
     std::optional<PackedInterval> interval;
     std::optional<std::chrono::steady_clock::time_point> search_deadline;
+    PackedFusion fusion = PackedFusion::off;
     bool fixed_budget = false;
     bool disable_avx512 = false;
     bool fold_parity = false;
@@ -88,6 +97,7 @@ struct PackedStats {
     std::size_t assignments = 0;
     std::uint64_t node_visits = 0;
     std::size_t scratch_slots = 0;
+    std::size_t plan_gates = 0, fused_majority = 0, fused_parity3 = 0;
     double plan_seconds = 0;
     double evaluation_seconds = 0;
     PackedKernel requested_kernel = PackedKernel::graph;
@@ -98,6 +108,7 @@ struct PackedStats {
     bool folded_parity = false;
     std::size_t interval_hits = 0;
     std::uint64_t interval_checksum = 0xcbf29ce484222325ULL;
+    std::vector<std::size_t> interval_inputs;
     double forecast_seconds = 0, sampled_assignments_per_second = 0;
     std::size_t budget_ms = 0;
     std::size_t budget_limit_ms = 0;
@@ -105,7 +116,8 @@ struct PackedStats {
 };
 std::optional<std::vector<int>> packed_witness(const Graph& query, std::span<const int> assumptions, PackedStats& stats,
                                                PackedLimit limit, PackedKernel kernel = PackedKernel::graph,
-                                               const PackedPolicy& policy = {});
+                                               const PackedPolicy& policy = {},
+                                               std::span<const RecoveredTernary> ternary = {});
 Graph read_aiger(std::istream& stream, std::vector<Signal>* source_ids = nullptr);
 void write_aig(const Graph& graph, std::ostream& out);
 void write_view(const Graph& graph, std::ostream& out);

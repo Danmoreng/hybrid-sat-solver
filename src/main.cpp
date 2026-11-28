@@ -37,8 +37,9 @@ constexpr auto usage =
     "Circuit input: --aiger [--packed=auto|off|larger|timed] [--copt=off|hash|rewrite|sweep|auto] (--expect INDEX=BIT | --miter FILE)\n"
     "Circuit evaluation: --packed-kernel=graph|compact|grouped|wide|wide-grouped|avx2|avx2-grouped|avx512|avx512-grouped\n"
     "Ternary evaluation: --packed-kernel=avx512-ternary-grouped|avx512vl-ternary-grouped\n"
-    "Packed diagnostics: --packed-interval=START:COUNT (AIGER) [--packed-disable-avx512]\n"
+    "Packed diagnostics: --packed-interval=START:COUNT (AIGER or large CNF recovery) [--packed-disable-avx512]\n"
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
+    "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
     "Adaptive Frobenius budget ceiling: --packed-budget-ms=N (200–60000, default 900)\n"
     "Circuit arithmetic: --arithmetic-proof FILE (independently checkable AIGER miter certificate)\n"
@@ -103,6 +104,8 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " support=" << stats.support << " free_inputs=" << stats.free_inputs
               << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
               << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
+              << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
+              << " fused_xor3=" << stats.fused_parity3
               << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
               << " avx2=" << stats.avx2 << " avx512=" << stats.avx512
               << " requested_kernel=" << requested << " executed_kernel=" << executed
@@ -112,6 +115,14 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " forecast_seconds=" << stats.forecast_seconds
               << " sample_assignments_s=" << stats.sampled_assignments_per_second
               << " max_free_inputs=" << stats.max_free_inputs << '\n';
+}
+
+void print_packed_interval(const circuit::PackedInterval& interval, const circuit::PackedStats& stats) {
+    if (stats.stop != "interval") {
+        throw std::runtime_error("packed interval failed: " + std::string(stats.stop.empty() ? "recovery" : stats.stop));
+    }
+    std::cout << "c packed_interval begin=" << interval.begin << " count=" << stats.assignments
+              << " hits=" << stats.interval_hits << " checksum=" << stats.interval_checksum << '\n';
 }
 
 void log_recovery_phases(const circuit::RecoveryPhases& phases) {
@@ -218,6 +229,11 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_policy.disable_avx512 = true;
             } else if (token == "--packed-fold-parity") {
                 packed_policy.fold_parity = true;
+            } else if (token.starts_with("--packed-fuse=")) {
+                constexpr std::array names{"off", "maj3", "xor3", "both"};
+                const auto found = std::ranges::find(names, token.substr(14));
+                if (found == names.end()) throw std::runtime_error("unknown packed gate fusion mode");
+                packed_policy.fusion = static_cast<circuit::PackedFusion>(found - names.begin());
             } else if (token.starts_with("--packed-interval=")) {
                 const auto value = token.substr(18);
                 const auto separator = value.find(':');
@@ -384,8 +400,17 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             }
             packed_policy.recovery_kernel = packed_kernel;
         }
-        if (packed_policy.interval && (!aiger || options.proof || circuit_input.compile_only)) {
-            throw std::runtime_error("--packed-interval requires an AIGER packed query without proof or compile-only");
+        const bool cnf_interval = packed_policy.interval && !aiger;
+        const bool dimacs = !aiger && !native_anf && !native_card && !native_pb && !native_xnf && !options.native;
+        if (packed_policy.interval && (options.proof || circuit_input.compile_only)) {
+            throw std::runtime_error("--packed-interval cannot emit a proof or compile an artifact");
+        }
+        if (cnf_interval && (!dimacs || recovery != circuit::Recovery::large || !options.assumptions.empty())) {
+            throw std::runtime_error("--packed-interval on CNF requires --cnf-circuit=large and no assumptions");
+        }
+        if (packed_policy.fusion != circuit::PackedFusion::off &&
+            (!dimacs || (recovery != circuit::Recovery::large && frobenius == policy::FrobeniusMode::off))) {
+            throw std::runtime_error("--packed-fuse requires large CNF recovery");
         }
         packed_policy.ryzen_profile = frobenius == policy::FrobeniusMode::ryzen;
         const bool adaptive_frobenius = frobenius == policy::FrobeniusMode::adaptive || packed_policy.ryzen_profile;
@@ -592,12 +617,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 packed_attempted = true;
                 log_packed_stats(stats, bool(witness), packed_seconds);
                 if (packed_policy.interval) {
-                    if (stats.stop != "interval") {
-                        throw std::runtime_error("packed interval failed: " + std::string(stats.stop));
-                    }
-                    std::cout << "c packed_interval begin=" << packed_policy.interval->begin
-                              << " count=" << stats.assignments << " hits=" << stats.interval_hits
-                              << " checksum=" << stats.interval_checksum << '\n';
+                    print_packed_interval(*packed_policy.interval, stats);
                     return 0;
                 }
             }
@@ -613,6 +633,20 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             }
         } else {
             original = read_dimacs(input, options.native);
+        }
+        if (cnf_interval) {
+            circuit::RecoveryStats stats;
+            circuit::recover_witness(original, recovery, stats, nullptr, false, true, packed_policy, recovery_index);
+            if (timing) log_recovery_phases(stats.phases);
+            log_packed_stats(stats.packed, false, stats.packed_seconds);
+            print_packed_interval(*packed_policy.interval, stats.packed);
+            std::cerr << "c packed_input_order variables=";
+            for (std::size_t i = 0; i < stats.interval_variables.size(); ++i) {
+                if (i) std::cerr << ',';
+                std::cerr << stats.interval_variables[i];
+            }
+            std::cerr << '\n';
+            return 0;
         }
         for (const int literal : options.assumptions) {
             if (literal < -original.variables || literal > original.variables) {

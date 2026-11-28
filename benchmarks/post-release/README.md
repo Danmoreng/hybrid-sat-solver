@@ -143,3 +143,47 @@ The development screen assigned each comparison to one physical core and kept it
 Both longer-budget variants verified all ten fresh lower-frontier representations. The public 27-bit AIG also verified under both larger budgets, in 34.78 s fixed and 33.95 s forecast. The public 29- and 31-bit tasks and fresh 30-bit middle and 32-bit late tasks timed out in both formats across all 28 sampled configurations. Fixed trials entered the backend about 60.07 s after command entry. Forecast trials entered at 54.00 s, leaving about 18 s of their nominal 72 s allowance. Under the larger budget both profiles still verified the pigeonhole UNSAT control with a proof. The difficult 16-bit SHA UNSAT control timed out with either profile at 30 s. The additional validated coverage justifies opt-in use. Default extension remains unsupported by this screen.
 
 Development records are in `results/post-release/m47-development-{lower,upper}.csv`. The corresponding run directories include exact flags, solver and checker times, fallback diagnostics, outcomes and peak RSS.
+
+## M48 · Native majority and three-input parity · Opt-in
+
+`--packed-fuse=maj3|xor3|both` lowers recognized gates into a separate evaluation plan. The original recovery graph, variable signals, proof and model reconstruction keep their original operations and polarities. The retired intermediate nodes are private to the recovered gates. The same original variables and search order feed each plan.
+
+The CNF diagnostic `--cnf-circuit=large --packed-interval=START:COUNT` requires full original-clause coverage. It reports the original DIMACS input order, assignment count, hit count and mask checksum without attempting a solve. All 200 public fixed-work trials covered 524,288 assignments and included the known SHA witness. Each width matched the unfused plan's input order, single hit and mask checksum. The dense-output native controls matched independent Python fingerprints, including 133,999 hits on the majority/XOR3/MUX graph and its topology-preserving rename and 131,072 on the ripple-adder/MUX graph. Three unrestricted variable permutations selected different independent input bases and were excluded from scored fixed-work comparisons. A standard AIG-to-CNF adder control did not achieve full recovery coverage.
+
+| Public CNF | AVX2 off (M assignments/s) | MAJ3 only | XOR3 only | Both | Paired both / off (median and range) |
+|---|---:|---:|---:|---:|---:|
+| 21 bits | 3.35 | 4.63 | 3.91 | 6.04 | 1.786 [1.762, 1.833] |
+| 24 bits | 3.72 | 4.67 | 4.48 | 6.80 | 1.840 [1.778, 1.918] |
+| 26 bits | 3.86 | 5.25 | 3.92 | 6.93 | 1.796 [1.748, 1.846] |
+| 28 bits | 3.78 | 4.67 | 4.43 | 6.81 | 1.804 [1.786, 1.849] |
+| 32 bits | 3.87 | 5.23 | 4.52 | 6.91 | 1.784 [1.767, 1.849] |
+
+Portable grouped evaluation gained 2.00–2.03× by paired medians. AVX2 with both operations gained 1.68–1.71× across the independently checked native controls. AVX-512 ternary with both operations measured 1.047–1.088× against fused AVX2 at 24, 28 and 32 bits. The narrower AVX-512VL implementation was slower than fused AVX2 at all three widths.
+
+On the public 32-bit CNF, 15.4 thousand MAJ3 and 19.7 thousand XOR3 replacements reduced instructions from roughly 94.9 thousand to 44.4 thousand. Each MAJ3 replaces two AND instructions and a select, removing four logical pin reads and two stores. XOR3 replaces two XOR instructions, removing one read and one store. Scratch fell from about 2,500 to 2,060 slots and plan construction from 5.01 to 2.17 ms. Peak RSS depended on recovery allocation and ranged from about 25 to 28 MiB across these trials. Hardware counters were unavailable.
+
+```bash
+python3 tools/bench/frobenius_intervals.py results/post-release/m48-repeat \
+  --binary build/release/hybrid-sat --track cnf --cpu 5 --max-free 32 \
+  --public 21 24 26 28 32 --public-witness --require-hits \
+  --kernel wide-grouped --kernel avx2-grouped \
+  --fusion off --fusion maj3 --fusion xor3 --fusion both \
+  --assignments 524288 --repetitions 5
+python3 tools/bench/post_release_native.py results/post-release/m48-native-inputs
+```
+
+Five paired AVX2 runs per width compared two majority identities at 24, 28 and 32 bits. The XOR-based identity achieved 92.6%, 92.8% and 93.0% of the retained OR-based identity's throughput by paired median. All results had identical fingerprints. The OR-based identity is retained.
+
+All 76 cold solver trials verified the original CNF and SHA digest. Each variant evaluated the same number of assignments within a case. The earlier M47 deadline still samples throughput per query, so no unconditional budget increase was needed after fusion.
+
+| Fresh CNF | Off, solver median (s) | MAJ3 only | XOR3 only | Both | Off / both checked medians (s) |
+|---|---:|---:|---:|---:|---:|
+| 21 bits, early | 0.216 | 0.177 | 0.194 | 0.150 | 0.681 / 0.612 |
+| 21 bits, early and renamed | 0.262 | 0.215 | 0.237 | 0.183 | 0.732 / 0.653 |
+| 26 bits, early | 2.471 | 1.802 | 2.104 | 1.395 | 2.944 / 1.861 |
+| 27 bits, late | 34.036 | 25.285 | 28.947 | 16.970 | 34.50 / 17.44 |
+| 28 bits, early | 15.674 | 11.659 | 13.156 | 8.692 | 16.15 / 9.176 |
+
+The 27-bit late case evaluated 114,014,720 assignments and showed a paired solver speedup of 2.006× [1.959, 2.085]. Both fusions improve independent workloads and were kept as an explicit profile setting. Release and ASan/UBSan passed all 12 CTest targets. Tests exercise all input polarities and truth assignments, opposite output assertions, shared fan-out, equal and fixed values, partial words, slot reuse, portable evaluation, hardware paths and proof-capable fallback.
+
+The measured Release SHA-256 was `448c7a7e4ab2e91317f57bbb11a350d21895b220a4f90986e475153442e15849`. Raw interval CSVs are in `results/post-release/m48-{public-intervals,native-intervals,avx512-intervals,aig-control}`. Cold trials are in `m48-cold.csv` and the identity experiment is under `m48-identities/`.
