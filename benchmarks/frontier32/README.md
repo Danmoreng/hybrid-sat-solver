@@ -210,3 +210,29 @@ The two general profiles verified the same 29/30 inputs, with 19 SAT witnesses a
 Both profiles verified 24/25 representations of the nine original M50 holdout tasks, with at least one checked representation of every task and full coverage on eight. The shuffled 22-bit CNF reached the 75-second cap in both runs. The solver diagnostics selected `recover=0` on that input. The independent UNSAT proof verified in both profiles.
 
 Both profiles verified all 18 historical representations and all six source tasks. The final solver won all 18 historical pairs, with a median paired solver speedup of 2.251×. A distributed clause sample for the shuffled CNF selector remains a separate experiment with its own controls.
+
+### New sealed holdouts
+
+The frozen solver verified 13/14 representations on the single protected run, including 12 SAT witnesses and one independently checked UNSAT proof. It verified at least one representation of all five source tasks and every representation of four. The shuffled 26-bit CNF hit the 300-second limit with recovery disabled. Its original and renamed versions verified. [Old, historical and new holdout rows](holdout-trials.csv)
+
+| Fresh late 32-bit holdout | Solver (s) | Independent check (s) | Combined (s) |
+|---|---:|---:|---:|
+| CNF | 222.291 | 0.467 | 222.758 |
+| AIG | 221.582 | 0.376 | 221.958 |
+
+Both representations evaluated 3,841,761,792 assignments and passed the original-input and digest checks. CPU 5 was pinned throughout. Part of this holdout stage overlapped with separate SAT Competition pairs on physical cores 0–4. The public ladder and all its additional repetitions completed before the overlap.
+
+### Locked SAT Competition regression
+
+The two general profiles ran on the same 24 locked inputs, with a 300-second solver cap, a separate 300-second checker cap and a 1 GiB proof-file cap. Each pair used the same input bytes and physical core. The pairs occupied six physical cores, with variant order rotated. [All 48 paired records](competition-trials.csv)
+
+| Profile | Verified | Solver timeouts | Proof-file limits | Checker timeouts | PAR-2 sum (s) |
+|---|---:|---:|---:|---:|---:|
+| M50 | 10/24 | 5 | 9 | 0 | 8,942.566 |
+| Current | 10/24 | 5 | 9 | 0 | 8,920.682 |
+
+Both profiles verified the same seven SAT and three UNSAT cases. Each of the nine file-limit cases reached exactly 1,073,741,824 proof bytes for both profiles. Independent checks accepted all submitted witnesses and all six retained UNSAT certificates. The archive audit matched all 48 identities and the hashes of the six proofs. Across the ten checked pairs, the median solver speedup was 1.007×. Median combined time was 33.539 s for M50 and 33.865 s for Current.
+
+### Revisions and retained evidence
+
+The final frozen solver source is `99ef45f`. The fully verified pre-scheduling solver at `9640736` is the coverage rollback point. The [first coverage checkpoint](coverage-checkpoint.json), [final freeze](freeze.json) and versioned trial tables record the exact candidates and profiles. Full raw logs and certificates remain in the local results directory.
