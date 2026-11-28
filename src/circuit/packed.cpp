@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <numeric>
 #include <tuple>
 
@@ -29,7 +30,7 @@ bool is_avx512(PackedKernel kernel) {
 }
 
 template<typename Pins>
-void schedule_local(std::vector<Signal>& order, std::size_t count, std::size_t first_gate, Pins pins) {
+void schedule_local(std::vector<Signal>& order, std::size_t count, std::size_t first_gate, Pins pins, bool score_reuse) {
     std::vector<std::size_t> edges(count + 1);
     std::vector<unsigned> waiting(count);
     for (auto node : order) {
@@ -54,11 +55,47 @@ void schedule_local(std::vector<Signal>& order, std::size_t count, std::size_t f
     for (auto i = order.rbegin(); i != order.rend(); ++i) {
         if (!waiting[*i]) ready.push_back(*i);
     }
+    std::vector<std::size_t> remaining, touched;
+    if (score_reuse) {
+        remaining.resize(count);
+        touched.resize(count);
+        for (auto node : order) remaining[node] = edges[node + 1] - edges[node];
+    }
     order.clear();
     while (!ready.empty()) {
-        const auto node = ready.back();
+        auto choice = ready.size() - 1;
+        const auto step = order.size() + 1;
+        if (score_reuse) {
+            constexpr std::size_t window = 12;
+            unsigned best = 0;
+            for (std::size_t i = ready.size(); i-- > ready.size() - std::min(ready.size(), window);) {
+                unsigned score = 0;
+                for (const auto pin : pins(ready[i])) {
+                    const auto source = pin / 2;
+                    if (source < first_gate) continue;
+                    if (remaining[source] == 1) score += 3;
+                    const auto age = step - touched[source];
+                    score += (age <= 4) ? 2 : (age <= 16) ? 1 : 0;
+                }
+                if (score > best) {
+                    best = score;
+                    choice = i;
+                }
+            }
+        }
+        const auto node = ready[choice];
+        ready[choice] = ready.back();
         ready.pop_back();
         order.push_back(node);
+        if (score_reuse) {
+            touched[node] = step;
+            for (const auto pin : pins(node)) {
+                const auto source = pin / 2;
+                if (source < first_gate) continue;
+                touched[source] = step;
+                --remaining[source];
+            }
+        }
         for (auto edge = edges[node]; edge < edges[node + 1]; ++edge) {
             const auto user = consumers[edge];
             if (!--waiting[user]) ready.push_back(user);
@@ -73,7 +110,7 @@ struct EvaluationPlan {
 };
 
 EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const RecoveredTernary> fused,
-                         PackedFusion aig_fusion, PackedOrder ordering, PackedStats& stats) {
+                         PackedFusion aig_fusion, PackedOrder ordering, bool lowest_slot, PackedStats& stats) {
     const auto first_gate = graph.inputs + 1;
     std::vector<const RecoveredTernary*> replacement;
     std::vector<bool> omit;
@@ -122,8 +159,9 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         if ((omit.empty() || !omit[node]) && (aig.live.empty() || aig.live[node]))
             order.push_back(static_cast<Signal>(node));
     }
-    if (ordering == PackedOrder::locality) {
-        schedule_local(order, graph.nodes.size(), first_gate, [&](Signal node) { return operation(node).second; });
+    if (ordering == PackedOrder::locality || ordering == PackedOrder::reuse) {
+        schedule_local(order, graph.nodes.size(), first_gate, [&](Signal node) { return operation(node).second; },
+                       ordering == PackedOrder::reuse);
     } else if (ordering == PackedOrder::grouped || (ordering == PackedOrder::automatic && grouped)) {
         std::vector<unsigned> depth(graph.nodes.size());
         for (const Signal node : order) {
@@ -145,6 +183,17 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
     plan.slots = first_gate;
     plan.instructions.reserve(order.size());
     const auto translate = [&](Signal signal) { return 2 * aliases[signal / 2] + (signal & 1); };
+    const auto release_slot = [&](Signal slot) {
+        available.push_back(slot);
+        if (lowest_slot) std::push_heap(available.begin(), available.end(), std::greater<>{});
+    };
+    const auto take_slot = [&]() {
+        if (available.empty()) return static_cast<Signal>(plan.slots++);
+        if (lowest_slot) std::pop_heap(available.begin(), available.end(), std::greater<>{});
+        const auto slot = available.back();
+        available.pop_back();
+        return slot;
+    };
     for (std::size_t i = 0; i < order.size(); ++i) {
         const auto node = order[i];
         const auto [op, args] = operation(node);
@@ -152,15 +201,14 @@ EvaluationPlan make_plan(const Graph& graph, bool grouped, std::span<const Recov
         for (const Signal pin : args) {
             const auto source = pin / 2;
             if (source >= first_gate && last[source] == i + 1) {
-                available.push_back(aliases[source]);
+                release_slot(aliases[source]);
                 last[source] = 0;
             }
         }
-        const auto slot = available.empty() ? static_cast<Signal>(plan.slots++) : available.back();
-        if (!available.empty()) available.pop_back();
+        const auto slot = take_slot();
         aliases[node] = slot;
         plan.instructions.push_back({op, slot, pins, last[node] == i + 2});
-        if (!last[node]) available.push_back(slot);
+        if (!last[node]) release_slot(slot);
     }
     plan.root = translate(graph.outputs.front());
     return plan;
@@ -560,22 +608,23 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
     stats.isa_fallback = (request_avx2 || request_avx512) && !simd;
     if (stats.isa_fallback) kernel = grouped ? PackedKernel::wide_grouped : PackedKernel::wide;
     const auto plan_start = materialize ? Clock::now() : Clock::time_point{};
-    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, plan_order, stats) : EvaluationPlan{};
+    const auto plan = materialize ? make_plan(graph, grouped, fused, aig_fusion, plan_order,
+                                                   policy.lowest_scratch_slot, stats) : EvaluationPlan{};
     if (interval && plan_order != PackedOrder::automatic) measure_reuse(plan, stats);
     const bool native_ternary_plan = stats.fused_majority || stats.fused_parity3;
+    stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
     stats.plan_gates = materialize ? plan.instructions.size() : graph.nodes.size() - graph.inputs - 1;
 #ifdef CIRCUIT_PACKED_CODEGEN
     packed_detail::GeneratedCode generated;
     if (compile_code) {
         const auto code_start = Clock::now();
-        stats.generated_bytes = generated.build(plan.instructions, codegen, policy.codegen_forward, stats);
+        stats.generated_bytes = generated.build(plan.instructions, plan.root / 2, codegen, policy, stats);
         stats.codegen_seconds = std::chrono::duration<double>(Clock::now() - code_start).count();
     }
 #endif
     if (frontier && !stats.generated_bytes && !apply_budget(false)) return std::nullopt;
     if (materialize) stats.plan_seconds = std::chrono::duration<double>(Clock::now() - plan_start).count();
     const Signal root = materialize ? plan.root : graph.outputs.front();
-    stats.scratch_slots = materialize ? plan.slots : graph.nodes.size();
     std::vector<Block<words>> values(stats.scratch_slots);
     stats.scratch_mod64 = reinterpret_cast<std::uintptr_t>(values.data()) % 64;
     for (std::size_t i = 0; i < model.size(); ++i) values[i + 1].fill(-std::uint64_t(model[i] > 0));

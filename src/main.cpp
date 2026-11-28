@@ -40,7 +40,10 @@ constexpr auto usage =
     "Packed diagnostics: --packed-interval=START:COUNT (AIGER or large CNF recovery) [--packed-disable-avx512]\n"
     "Adaptive Frobenius packed search: --packed-max-free=N (up to 32, default 20) [--packed-fold-parity]\n"
     "Packed code generation: --packed-codegen=off|auto|avx2|avx512\n"
-    "Generated plan schedule: --packed-order=auto|grouped|source|locality [--packed-codegen-forward]\n"
+    "AVX-512 result forwarding experiment: --packed-codegen-residents=0|1|2|4|8|16|24|28\n"
+    "AVX-512 short displacement experiment: --packed-codegen-bases=0..8\n"
+    "Generated plan schedule: --packed-order=auto|grouped|source|locality|reuse [--packed-codegen-forward]\n"
+    "Scratch-slot reuse: --packed-slot-reuse=lifo|lowest\n"
     "Packed CNF fusion: --packed-fuse=off|maj3|xor3|both\n"
     "Packed direct AIG fusion: --packed-aig-fuse=off|maj3|xor3|both\n"
     "Packed budget policy: --packed-budget-mode=forecast|fixed [--packed-wall-ms=N]\n"
@@ -118,6 +121,12 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
               << " aig_cut_seconds=" << stats.aig_cut_seconds
               << " code_bytes=" << stats.generated_bytes << " codegen_seconds=" << stats.codegen_seconds
               << " forward_loads=" << stats.forward_loads << " forward_stores=" << stats.forward_stores
+              << " jit_loads=" << stats.avx512_codegen.loads << " jit_stores=" << stats.avx512_codegen.stores
+              << " jit_copies=" << stats.avx512_codegen.copies << " jit_folded=" << stats.avx512_codegen.folded
+              << " jit_final_stores=" << stats.avx512_codegen.final_stores << " jit_spills=" << stats.avx512_codegen.spills
+              << " jit_bases=" << stats.avx512_codegen.bases
+              << " jit_peak_residents=" << stats.avx512_codegen.peak_residents
+              << " jit_disp8=" << stats.avx512_codegen.disp8 << " jit_disp32=" << stats.avx512_codegen.disp32
               << " reuse_1=" << stats.reuse_distance[0] << " reuse_4=" << stats.reuse_distance[1]
               << " reuse_16=" << stats.reuse_distance[2]
               << " plan_seconds=" << stats.plan_seconds << " eval_seconds=" << stats.evaluation_seconds
@@ -255,13 +264,30 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto found = std::ranges::find(names, token.substr(17));
                 if (found == names.end()) throw std::runtime_error("unknown packed code generation mode");
                 packed_policy.codegen = static_cast<circuit::PackedCodegen>(found - names.begin());
+            } else if (token.starts_with("--packed-codegen-residents=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                constexpr std::array names{"0", "1", "2", "4", "8", "16", "24", "28"};
+                constexpr std::array<std::size_t, names.size()> limits{0, 1, 2, 4, 8, 16, 24, 28};
+                const auto found = std::ranges::find(names, value);
+                if (found == names.end()) throw std::runtime_error("unknown AVX-512 resident limit");
+                packed_policy.codegen_residents = limits[found - names.begin()];
+            } else if (token.starts_with("--packed-codegen-bases=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value.size() != 1 || value[0] < '0' || value[0] > '8') {
+                    throw std::runtime_error("AVX-512 address base count must be in 0..8");
+                }
+                packed_policy.codegen_bases = static_cast<std::size_t>(value[0] - '0');
             } else if (token == "--packed-codegen-forward") {
                 packed_policy.codegen_forward = true;
             } else if (token.starts_with("--packed-order=")) {
-                constexpr std::array names{"auto", "grouped", "source", "locality"};
+                constexpr std::array names{"auto", "grouped", "source", "locality", "reuse"};
                 const auto found = std::ranges::find(names, token.substr(15));
                 if (found == names.end()) throw std::runtime_error("unknown packed plan schedule");
                 packed_policy.order = static_cast<circuit::PackedOrder>(found - names.begin());
+            } else if (token.starts_with("--packed-slot-reuse=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "lifo" && value != "lowest") throw std::runtime_error("unknown scratch-slot reuse policy");
+                packed_policy.lowest_scratch_slot = value == "lowest";
             } else if (token.starts_with("--packed-fuse=") || token.starts_with("--packed-aig-fuse=")) {
                 constexpr std::array names{"off", "maj3", "xor3", "both"};
                 const auto found = std::ranges::find(names, token.substr(token.find('=') + 1));
@@ -462,6 +488,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         }
         if (packed_policy.codegen_forward && packed_policy.codegen == circuit::PackedCodegen::off) {
             throw std::runtime_error("--packed-codegen-forward requires code generation");
+        }
+        if (packed_policy.codegen_residents && (!packed_policy.codegen_forward ||
+            packed_policy.codegen == circuit::PackedCodegen::avx2)) {
+            throw std::runtime_error("--packed-codegen-residents requires AVX-512 forwarding");
+        }
+        if (packed_policy.codegen_bases && (packed_policy.codegen == circuit::PackedCodegen::off ||
+            packed_policy.codegen == circuit::PackedCodegen::avx2)) {
+            throw std::runtime_error("--packed-codegen-bases requires AVX-512 code generation");
         }
         if (packed_policy.fixed_budget && !packed_policy.max_budget_ms) {
             throw std::runtime_error("fixed packed budget requires --packed-budget-ms");

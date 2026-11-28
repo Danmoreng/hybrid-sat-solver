@@ -29,7 +29,8 @@ public:
     GeneratedCode& operator=(const GeneratedCode&) = delete;
     ~GeneratedCode();
 
-    std::size_t build(std::span<const Instruction> instructions, PackedCodegen mode, bool forward, PackedStats& stats);
+    std::size_t build(std::span<const Instruction> instructions, Signal root_slot, PackedCodegen mode,
+                      const PackedPolicy& policy, PackedStats& stats);
     void evaluate(std::uint64_t* scratch) const;
 
 private:

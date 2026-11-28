@@ -430,8 +430,10 @@ def generated_schedules(exe, tmp):
                 "--packed-kernel=avx512-ternary-grouped", "--packed-codegen=avx512"]
     expected = [i in wanted for i in range(4096)]
     baseline = run([*commands, source], {10})
-    for order in ("source", "locality", "grouped"):
-        for forwarding in ([], ["--packed-codegen-forward"]):
+    for order in ("source", "locality", "grouped", "reuse"):
+        for forwarding in ([], ["--packed-codegen-forward"],
+                           ["--packed-codegen-forward", "--packed-codegen-residents=1"],
+                           ["--packed-codegen-forward", "--packed-codegen-residents=8", "--packed-slot-reuse=lowest"]):
             args = [*commands, f"--packed-order={order}", *forwarding]
             for begin, count in ((509, 2941), (1537, 2559), (4092, 4)):
                 result = run([*args, f"--packed-interval={begin}:{count}", source], {0})
@@ -443,6 +445,7 @@ def generated_schedules(exe, tmp):
                     "--packed-interval=509:2941", source], {0})
     assert disabled.stdout.strip() == fingerprint(expected, 509, 2941)
     run([*commands, "--packed-order=unknown", source], {2})
+    run([*commands, "--packed-codegen-residents=1", source], {2})
     run([*commands, "--packed-codegen=off", "--packed-codegen-forward", source], {2})
 
 
