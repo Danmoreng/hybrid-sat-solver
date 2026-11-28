@@ -508,6 +508,7 @@ std::optional<std::vector<int>> search(const Graph& graph, std::span<const int> 
             stats.stop = "conflicting_assumptions";
             return std::nullopt;
         }
+        stats.fixed_inputs += fixed == 0;
         fixed = literal;
     }
     std::vector<std::size_t> free;

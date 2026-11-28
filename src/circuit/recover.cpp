@@ -1066,9 +1066,23 @@ std::optional<std::vector<int>> recover_large(const Cnf& formula, RecoveryStats&
         stats.packed.stop = "coverage";
         return std::nullopt;
     }
+    std::vector<int> fixed_inputs;
+    if (policy.pin_recovered_inputs) {
+        int previous = 0;
+        for (const int unit : definitions->units) {
+            if (unit == previous) continue;
+            previous = unit;
+            const auto pin = net->variables[std::abs(unit)] ^ (unit < 0);
+            const auto input = static_cast<int>(pin / 2);
+            if (input && static_cast<std::size_t>(input) <= net->graph.inputs) {
+                fixed_inputs.push_back((pin & 1) ? -input : input);
+                if (policy.interval) stats.interval_fixed_literals.push_back(unit);
+            }
+        }
+    }
     const auto begin = std::chrono::steady_clock::now();
     const auto kernel = policy.recovery_kernel.value_or(adaptive_budget ? PackedKernel::adaptive : PackedKernel::avx2);
-    const auto witness = packed_witness(net->graph, {}, stats.packed,
+    const auto witness = packed_witness(net->graph, fixed_inputs, stats.packed,
                                         adaptive_budget ? PackedLimit::adaptive : PackedLimit::timed,
                                         kernel, policy, net->ternary);
     stats.packed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();

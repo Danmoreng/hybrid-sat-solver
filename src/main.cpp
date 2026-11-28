@@ -60,6 +60,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
+    "Recovered primary-input units: --cnf-recovery-pins=on|off\n"
     "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact|compact-support\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
@@ -114,7 +115,7 @@ void log_packed_stats(const circuit::PackedStats& stats, bool witness, double se
     std::cerr << "c packed_stats batches=" << stats.batches << " witness=" << witness
               << " seconds=" << seconds << " stop=" << stats.stop
               << " support=" << stats.support << " free_inputs=" << stats.free_inputs
-              << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
+              << " fixed_inputs=" << stats.fixed_inputs << " words_per_batch=" << stats.words_per_batch << " assignments=" << stats.assignments
               << " node_visits=" << stats.node_visits << " scratch_slots=" << stats.scratch_slots
               << " scratch_mod64=" << stats.scratch_mod64
               << " plan_gates=" << stats.plan_gates << " fused_maj3=" << stats.fused_majority
@@ -227,6 +228,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 const auto match = std::ranges::find(names, token.substr(token.find('=') + 1));
                 if (match == names.end()) throw std::runtime_error("unknown CNF recovery detection mode");
                 recovery_detection = static_cast<policy::RecoveryDetection>(match - names.begin());
+            } else if (token.starts_with("--cnf-recovery-pins=")) {
+                const auto value = token.substr(token.find('=') + 1);
+                if (value != "on" && value != "off") throw std::runtime_error("unknown recovered input pin policy");
+                packed_policy.pin_recovered_inputs = value == "on";
             } else if (token.starts_with("--cnf-recovery-index=")) {
                 constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared", "compact", "compact-support"};
                 const auto found = std::ranges::find(modes, token.substr(21));
@@ -796,6 +801,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 std::cerr << stats.interval_variables[i];
             }
             std::cerr << '\n';
+            if (!stats.interval_fixed_literals.empty()) {
+                std::cerr << "c packed_fixed_inputs literals=";
+                for (std::size_t i = 0; i < stats.interval_fixed_literals.size(); ++i) {
+                    if (i) std::cerr << ',';
+                    std::cerr << stats.interval_fixed_literals[i];
+                }
+                std::cerr << '\n';
+            }
             return 0;
         }
         for (const int literal : options.assumptions) {

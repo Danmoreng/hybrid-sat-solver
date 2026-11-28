@@ -96,6 +96,7 @@ struct PackedPolicy {
     std::optional<std::size_t> codegen_residents;
     std::optional<std::size_t> codegen_bases;
     bool lowest_scratch_slot = false;
+    bool pin_recovered_inputs = true;
     PackedCutPlanner cut_planner = PackedCutPlanner::lookup;
     bool profile_cuts = false;
     AigLutMode aig_luts = AigLutMode::off;
@@ -112,6 +113,7 @@ struct Avx512CodegenStats {
 struct PackedStats {
     std::size_t support = 0;
     std::size_t free_inputs = 0;
+    std::size_t fixed_inputs = 0;
     std::size_t max_free_inputs = 0;
     std::size_t batches = 0;
     std::size_t words_per_batch = 0;

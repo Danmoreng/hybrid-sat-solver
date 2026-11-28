@@ -22,6 +22,7 @@ struct RecoveryStats {
     std::size_t majority_gates = 0, driver_conflicts = 0, setup_us = 0, model_rejected = 0;
     PackedStats packed;
     std::vector<int> interval_variables;
+    std::vector<int> interval_fixed_literals;
     RecoveryPhases phases;
     double packed_seconds = 0;
     std::array<int, 2> cube_inputs{};

@@ -608,6 +608,36 @@ def recovered_intervals(exe, tmp):
                 answer = run([*args, "--packed-fuse=both", "--proof", proof, source], {10})
                 model.write_text(answer.stdout)
                 verify(source, model)
+            if polarity == (1, 1, 1) and not invert_output:
+                for order, second in product((list(range(1, 8)), [7, 2, 5, 1, 6, 3, 4]), (True, False)):
+                    mapping = dict(enumerate(order, 1))
+                    renamed = CNF(formula.variables)
+                    renamed.clauses = [tuple((1 if lit > 0 else -1) * mapping.get(abs(lit), abs(lit))
+                                             for lit in clause) for clause in formula.clauses]
+                    pinned = {2: second, 4: True}
+                    units = [mapping[var] if value else -mapping[var] for var, value in pinned.items()]
+                    renamed.clauses.extend((lit,) for lit in [*units, units[0]])
+                    renamed.write(source)
+                    free = sorted((var for var in range(1, 8) if var not in pinned), key=mapping.get)
+                    free_vars = ",".join(str(mapping[var]) for var in free)
+                    reference = []
+                    for index in range(1 << len(free)):
+                        assignment = sum(int(value) << (var - 1) for var, value in pinned.items())
+                        assignment |= sum(((index >> bit) & 1) << (var - 1) for bit, var in enumerate(free))
+                        reference.append(outputs[assignment])
+                    measured = run([*args, "--cnf-recovery-index=compact-support", "--packed-fuse=both",
+                                    "--packed-interval=5:21", source], {0})
+                    assert measured.stdout.strip() == fingerprint(reference, 5, 21)
+                    assert f"packed_input_order variables={free_vars}" in measured.stderr
+                    assert "fixed_inputs=2" in measured.stderr
+                    assert "packed_fixed_inputs literals=" + ",".join(map(str, sorted(units))) in measured.stderr
+                    renamed.clauses.append((-units[0],))
+                    renamed.write(source)
+                    result = run([*args, "--cnf-recovery-index=compact-support", "--packed-fuse=both",
+                                  "--proof", proof, source], {20})
+                    assert "stop=conflicting_assumptions" in result.stderr
+                    check_unsat_proof(source, proof, DRAT, CAKE)
+                formula.write(source)
     # Incomplete coverage and out-of-range intervals cannot produce fingerprints.
     run([*args, "--packed-interval=128:1", source], {2})
     formula.clauses.append((1, 2, 3, 4, 5))
@@ -628,11 +658,14 @@ def recovered_intervals(exe, tmp):
     degenerate.clauses += parity_clauses(9, (4, 5, -3))
     degenerate.clauses += [(3,), (12,)]
     degenerate.write(source)
-    expectation = fingerprint([False] * 7 + [True], 0, 8)
     for kernel in ("wide-grouped", "avx2-grouped"):
-        result = run([*args, f"--packed-kernel={kernel}", "--packed-fuse=both", "--packed-interval=0:8", source], {0})
-        assert result.stdout.strip() == expectation
+        command = [*args, f"--packed-kernel={kernel}", "--packed-fuse=both"]
+        result = run([*command, "--packed-interval=0:4", source], {0})
+        assert result.stdout.strip() == fingerprint([False] * 3 + [True], 0, 4)
         assert "fused_maj3=1 fused_xor3=1" in result.stderr
+        assert "packed_input_order variables=1,2" in result.stderr
+        legacy = run([*command, "--cnf-recovery-pins=off", "--packed-interval=0:8", source], {0})
+        assert legacy.stdout.strip() == fingerprint([False] * 7 + [True], 0, 8)
 
 
 def arithmetic_cnf_miter(exe, tmp):
