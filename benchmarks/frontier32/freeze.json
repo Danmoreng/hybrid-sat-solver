@@ -1,0 +1,73 @@
+{
+  "source_revision": "99ef45f8b37821f4828ada377da8795f6c08a561",
+  "binary_sha256": "09e7b72d01abab4890ee9191971d5b63c601146624afd2479af84976f578240f",
+  "debug_sha256": "89372e9df0c56a3d63eba2214e17f6f57c9869f467efc4bf78076cecc8cd2b35",
+  "compiler": "g++ (GCC) 12.5.0",
+  "cadical_sha256": {
+    "release": "33cf49e33f4c909b456697209bb218bea98fb85fcc54e82cc41468dc285a0a17",
+    "debug": "e1adba8337aa660e3e4df7646563b8da999d62488d8be831f3ecdb1212554c72"
+  },
+  "build_commands_sha256": {
+    "release": "756ca7579034d9541e13f5df7ee8b5568f1b0dd381a0745081b20de3d093f153",
+    "debug": "47e5fd99b27a2b9c58703217e0fa8e1311e15b1ff3074de0a129cb012aaa47fd"
+  },
+  "input_manifests_sha256": {
+    "benchmarks/frobenius/manifest.json": "af030b6838aa6f99d99f36db11981c8f0c0aad4b3dc59553b68eac4dd4d268cc",
+    "benchmarks/frobenius/ryzen-fresh-direct-holdout.json": "f4c049abd446c85f10a14579d3a110357e2044c0b39ecce4c3fd86677ac580c0",
+    "benchmarks/post-release/holdout.json": "e9d90d20176078553160d81422e5e87db042715063eb3cdc9c4951c115483c13",
+    "benchmarks/performance/m20-confirmation.json": "50a86d91cb516004d025fc15caf064a2fbfc156da9c2b6dc2e5e93704ec3d291",
+    "benchmarks/frontier32/development.json": "59296510f7186f81064b8a7cc536e4b5f12482742a7fda67cab6fdff06dd2bdc",
+    "benchmarks/frontier32/holdout.json": "5fd276f73ca32676ebd44b81adf7e9b8860b776190330f3309f4f17e0f1f9763"
+  },
+  "host": "AMD Ryzen 5 7600",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "ladder_repetitions": 1,
+  "ladder_early_stop": 0,
+  "additional_repetitions": 2,
+  "profiles": {
+    "cnf": [
+      "--frobenius=ryzen",
+      "--cnf-recovery-index=compact",
+      "--packed-fuse=both",
+      "--packed-max-free=32",
+      "--packed-frontier",
+      "--packed-codegen=auto",
+      "--packed-order=locality",
+      "--packed-codegen-forward",
+      "--packed-wall-ms=300000"
+    ],
+    "aig": [
+      "--frobenius=ryzen",
+      "--copt=auto",
+      "--packed-aig-fuse=both",
+      "--packed-max-free=32",
+      "--packed-frontier",
+      "--packed-codegen=auto",
+      "--packed-order=locality",
+      "--packed-codegen-forward",
+      "--packed-wall-ms=300000"
+    ],
+    "general": [
+      "--frobenius=ryzen",
+      "--cnf-recovery-index=compact",
+      "--packed-fuse=both",
+      "--packed-codegen=auto"
+    ]
+  },
+  "solver_caps_seconds": {
+    "public": 300,
+    "mixed": 30,
+    "competition": 300,
+    "new_holdouts": 300,
+    "m50_holdouts": 75,
+    "m50_historical": 10
+  },
+  "checker_caps_seconds": {
+    "sha": 180,
+    "mixed": 180,
+    "competition": 300
+  },
+  "competition_proof_file_bytes": 1073741824,
+  "m50_reference_sha256": "81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d"
+}
