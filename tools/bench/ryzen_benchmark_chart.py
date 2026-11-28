@@ -220,7 +220,7 @@ class Figure:
         output.write_text("\n".join(self.svg) + "\n", encoding="utf-8")
 
 
-def generate(data, output, post_release=None, frontier=None):
+def generate(data, output, post_release=None, frontier=None, gemini=None):
     frozen = read(data / "ryzen7600-final-trials.csv")
     cms = read(data / "ryzen7600-cryptominisat-full.csv")
     external = read(data / "published-5950x-sha.csv")
@@ -243,6 +243,9 @@ def generate(data, output, post_release=None, frontier=None):
     title = "Hybrid SAT Solver benchmarks"
     mixed_series = []
     prior_cnf, prior_aig = [], []
+    headline = ""
+    if gemini is not None and frontier is None:
+        frontier = data.parent / "frontier32"
     if frontier is not None and post_release is None:
         post_release = data.parent / "post-release/public-trials.csv"
     if post_release is not None:
@@ -281,12 +284,36 @@ def generate(data, output, post_release=None, frontier=None):
         candidate_label = "Current"
         title = "Hybrid SAT Solver · 32/32 SHA frontier"
 
+    if gemini is not None:
+        confirmation = read(gemini)
+        ladders = [row for row in confirmation if row["experiment"] == "public-ladders"]
+        mixed = [row for row in confirmation if row["experiment"] == "mixed-suite"]
+        cnf_current = indexed(ladders, "cnf", "candidate", 32, 300)
+        aig_current = indexed(ladders, "aig", "candidate", 32, 300)
+        mixed_current = indexed(mixed, "mixed", "candidate", 30, 30)
+        check_inputs(cnf_ryzen, cnf_current)
+        check_inputs(aig_ryzen, aig_current)
+        check_inputs(mixed_ryzen, mixed_current)
+        require(all(row["event"] == "SOLVED" and float(row["solver_s"]) <= 300
+                    for row in (*cnf_current.values(), *aig_current.values())), "Current ladder is incomplete")
+        cnf_seconds = float(cnf_current["k32"]["solver_s"])
+        aig_seconds = float(aig_current["k32"]["solver_s"])
+        headline = f"Current at 32 bits  ·  CNF {cnf_seconds:.1f} s  ·  AIG {aig_seconds:.1f} s"
+        cnf_ryzen, aig_ryzen, mixed_ryzen = cnf_current, aig_current, mixed_current
+
+    if gemini is None:
+        prior_cnf.insert(0, Series(release_label, SLATE, "ring", ladder(cnf_base), "5 5"))
+        prior_aig.insert(0, Series(release_aig_label, SLATE, "ring", ladder(aig_base), "5 5"))
+    else:
+        prior_cnf, prior_aig, mixed_series = [], [], []
+
     fig = Figure()
     fig.text(26, 62, title, 43, bold=True)
     fig.text(28, 100, "64-round SHA-256 nonce scaling and a mixed SAT/UNSAT suite", 20, MUTED)
     fig.text(1328, 99, "Single-core wall time · SHA plots use a log scale", 16, MUTED, anchor="end")
+    if headline:
+        fig.text(28, 128, headline, 16, BLUE, bold=True)
     fig.runtime_panel(24, 146, "SHA-256 CNF · Local", "Ryzen 5 7600  ·  Identical CNFs  ·  300 s per case", [
-        Series(release_label, SLATE, "ring", ladder(cnf_base), "5 5"),
         *prior_cnf,
         Series(candidate_label, BLUE, "circle", ladder(cnf_ryzen)),
         Series("Kissat 4.0.4", RUST, "square", ladder(cnf_kissat)),
@@ -298,7 +325,6 @@ def generate(data, output, post_release=None, frontier=None):
         Series("CryptoMiniSat 5.18.0", PURPLE, "diamond", reference_ladder(external, "cryptominisat_cnf_s")),
     ])
     fig.runtime_panel(24, 554, "SHA-256 AIG · Both hosts", "Direct AIG input  ·  Hardware shown in legend  ·  300 s per case", [
-        Series(release_aig_label, SLATE, "ring", ladder(aig_base), "5 5"),
         *prior_aig,
         Series("Frobenius 1C · 5950X", TEAL, "hexagon", reference_ladder(external, "frobenius_aig_s")),
         Series(f"{candidate_label} · 7600", BLUE, "circle", ladder(aig_ryzen)),
@@ -322,8 +348,9 @@ def main():
     parser.add_argument("--data", type=Path, default=DATA)
     parser.add_argument("--post-release", type=Path, help="matched public-release and candidate trial CSV")
     parser.add_argument("--frontier", type=Path, help="directory with the final public and mixed trial CSVs")
+    parser.add_argument("--gemini", type=Path, help="Gemini follow-up confirmation CSV")
     args = parser.parse_args()
-    generate(args.data, args.output, args.post_release, args.frontier)
+    generate(args.data, args.output, args.post_release, args.frontier, args.gemini)
 
 
 if __name__ == "__main__":

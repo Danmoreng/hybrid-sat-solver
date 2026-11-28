@@ -99,3 +99,11 @@ python3 tools/bench/gemini_selector_cases.py --confirmation
 ```
 
 The confirmation generator uses the existing post-release Rust SHA generator. Its manifest records both final SHA families and all eight representation hashes. To repeat a fixed-work comparison, pass each executable and its variant flags to the interval runner. [Confirmation manifest](confirmation-inputs.json) [Interval runner](../../tools/bench/gemini_jit_intervals.py)
+
+The README figure shows Current alongside Kissat, CryptoMiniSat, and the published Frobenius reference. [PNG](ryzen7600-current.png) · [SVG](ryzen7600-current.svg)
+
+```bash
+figure=benchmarks/gemini-followup/ryzen7600-current
+python3 tools/bench/ryzen_benchmark_chart.py "$figure.svg" --gemini benchmarks/gemini-followup/confirmation.csv
+rsvg-convert --width 2712 --output "$figure.png" "$figure.svg"
+```
