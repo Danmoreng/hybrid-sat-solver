@@ -580,28 +580,99 @@ Quad clause_pattern(std::span<const int> row, unsigned& mask) {
     return key;
 }
 
-std::vector<parity::Equation> packed_equations(const Cnf& formula) {
-    ClauseIndex masks;
-    masks.reserve(formula.variables);
-    clauses(formula, [&](std::span<const int> row) {
-        if (row.size() < 3 || row.size() > 4) return;
-        unsigned mask;
-        const auto key = clause_pattern(row, mask);
-        if (key[0]) masks[key] |= std::uint16_t{1} << mask;
-    });
+class SharedSupports {
+    struct Support {
+        Quad key{};
+        std::uint16_t observed = 0, covered = 0;
+    };
+
+public:
+    explicit SharedSupports(const Cnf& formula)
+        : slots_(std::bit_ceil(std::max<std::size_t>(64, formula.literals.size() / 6))) {
+        clauses(formula, [&](std::span<const int> row) {
+            if (row.size() < 2 || row.size() > 4) return;
+            unsigned mask;
+            const auto key = clause_pattern(row, mask);
+            if (!key[0]) return;
+            if (2 * used_ >= slots_.size()) grow();
+            auto& support = position(key);
+            if (!support.key[0]) {
+                support.key = key;
+                ++used_;
+            }
+            support.observed |= std::uint16_t{1} << mask;
+        });
+    }
+
+    void cover(const Quad& key, unsigned mask) {
+        auto& support = position(key);
+        if (support.key[0]) support.covered |= std::uint16_t{1} << mask;
+    }
+
+    bool covered(const Quad& key, unsigned mask) const {
+        const auto& support = position(key);
+        return (support.covered & (1U << mask)) != 0;
+    }
+
+    void for_each_parity_support(auto visit) const {
+        for (const auto& support : slots_) {
+            if (support.key[2]) visit(support.key, support.observed);
+        }
+    }
+
+private:
+    std::size_t locate(const Quad& key) const {
+        std::uint64_t hash = QuadHash{}(key);
+        hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
+        const auto mask = slots_.size() - 1;
+        auto slot = static_cast<std::size_t>(hash ^ (hash >> 31)) & mask;
+        while (slots_[slot].key[0] && slots_[slot].key != key) slot = (slot + 1) & mask;
+        return slot;
+    }
+
+    Support& position(const Quad& key) { return slots_[locate(key)]; }
+    const Support& position(const Quad& key) const { return slots_[locate(key)]; }
+
+    void grow() {
+        std::vector<Support> next(2 * slots_.size());
+        next.swap(slots_);
+        for (const auto& support : next) {
+            if (support.key[0]) position(support.key) = support;
+        }
+    }
+
+    std::vector<Support> slots_;
+    std::size_t used_ = 0;
+};
+
+std::vector<parity::Equation> packed_equations(const Cnf& formula, const SharedSupports* shared) {
     std::vector<parity::Equation> rows;
-    rows.reserve(masks.size());
-    for (const auto& [vars, masks_present] : masks) {
+    rows.reserve(formula.variables);
+    const auto append = [&](const Quad& vars, std::uint16_t present) {
         constexpr std::uint16_t odd_masks = 0x6996;
         const auto width = vars.back() ? 4 : 3;
         const unsigned valid = width == 4 ? 0xffff : 0xff;
         const unsigned odd = odd_masks & valid, even = valid ^ odd;
         for (const bool rhs : {false, true}) {
             const auto forbidden = rhs ? even : odd;
-            if ((masks_present & forbidden) == forbidden) {
+            if ((present & forbidden) == forbidden) {
                 rows.push_back({{vars.begin(), vars.begin() + width}, rhs, {}});
             }
         }
+    };
+    if (shared) {
+        shared->for_each_parity_support(append);
+    } else {
+        ClauseIndex masks;
+        masks.reserve(formula.variables);
+        clauses(formula, [&](std::span<const int> row) {
+            if (row.size() < 3 || row.size() > 4) return;
+            unsigned mask;
+            const auto key = clause_pattern(row, mask);
+            if (key[0]) masks[key] |= std::uint16_t{1} << mask;
+        });
+        for (const auto& [vars, present] : masks) append(vars, present);
     }
     std::ranges::sort(rows, [](const auto& lhs, const auto& rhs) {
         return std::tie(lhs.vars, lhs.rhs) < std::tie(rhs.vars, rhs.rhs);
@@ -768,13 +839,13 @@ void orient_parities(const std::vector<parity::Equation>& rows, std::vector<Defi
     stats.driver_conflicts += std::ranges::count(consumed, 0);
 }
 
-void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, RecoveryStats& stats) {
-    ClauseIndex cover;
-    cover.reserve(drivers.size() * 3);
+template<typename Record, typename Contains>
+void count_coverage(const Cnf& formula, const std::vector<Definition>& drivers, RecoveryStats& stats,
+                    Record record, Contains contains) {
     const auto add = [&](std::initializer_list<int> literals) {
         unsigned mask;
         const auto key = clause_pattern(literals, mask);
-        cover[key] |= std::uint16_t{1} << mask;
+        if (key[0]) record(key, mask);
     };
     for (const auto& [out, a, b, c, op, majority] : drivers) {
         if (!out) continue;
@@ -805,11 +876,26 @@ void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, Rec
         } else if (row.size() >= 2 && row.size() <= 4) {
             unsigned mask;
             const auto key = clause_pattern(row, mask);
-            if (const auto found = cover.find(key); key[0] && found != cover.end()) {
-                stats.covered += bool(found->second & (1U << mask));
-            }
+            stats.covered += key[0] && contains(key, mask);
         }
     });
+}
+
+void large_cover(const Cnf& formula, const std::vector<Definition>& drivers, RecoveryStats& stats,
+                 SharedSupports* shared = nullptr) {
+    if (shared) {
+        count_coverage(formula, drivers, stats, [&](const Quad& key, unsigned mask) { shared->cover(key, mask); },
+                       [&](const Quad& key, unsigned mask) { return shared->covered(key, mask); });
+        return;
+    }
+    ClauseIndex cover;
+    cover.reserve(drivers.size() * 3);
+    count_coverage(formula, drivers, stats,
+                   [&](const Quad& key, unsigned mask) { cover[key] |= std::uint16_t{1} << mask; },
+                   [&](const Quad& key, unsigned mask) {
+                       const auto found = cover.find(key);
+                       return found != cover.end() && (found->second & (1U << mask));
+                   });
 }
 
 struct RecoveredDefinitionSet {
@@ -821,7 +907,7 @@ struct RecoveredDefinitionSet {
 std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, RecoveryStats& stats,
                                                           RecoveryIndex mode = RecoveryIndex::separate) {
     if (formula.variables > 150'000 || formula.literals.size() > 4'000'000) return std::nullopt;
-    const bool compact = mode == RecoveryIndex::compact;
+    const bool compact = mode == RecoveryIndex::compact || mode == RecoveryIndex::compact_support;
     stats.phases.shared_index = mode == RecoveryIndex::shared || mode == RecoveryIndex::keyed_shared || compact;
     stats.phases.keyed_sort = mode == RecoveryIndex::keyed || mode == RecoveryIndex::keyed_shared || compact;
     using Clock = std::chrono::steady_clock;
@@ -901,12 +987,15 @@ std::optional<RecoveredDefinitionSet> recover_definitions(const Cnf& formula, Re
         else mux_definitions(index_triples(rows), scan, ascending);
         mark(stats.phases.mux_us);
     }
-    const auto equations = packed_equations(formula);
+    std::optional<SharedSupports> supports;
+    if (mode == RecoveryIndex::compact_support) supports.emplace(formula);
+    auto* shared = supports ? &*supports : nullptr;
+    const auto equations = packed_equations(formula, shared);
     mark(stats.phases.parity_index_us);
     orient_parities(equations, drivers, ascending, stats);
     mark(stats.phases.parity_orientation_us);
     std::ranges::sort(encoding.units);
-    large_cover(formula, drivers, stats);
+    large_cover(formula, drivers, stats, shared);
     mark(stats.phases.cover_us);
     return RecoveredDefinitionSet{std::move(drivers), std::move(encoding.units), std::move(alternatives)};
 }

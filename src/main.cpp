@@ -60,7 +60,7 @@ constexpr auto usage =
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
-    "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact\n"
+    "Large CNF recovery index: --cnf-recovery-index=separate|shared|keyed|keyed-shared|compact|compact-support\n"
     "CNF arithmetic certificates: --cnf-arithmetic=off|miter\n"
     "Identical DIMACS AND gates: --cnf-share=off|exact|short\n"
     "Fully reconstructed small circuits: --cnf-cubes=off|covered\n"
@@ -228,7 +228,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 if (match == names.end()) throw std::runtime_error("unknown CNF recovery detection mode");
                 recovery_detection = static_cast<policy::RecoveryDetection>(match - names.begin());
             } else if (token.starts_with("--cnf-recovery-index=")) {
-                constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared", "compact"};
+                constexpr std::array modes{"separate", "shared", "keyed", "keyed-shared", "compact", "compact-support"};
                 const auto found = std::ranges::find(modes, token.substr(21));
                 if (found == modes.end()) throw std::runtime_error("unknown CNF recovery index mode");
                 recovery_index = static_cast<circuit::RecoveryIndex>(found - modes.begin());
