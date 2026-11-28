@@ -1,0 +1,23 @@
+{
+  "parent_freeze_revision": "a44eeccc9c4a3e145673b6c8844c7a428a0d30d5",
+  "candidate_revision": "93b0b921abf563e179bf41541880e24794403acd",
+  "candidate_sha256": "81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d",
+  "scopes": {
+    "mixed": {
+      "wall_ms": 30000
+    },
+    "competition": {
+      "wall_ms": 300000
+    }
+  },
+  "candidate_common_flags": [
+    "--frobenius=ryzen",
+    "--cnf-recovery-index=compact",
+    "--packed-fuse=both",
+    "--packed-codegen=auto"
+  ],
+  "release_common_flags": [
+    "--frobenius=ryzen"
+  ],
+  "budget_policy": "Published adaptive support and budget limits, with the explicit caller allowance on the candidate"
+}

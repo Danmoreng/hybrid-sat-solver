@@ -230,3 +230,44 @@ python3 tools/bench/frobenius_intervals.py results/post-release/m49-repeat \
 Cold trial rows are in `results/post-release/m49-cold.csv`. The final runtime exposes `--packed-codegen=auto` alongside explicit `avx2` and `avx512` selections.
 
 The final implementation reproduced the fixed-work comparison on all 60 release verification trials. On the same 26-bit interval, automatic mode selected generated AVX-512, generated AVX2 when AVX-512 was disabled, and the portable interpreter when explicitly requested. The four routes matched the same nonempty fingerprint. Automatic mode chose the ordinary interpreter on the 8-bit case. Both full CTest presets passed all 12 targets. The final M49 Release SHA-256 was `81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d`.
+
+## M50 · Frozen confirmation
+
+The frozen candidate was built from `93b0b921abf563e179bf41541880e24794403acd` with GCC 16.2.1 and the pinned Release and sanitizer CaDiCaL libraries. The reference is the published `748a9e3` solver. Clean Release and Debug builds passed all 12 CTest targets under the default ASan/UBSan settings. The [freeze record](freeze.json) pins both executable hashes, the Debug executable, the five input manifests, solver and checker caps, affinity, and the two candidate profiles.
+
+| Binary | SHA-256 |
+|---|---|
+| Public Release | `48667a9dbb54495e2d945afb679b02007976f6c249d2363dabbe548bb651722c` |
+| Candidate Release | `81e9133c1ec56d6fea77685cfd2a9b9938337c2a3e1283b947435f0a98664f0d` |
+| Candidate Debug | `fa97692503da554c7790b7ceac7008de9e72cac5fa36b9138e96ae8d2d7fa8e3` |
+
+The public Release uses its historical `--frobenius=ryzen` flags, including the harness's explicit AIG rewrite selection. The candidate adds automatic rewrite on direct AIGs, compact indexing and native fusion on recoverable CNFs, and automatic code generation on eligible large searches. Both SHA profiles opt in to 32 free bits and a 60-second upper bound on the packed stage. The supplied caller limit also reserves fallback time. Ordinary invocations benefit from the AIGER reader and retain their existing profile defaults.
+
+Use the [build and corpus setup](../frobenius/ryzen7600-reproduce.md) and the M43 input generator. Preserve separately built reference and candidate binaries at the paths below. The exact historical Kissat binary is required for the archived comparison alias; a fresh pinned native build can be compared with the separate `kissat-local` alias.
+
+```bash
+out=results/post-release
+mkdir -p "$out"
+cat > "$out/m50-profile.env" <<'PROFILE'
+final_binary=build/post-release-m50/release/hybrid-sat
+final_aig_flags='--copt=auto --packed-codegen=auto --packed-max-free=32 --packed-budget-ms=60000'
+final_cnf_flags='--cnf-recovery-index=compact --packed-fuse=both --packed-codegen=auto --packed-max-free=32 --packed-budget-ms=60000'
+final_general_flags='--cnf-recovery-index=compact --packed-fuse=both --packed-codegen=auto'
+PROFILE
+python3 tools/bench/post_release_competition.py prepare "$out/competition-inputs"
+bash tools/bench/post_release_campaign.sh holdouts
+bash tools/bench/post_release_campaign.sh public
+bash tools/bench/post_release_campaign.sh competition
+```
+
+### Holdouts and historical regressions
+
+The new holdout evaluation used one trial per representation and per frozen SHA profile. The candidate verified 24/25 representations and at least one representation of all nine source tasks. It verified every representation of eight tasks. The public Release verified 22/25 representations, at least one of eight tasks and every representation of seven tasks. The candidate newly verified both encodings of the 27-bit task. Both profiles timed out on the shuffled 22-bit CNF. Among the 22 jointly verified cases, the candidate won 18 and had a median solver speedup of 1.655×. The independent adder UNSAT proof verified with both profiles.
+
+The candidate verified all 18 historical representations and every representation of their six source tasks. The Release verified 17/18 and every representation of five tasks. The recovered early permuted 21-bit CNF accounts for the difference. The candidate won all 17 jointly verified cases, with a paired solver median speedup of 1.681×.
+
+### General CNF budget
+
+The first mixed comparison deliberately applied the SHA frontier budget across the suite. Both profiles verified 29/30 cases. The frontier setting increased the PAR-2 sum from 66.935 to 89.289 seconds. On `sha256_16r_k32`, the Release skipped packed evaluation and verified in 40.35 ms. The candidate examined 908 million assignments for 22.49 seconds, then used about 2.2 ms of backend search. Recovery had identified 7,406 gates and the large-circuit code generator was inactive.
+
+The [general profile record](freeze-general.json) pins the same candidate executable and its ordinary support and budget limits for the mixed repeat and SAT Competition cases. SHA and the one-time protected holdout evaluation retain the earlier frontier settings. The frontier mixed pilot and its original proof records are preserved separately.
