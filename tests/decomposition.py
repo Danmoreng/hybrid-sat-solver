@@ -332,6 +332,43 @@ def cubes(exe, directory):
     assert valid(rows, [-7], read_model(outcome.stdout.splitlines(), 7))
 
 
+def cube_session(exe, directory):
+    source, proof, bad = (directory / name for name in ("cube-session.cnf", "session-branches.proof",
+                                                        "session-branches-mutated.proof"))
+    rows = [(False, [-7])]
+    for mask in range(4):
+        guard = [-i if mask & (1 << (i - 1)) else i for i in (1, 2)]
+        rows.extend([(False, [*guard, 3 + mask]), (False, [*guard, -3 - mask])] * 4)
+    scope = ["--assume", "-7"]
+    check = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof"]
+    for mode, retained in (("cubes-incremental", 1), ("cubes-rebuild", 4)):
+        query(source, 7, rows)
+        args = [exe, f"--decompose={mode}", "--proof-format=auto-binary", "--timing", *scope, "--proof", proof]
+        result = run([*args, source], {20})
+        assert "cube_leaves=4 " in result.stderr and "cube_replay_leaves=4 " in result.stderr, result.stderr
+        total = check_backend_totals(result, 8)
+        assert total["backend_constructions"] == retained + 4 and total["backend_queries"] == 8
+        run([*check, proof, *scope], {0})
+        run([*check, proof, "--assume", "7"], {1})
+        payload = proof.read_bytes().split(b"\n", 4)
+        payload[3] = payload[2]
+        bad.write_bytes(b"\n".join(payload))
+        run([*check, bad, *scope], {1})
+
+        satisfiable = [row for row in rows if row[1] != [-1, -2, -6]]
+        query(source, 7, satisfiable)
+        result = run([*args, source], {10})
+        assert "cube_replay_leaves=0 " in result.stderr
+        assert valid(satisfiable, [-7], read_model(result.stdout.splitlines(), 7))
+
+        query(source, 7, rows)
+        result = run([*args, "--cdcl-conflicts=1", source], {0, 20})
+        total = check_backend_totals(result, 1)
+        assert total["conflicts"] <= 1
+        if result.returncode == 20:
+            run([*check, proof, *scope], {0})
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -361,4 +398,5 @@ if __name__ == "__main__":
         abstraction(args.candidate, directory)
         abstraction_session(args.candidate, directory)
         cubes(args.candidate, directory)
+        cube_session(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

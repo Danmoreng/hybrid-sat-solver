@@ -7,7 +7,7 @@
 
 namespace decomposition {
 
-enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes, frontier_ordered, abstraction_incremental, abstraction_rebuild };
+enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes, frontier_ordered, abstraction_incremental, abstraction_rebuild, cubes_incremental, cubes_rebuild };
 
 struct Stats {
     std::size_t parts = 0;
@@ -50,6 +50,9 @@ struct Stats {
     std::size_t cube_probes = 0;
     std::size_t cube_leaves = 0;
     std::size_t cube_fallbacks = 0;
+    std::size_t cube_sessions = 0;
+    std::size_t cube_replay_leaves = 0;
+    std::size_t cube_reused_fallbacks = 0;
 };
 
 SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats);

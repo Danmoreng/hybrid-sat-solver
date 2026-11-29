@@ -1,4 +1,4 @@
-"""Measure cold and persistent plain-CNF abstraction with independent verification."""
+"""Measure cold and persistent plain-CNF subproblems with independent verification."""
 import argparse
 from collections import defaultdict
 import csv
@@ -8,7 +8,7 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, encode, planted_clauses
+from generate import abstraction_noise, cube_guarded, encode, pigeonhole, planted_clauses
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
 from search_reduction import dump
@@ -33,7 +33,8 @@ def retained_base(spec):
 def prepare(design, output):
     inputs = output / "inputs"
     inputs.mkdir(parents=True, exist_ok=True)
-    controls = {case["id"]: case for case in json.loads((ROOT / "benchmarks/abstraction.json").read_text())}
+    manifest = design.get("control_manifest", "abstraction.json")
+    controls = {case["id"]: case for case in json.loads((ROOT / "benchmarks" / manifest).read_text())}
     cases = []
     for spec in design["fresh_cases"] + [controls[name] for name in design["control_cases"]]:
         if spec.get("kind") == "planted":
@@ -42,7 +43,14 @@ def prepare(design, output):
             rng = random.Random(spec["seed"])
             clauses = planted_clauses(rng, ids, {var: bool(rng.getrandbits(1)) for var in ids}, spec["count"])
             equations = []
-        elif spec["core"] == "retained-base":
+        elif spec.get("kind") == "cube-guarded":
+            variables, clauses = cube_guarded(spec)
+            equations = []
+        elif spec.get("kind") == "pigeonhole":
+            variables = spec["holes"] * (spec["holes"] + 1)
+            clauses = pigeonhole(spec["holes"])
+            equations = []
+        elif spec.get("core") == "retained-base":
             variables, clauses, equations = retained_base(spec)
         else:
             variables, clauses, equations = abstraction_noise(spec)
@@ -130,7 +138,9 @@ def run(args):
                                session_decisions=sum(call["decisions"] for call in sessions),
                                session_propagations=sum(call["propagations"] for call in sessions))
                     for key in ("abstraction_rounds", "abstraction_sessions", "abstraction_clauses_loaded",
-                                "abstraction_certificate_replays", "refinement_rows", "abstraction_fallbacks"):
+                                "abstraction_certificate_replays", "refinement_rows", "abstraction_fallbacks",
+                                "cube_leaves", "cube_sessions", "cube_replay_leaves", "cube_reused_fallbacks",
+                                "cube_fallbacks"):
                         row[key] = component.get(key)
                     for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                         row[key] = work.get(key)

@@ -987,15 +987,19 @@ bool satisfied_by(const SourceRow& row, std::span<const int> model) {
     return value;
 }
 
-SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& source,
-                              const SolveOptions& options, Stats& stats, Clock::time_point start, Mode mode) {
-    SearchStats rounds;
-    const bool rebuild = mode == Mode::abstraction_rebuild;
-    const bool session_eligible = mode != Mode::abstraction && !options.native && input.xors.empty() &&
+bool supports_plain_session(const Cnf& input, const SolveOptions& options) {
+    return !options.native && input.xors.empty() &&
         options.mode == parity::Mode::off && options.affine == parity::AffineMode::off &&
         options.recovery_phases.empty() &&
         (!options.local_search || options.local_search == LocalSearch::backend ||
                                  options.local_search == LocalSearch::disabled);
+}
+
+SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& source,
+                              const SolveOptions& options, Stats& stats, Clock::time_point start, Mode mode) {
+    SearchStats rounds;
+    const bool rebuild = mode == Mode::abstraction_rebuild;
+    const bool session_eligible = mode != Mode::abstraction && supports_plain_session(input, options);
     std::vector<std::size_t> selected;
     if (input.variables <= 32'768 && source.size() >= 128 && source.size() <= 40'000 &&
         input.literals.size() <= 600'000) {
@@ -1268,9 +1272,117 @@ void lift_conditioned(const std::vector<SourceRow>& source, std::span<const std:
     }
 }
 
+std::array<int, 2> set_cube(std::array<int, 2> cuts, unsigned leaf, std::span<std::int8_t> fixed) {
+    const std::array scope{leaf & 2 ? cuts[0] : -cuts[0], leaf & 1 ? cuts[1] : -cuts[1]};
+    for (const int lit : scope) fixed[std::abs(lit)] = lit > 0 ? 1 : -1;
+    return scope;
+}
+
+SolveResult solve_session_cubes(const Cnf& input, const std::vector<SourceRow>& source, const SolveOptions& options,
+                               Stats& stats, Clock::time_point start, Clock::time_point partitioned,
+                               std::array<int, 2> cuts, std::span<std::int8_t> fixed, bool rebuild) {
+    constexpr std::int64_t leaf_cap = 12'000;
+    constexpr unsigned leaf_count = 4;
+    const bool limited = options.conflict_limit > 0;
+    std::int64_t remaining = limited ? options.conflict_limit : leaf_cap * leaf_count;
+    const std::int64_t reserve = limited ? std::max<std::int64_t>(1, remaining / 4) : 0;
+    auto replay = options;
+    replay.assumptions.clear();
+    std::optional<PlainCnfSession> session;
+    SearchStats work;
+    const auto charge = [&](const SolveResult& result) {
+        work += result.search;
+        remaining = result.search.conflicts < 0 ? 0 : std::max<std::int64_t>(0, remaining - result.search.conflicts);
+    };
+    const auto allowance = [&] { return std::min(leaf_cap, std::max<std::int64_t>(0, remaining - reserve)); };
+    const auto finish = [&](SolveResult result) {
+        result.search = work;
+        result.algebra_seconds += std::chrono::duration<double>(partitioned - start).count();
+        return result;
+    };
+    unsigned closed = 0;
+    for (; closed < leaf_count && allowance(); ++closed) {
+        const auto assumptions = set_cube(cuts, closed, fixed);
+        if (!session || rebuild) {
+            session.emplace(input.variables, options.assumptions, options.disable_chronological_backtracking(),
+                            options.local_search == LocalSearch::disabled, options.backend_trace);
+            session->add_clauses(input.literals);
+            ++stats.cube_sessions;
+        }
+        ++stats.cube_leaves;
+        auto result = session->query(assumptions, allowance());
+        charge(result);
+        if (!result.status) break;
+        if (result.status == 10) {
+            const auto holds = [&](int lit) { return result.model[std::abs(lit) - 1] == lit; };
+            if (!std::ranges::all_of(assumptions, holds) || !std::ranges::all_of(options.assumptions, holds)) {
+                throw std::logic_error("incremental cube model violates an assumption");
+            }
+            lift_conditioned(source, fixed, result.model);
+            if (options.proof) {
+                std::ofstream out(options.proof, std::ios::binary);
+                out.exceptions(std::ios::badbit | std::ios::failbit);
+                out.close();
+            }
+            result.load_seconds = 0;
+            result.model_seconds = 0;
+            result.solve_seconds = std::chrono::duration<double>(Clock::now() - partitioned).count();
+            return finish(std::move(result));
+        }
+    }
+    if (closed == leaf_count) {
+        std::array<std::unique_ptr<Temporary>, leaf_count> proofs;
+        unsigned certified = options.proof ? 0 : leaf_count;
+        for (; certified < leaf_count && allowance(); ++certified) {
+            set_cube(cuts, certified, fixed);
+            const auto residual = condition(input.variables, source, fixed);
+            proofs[certified] = std::make_unique<Temporary>();
+            replay.proof = proofs[certified]->path.c_str();
+            replay.conflict_limit = allowance();
+            std::string digest;
+            if (replay.hybrid_proof) {
+                digest = input_digest(serialize(residual));
+                replay.digest = digest;
+            }
+            const auto result = solve_cnf(residual, replay);
+            ++stats.cube_replay_leaves;
+            charge(result);
+            if (result.status == 10) {
+                throw std::logic_error("incremental cube refuted a satisfiable certified residual");
+            }
+            if (!result.status) break;
+        }
+        if (certified == leaf_count) {
+            if (options.proof) branch_bundle(options, cuts, proofs);
+            return finish({20, {}, 0, 0, std::chrono::duration<double>(Clock::now() - partitioned).count(), 0, {}});
+        }
+    }
+    ++stats.cube_fallbacks;
+    const auto prepared = Clock::now();
+    if (limited && !remaining) {
+        return finish({0, {}, 0, 0, std::chrono::duration<double>(prepared - partitioned).count(), 0, {}});
+    }
+    auto complete = options;
+    complete.conflict_limit = limited ? remaining : 0;
+    SolveResult result{};
+    if (session && !rebuild && !options.proof) {
+        ++stats.cube_reused_fallbacks;
+        result = session->query({}, complete.conflict_limit);
+        if (result.status == 10 && (!satisfies_cnf(input, result.model) ||
+            !std::ranges::all_of(options.assumptions, [&](int lit) { return result.model[std::abs(lit) - 1] == lit; }))) {
+            throw std::logic_error("reused cube fallback returned an invalid scoped model");
+        }
+    } else {
+        result = solve_cnf(input, complete);
+    }
+    charge(result);
+    result.solve_seconds += std::chrono::duration<double>(prepared - partitioned).count();
+    return finish(std::move(result));
+}
+
 SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                        const SolveOptions& options, Stats& stats, Clock::time_point start,
-                       std::array<int, 2> selected = {}) {
+                       std::array<int, 2> selected = {}, Mode mode = Mode::cubes) {
     SearchStats leaves;
     std::optional<Clock::time_point> branch_start;
     if (input.variables <= 24'000 && source.size() >= 24 && source.size() <= 20'000) {
@@ -1282,6 +1394,10 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                 stats.cube_first = cuts[0];
                 stats.cube_second = cuts[1];
                 const auto partitioned = Clock::now();
+                if (mode != Mode::cubes && supports_plain_session(input, options)) {
+                    return solve_session_cubes(input, source, options, stats, start, partitioned,
+                                               cuts, fixed, mode == Mode::cubes_rebuild);
+                }
                 branch_start = partitioned;
                 auto scoped = options;
                 scoped.assumptions.clear();
@@ -1289,8 +1405,7 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                 scoped.conflict_limit = scoped.conflict_limit > 0 ? std::min(scoped.conflict_limit, budget) : budget;
                 std::array<std::unique_ptr<Temporary>, 4> proofs;
                 for (unsigned leaf = 0; leaf < proofs.size(); ++leaf) {
-                    fixed[cuts[0]] = leaf & 2 ? 1 : -1;
-                    fixed[cuts[1]] = leaf & 1 ? 1 : -1;
+                    set_cube(cuts, leaf, fixed);
                     const auto residual = condition(input.variables, source, fixed);
                     std::string digest;
                     if (options.proof) {
@@ -1414,8 +1529,8 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     if (mode == Mode::abstraction || mode == Mode::abstraction_incremental || mode == Mode::abstraction_rebuild) {
         return solve_abstraction(input, source, options, stats, start, mode);
     }
-    if (mode == Mode::cubes) {
-        return solve_cubes(input, source, options, stats, start);
+    if (mode == Mode::cubes || mode == Mode::cubes_incremental || mode == Mode::cubes_rebuild) {
+        return solve_cubes(input, source, options, stats, start, {}, mode);
     }
     const auto groups = components(source);
     if (mode == Mode::separator) {
@@ -1574,6 +1689,8 @@ void log(std::ostream& out, const Stats& s) {
         << " abstraction_certificate_replays=" << s.abstraction_certificate_replays
         << " cube_first=" << s.cube_first << " cube_second=" << s.cube_second << " cube_probes=" << s.cube_probes
         << " cube_leaves=" << s.cube_leaves << " cube_fallbacks=" << s.cube_fallbacks
+        << " cube_sessions=" << s.cube_sessions << " cube_replay_leaves=" << s.cube_replay_leaves
+        << " cube_reused_fallbacks=" << s.cube_reused_fallbacks
         << '\n';
 }
 
