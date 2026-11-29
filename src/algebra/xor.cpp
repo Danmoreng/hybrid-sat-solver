@@ -203,63 +203,114 @@ public:
         return true;
     }
 
+    void clear(int pivot) {
+        if (!pivots_.empty()) pivots_[pivot] = std::vector<std::size_t>{};
+    }
+
 private:
     std::vector<std::vector<std::size_t>> pivots_;
     std::vector<std::size_t> scratch_;
     Stats& stats_;
 };
 
-AffineDecision affine_sparse(int variables, std::span<const Equation> equations, Stats& stats,
-                             bool proven, bool parameterization) {
-    constexpr std::size_t work_limit = 32'000'000;
-    std::vector<Equation> pivots(variables + 1);
-    std::vector<int> merged;
-    AffineOrigins provenance(variables, stats, proven);
-    for (std::size_t index = 0; index < equations.size(); ++index) {
-        const auto& original = equations[index];
-        auto origins = provenance.seed(index + 1);
-        Equation row{original.vars, original.rhs, {}};
-        while (!row.vars.empty()) {
-            const auto variable = row.vars.back();
-            auto& pivot = pivots[variable];
-            if (pivot.vars.empty()) {
-                stats.affine_terms += row.vars.size();
-                stats.affine_storage += row.vars.capacity() * sizeof(int);
-                if (proven && stats.affine_storage > 32 * 1024 * 1024) return {0, AffineStop::storage};
-                if (!provenance.save(variable, std::move(origins))) return {0, AffineStop::provenance};
-                ++stats.affine_rank;
-                pivot = std::move(row);
-                row.rhs = false;
-                break;
+class SparseAffineBasis {
+public:
+    SparseAffineBasis(int variables, bool proven, bool limit_storage)
+        : pivots_(variables + 1), provenance_(variables, work_, proven), limit_storage_(limit_storage) {}
+
+    AffineDecision load(std::span<const Equation> equations, std::size_t next_origin = 1,
+                        std::vector<int>* added = nullptr) {
+        for (const auto& original : equations) {
+            auto origins = provenance_.seed(next_origin++);
+            Equation row{original.vars, original.rhs, {}};
+            while (!row.vars.empty()) {
+                const int variable = row.vars.back();
+                auto& pivot = pivots_[variable];
+                if (pivot.vars.empty()) {
+                    work_.affine_terms += row.vars.size();
+                    work_.affine_storage += row.vars.capacity() * sizeof(int);
+                    if (limit_storage_ && work_.affine_storage > 32 * 1024 * 1024) return {0, AffineStop::storage};
+                    if (added) added->push_back(variable);
+                    if (!provenance_.save(variable, std::move(origins))) return {0, AffineStop::provenance};
+                    ++work_.affine_rank;
+                    pivot = std::move(row);
+                    row.rhs = false;
+                    break;
+                }
+                work_.affine_work += row.vars.size() + pivot.vars.size();
+                if (work_.affine_work > 32'000'000) return {0, AffineStop::work};
+                if (!provenance_.eliminate(origins, variable)) return {0, AffineStop::provenance};
+                merged_.clear();
+                std::ranges::set_symmetric_difference(row.vars, pivot.vars, std::back_inserter(merged_));
+                row.vars.swap(merged_);
+                row.rhs ^= pivot.rhs;
             }
-            stats.affine_work += row.vars.size() + pivot.vars.size();
-            if (stats.affine_work > work_limit) return {0, AffineStop::work};
-            if (!provenance.eliminate(origins, variable)) return {0, AffineStop::provenance};
-            merged.clear();
-            std::set_symmetric_difference(row.vars.begin(), row.vars.end(), pivot.vars.begin(), pivot.vars.end(),
-                                          std::back_inserter(merged));
-            row.vars.swap(merged);
-            row.rhs ^= pivot.rhs;
+            if (row.vars.empty() && row.rhs) return {20, AffineStop::none, {}, std::move(origins)};
         }
-        if (row.vars.empty() && row.rhs) return {20, AffineStop::none, {}, std::move(origins)};
+        return {10};
     }
-    std::vector<int> model(variables);
-    for (int variable = 1; variable <= variables; ++variable) {
-        const auto& row = pivots[variable];
-        bool value = row.rhs;
-        if (!row.vars.empty()) {
-            for (const int pin : std::span(row.vars).first(row.vars.size() - 1)) value ^= model[pin - 1] > 0;
+
+    std::vector<int> model() const {
+        std::vector<int> values(pivots_.size() - 1);
+        for (std::size_t index = 1; index < pivots_.size(); ++index) {
+            const auto& row = pivots_[index];
+            bool value = row.rhs;
+            if (!row.vars.empty()) {
+                for (const int pin : std::span(row.vars).first(row.vars.size() - 1)) value ^= values[pin - 1] > 0;
+            }
+            const auto var = static_cast<int>(index);
+            values[index - 1] = value ? var : -var;
         }
-        model[variable - 1] = value ? variable : -variable;
+        return values;
     }
-    return {10, AffineStop::none, std::move(model), {},
-            parameterization ? std::move(pivots) : std::vector<Equation>{}};
-}
+
+    std::vector<Equation> release_pivots() { return std::move(pivots_); }
+
+    void record(Stats& stats, const Stats& reused = {}) const {
+        stats.affine_kernel = AffineMode::sparse;
+        stats.affine_work = work_.affine_work - reused.affine_work;
+        stats.affine_provenance_work = work_.affine_provenance_work - reused.affine_provenance_work;
+        stats.affine_rank = work_.affine_rank;
+        stats.affine_terms = work_.affine_terms;
+        stats.affine_storage = work_.affine_storage;
+        stats.affine_provenance_bytes = work_.affine_provenance_bytes;
+    }
+
+    AffineDecision query(std::span<const Equation> rows, std::size_t next_origin, bool reused, Stats& stats) {
+        struct Rollback {
+            SparseAffineBasis& basis;
+            Stats committed;
+            std::vector<int> added;
+            ~Rollback() {
+                for (const int var : added) {
+                    basis.pivots_[var] = Equation{};
+                    basis.provenance_.clear(var);
+                }
+                basis.work_ = committed;
+            }
+        } rollback{*this, work_, {}};
+        rollback.added.reserve(rows.size());
+        auto result = load(rows, next_origin, &rollback.added);
+        record(stats, reused ? rollback.committed : Stats{});
+        if (result.status == 10) result.model = model();
+        return result;
+    }
+
+    const Stats& work() const { return work_; }
+
+private:
+    Stats work_;
+    std::vector<Equation> pivots_;
+    std::vector<int> merged_;
+    AffineOrigins provenance_;
+    bool limit_storage_;
+};
 
 AffineDecision affine_packed(int variables, std::span<const Equation> equations, Stats& stats,
                              bool proven, bool parameterization) {
     constexpr std::size_t work_limit = 16'000'000;
     constexpr std::size_t storage_limit = 32 * 1024 * 1024;
+    stats.affine_kernel = AffineMode::packed;
     struct Packed {
         std::vector<std::uint64_t> bits;
         bool rhs = false;
@@ -323,11 +374,49 @@ AffineDecision affine_packed(int variables, std::span<const Equation> equations,
 }
 }  // namespace
 
+struct AffineSession::State {
+    State(int variables, std::span<const Equation> base, bool provenance)
+        : basis(variables, provenance, true), base_rows(base.size()), result(basis.load(base)) {}
+    SparseAffineBasis basis;
+    std::size_t base_rows;
+    AffineDecision result;
+};
+
+AffineSession::AffineSession(int variables, std::span<const Equation> base, bool provenance)
+    : state_(std::make_unique<State>(variables, base, provenance)) {}
+AffineSession::~AffineSession() = default;
+
+AffineDecision AffineSession::query(std::span<const Equation> scope, bool reused, Stats& stats) {
+    auto& state = *state_;
+    (reused ? stats.affine_base_rows_reused : stats.affine_base_rows_loaded) = state.base_rows;
+    if (state.result.status != 10) {
+        state.basis.record(stats, reused ? state.basis.work() : Stats{});
+        return state.result;
+    }
+    return state.basis.query(scope, state.base_rows + 1, reused, stats);
+}
+
 AffineDecision affine_decide(int variables, std::span<const Equation> equations, AffineMode mode, Stats& stats,
                              bool provenance, bool parameterization) {
-    if (mode == AffineMode::sparse) return affine_sparse(variables, equations, stats, provenance, parameterization);
+    const bool adaptive = mode == AffineMode::adaptive;
+    if (adaptive) {
+        std::size_t sparse_terms = 0, packed_words = 0;
+        for (const auto& row : equations) {
+            if (row.vars.empty()) continue;
+            sparse_terms += row.vars.size();
+            packed_words += (row.vars.back() + 63) / 64;
+        }
+        mode = sparse_terms > 2 * packed_words ? AffineMode::packed : AffineMode::sparse;
+    }
     if (mode == AffineMode::packed) return affine_packed(variables, equations, stats, provenance, parameterization);
-    return {0, AffineStop::unsupported};
+    if (mode != AffineMode::sparse) return {0, AffineStop::unsupported};
+    SparseAffineBasis basis(variables, provenance, adaptive || provenance || parameterization);
+    auto result = basis.load(equations);
+    basis.record(stats);
+    if (result.status != 10) return result;
+    result.model = basis.model();
+    if (parameterization) result.pivots = basis.release_pivots();
+    return result;
 }
 
 bool affine_covers(const Cnf& cnf, std::span<const Equation> equations, Stats& stats) {

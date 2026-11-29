@@ -82,7 +82,7 @@ constexpr auto usage =
     "Oversized XOR experiment: --xor-split=root\n"
     "XOR extraction index: --xor-extract=tree|flat\n"
     "Degree-two XOR components: --xor-graph=off|degree-two\n"
-    "Fully affine DIMACS: --affine=off|sparse|packed [--affine-decision=sparse|packed]\n"
+    "Fully affine DIMACS: --affine=off|sparse|packed [--affine-decision=sparse|packed|auto|session]\n"
     "Mixed native CNF-XOR witness search: --affine-reduce=sparse|packed\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
@@ -198,7 +198,7 @@ void log_recovery_phases(const circuit::RecoveryPhases& phases) {
               << " keyed_sort=" << phases.keyed_sort << '\n';
 }
 
-int solve_command(int argc, char** argv, Clock::time_point entry) {
+int solve_command(int argc, char** argv, Clock::time_point entry, NativeAffineCache* affine_cache) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << usage;
         return 0;
@@ -500,9 +500,12 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.affine_decision = token.starts_with("--affine-decision=");
                 affine_reduce = token.starts_with("--affine-reduce=");
                 explicit_affine = true;
-                constexpr std::array modes{"off", "sparse", "packed"};
-                const auto match = std::ranges::find(modes, token.substr(token.find('=') + 1));
-                if (match == modes.end() || ((options.affine_decision || affine_reduce) && match == modes.begin())) {
+                const auto value = token.substr(token.find('=') + 1);
+                options.affine_cache = options.affine_decision && value == "session" ? affine_cache : nullptr;
+                constexpr std::array modes{"off", "sparse", "packed", "auto"};
+                const auto match = std::ranges::find(modes, options.affine_decision && value == "session" ? "sparse" : value);
+                if (match == modes.end() || ((options.affine_decision || affine_reduce) && match == modes.begin()) ||
+                    (!options.affine_decision && match == modes.end() - 1)) {
                     throw std::runtime_error("unknown affine kernel");
                 }
                 options.affine = static_cast<parity::AffineMode>(match - modes.begin());
@@ -1232,6 +1235,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " affine_status=" << stats.affine_status << " affine_stop=" << static_cast<int>(stats.affine_stop)
                       << " affine_nullity=" << stats.affine_nullity << " affine_provenance_work=" << stats.affine_provenance_work
                       << " affine_provenance_bytes=" << stats.affine_provenance_bytes
+                      << " affine_kernel=" << static_cast<int>(stats.affine_kernel)
+                      << " affine_base_rows_loaded=" << stats.affine_base_rows_loaded
+                      << " affine_base_rows_reused=" << stats.affine_base_rows_reused
                       << '\n';
         }
         std::cout.flush();
@@ -1256,5 +1262,5 @@ int main(int argc, char** argv) {
         }
         return solve_batch(argv[0], argv[2], argv[3], solve_command);
     }
-    return solve_command(argc, argv, entry);
+    return solve_command(argc, argv, entry, nullptr);
 }

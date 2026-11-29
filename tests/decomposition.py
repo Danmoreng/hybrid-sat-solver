@@ -549,6 +549,42 @@ def affine_reduction(exe, directory):
         run([sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", proof], {0})
 
 
+def affine_session(exe, directory):
+    a, b, reordered = (directory / name for name in ("session-a.cnf", "session-b.cnf", "session-reordered.cnf"))
+    rows = [(True, [1, 2, 3]), (True, [4, 5]), (False, [-5])]
+    query(a, 5, rows)
+    query(b, 5, [(True, [1, 2, -3]), *rows[1:]])
+    query(reordered, 5, [rows[1], *rows[::2]])
+    jobs = [(a, [1, -2, -3], "SAT", False), (a, [-1, -2, -3], "UNSAT", True),
+            (a, [-1, 2, -3], "SAT", True), (b, [-1, -2, -3], "SAT", False),
+            (reordered, [-1, -2, -3], "UNSAT", False), (reordered, [], "SAT", True),
+            (a, [1, -2, -3], "SAT", False)]
+    manifest, output = directory / "affine-batch.tsv", directory / "affine-batch"
+    flags = ["--native-xor", "--affine-decision=session", "--proof-format=auto-binary", "--timing"]
+    manifest.write_text("".join("\t".join([str(source), *flags, *(flag for lit in scope for flag in ("--assume", str(lit)))]) + "\n"
+                                for source, scope, _, _ in jobs))
+    run([exe, "--batch", manifest, output], {0})
+    for index, (source, scope, expected, reused) in enumerate(jobs, 1):
+        item = output / str(index)
+        stdout = (item / "solver.stdout").read_text().splitlines()
+        stderr = (item / "solver.stderr").read_text()
+        assert f"affine_base_rows_loaded={0 if reused else 3} affine_base_rows_reused={3 if reused else 0}" in stderr
+        if expected == "SAT":
+            _, actual = read_formula(source, True)
+            assert valid(actual, scope, read_model(stdout, 5))
+        else:
+            verify = [sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", item / "proof"]
+            run([*verify, *(f"--assume={lit}" for lit in scope)], {0})
+            run([*verify], {1})
+
+    for n, pins, selected in ((31, list(range(1, 25)), 2), (1024, [1000, 1010, 1024], 1)):
+        query(a, n, [(True, pins)])
+        result = run([exe, "--native-xor", "--affine-decision=auto", a], {10})
+        assert f"affine_kernel={selected} " in result.stderr
+        _, actual = read_formula(a, True)
+        assert valid(actual, [], read_model(result.stdout.splitlines(), n))
+
+
 def xor_observation_gate(exe, directory):
     source, proof = (directory / name for name in ("binary-gate.cnf", "binary-gate.proof"))
     rows = [(True, [1, 2]), (True, [2, -3]), (True, [4, 5, 6])]
@@ -610,4 +646,5 @@ if __name__ == "__main__":
         certified_affine(args.candidate, directory)
         affine_reduction(args.candidate, directory)
         xor_observation_gate(args.candidate, directory)
+        affine_session(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

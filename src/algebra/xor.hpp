@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -14,7 +15,7 @@ namespace parity {
 
 enum class Mode { off, extract, root, rebuild, trail, pivot, pivot_sparse, pivot_auto };
 enum class Observation { all, active, gated };
-enum class AffineMode { off, sparse, packed };
+enum class AffineMode { off, sparse, packed, adaptive };
 enum class ExtractIndex { tree, flat };
 inline bool uses_trail(Mode mode) { return mode >= Mode::rebuild; }
 constexpr std::size_t matrix_limit = 256;
@@ -77,6 +78,19 @@ struct Stats {
     std::size_t affine_provenance_work = 0, affine_provenance_bytes = 0, affine_nullity = 0;
     int affine_status = 0;
     AffineStop affine_stop = AffineStop::none;
+    AffineMode affine_kernel = AffineMode::off;
+    std::size_t affine_base_rows_loaded = 0, affine_base_rows_reused = 0;
+};
+
+// The base rows keep their original ordinal order. Scopes add only temporary rows.
+class AffineSession {
+public:
+    AffineSession(int variables, std::span<const Equation> base, bool provenance);
+    ~AffineSession();
+    AffineDecision query(std::span<const Equation> scope, bool reused, Stats& stats);
+private:
+    struct State;
+    std::unique_ptr<State> state_;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);

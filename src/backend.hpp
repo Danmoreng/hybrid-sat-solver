@@ -12,12 +12,19 @@
 enum class ChronologicalBacktracking { compatible, off, backend };
 enum class LocalSearch { backend, disabled, initial_small, initial_large, adaptive, four_walk, four_phases, four_resume };
 
+struct NativeAffineCache {
+    int variables = 0;
+    std::vector<parity::Equation> ordered_rows;
+    std::unique_ptr<parity::AffineSession> session;
+};
+
 struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
     parity::ExtractIndex extract_index = parity::ExtractIndex::flat;
     parity::AffineMode affine = parity::AffineMode::off;
     bool affine_decision = false;
     bool affine_certificate = false;
+    NativeAffineCache* affine_cache = nullptr;
     ChronologicalBacktracking chronological = ChronologicalBacktracking::compatible;
     bool native = false;
     bool hybrid_proof = false;

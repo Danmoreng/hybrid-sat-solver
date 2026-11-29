@@ -113,13 +113,28 @@ std::optional<SolveResult> decide_affine(const Cnf& original, const SolveOptions
         if (!parity::affine_covers(original, source, stats)) return fallback(AffineStop::uncovered);
         clauses = std::ranges::count(original.literals, 0);
     }
+    const auto base_rows = source.size();
     for (std::size_t i = 0; i < options.assumptions.size(); ++i) {
         const int lit = options.assumptions[i];
         auto& row = source.emplace_back(parity::Equation{{std::abs(lit)}, lit > 0, {}});
         if (!options.native) row.clauses.push_back(clauses + i + 1);
     }
-    auto proof = parity::affine_decide(original.variables, source, options.affine, stats,
+    parity::AffineDecision proof;
+    if (auto* cache = options.affine_cache; cache && options.native) {
+        const auto base = std::span(source).first(base_rows);
+        const bool reused = cache->session && cache->variables == original.variables &&
+            std::ranges::equal(cache->ordered_rows, base, [](const auto& left, const auto& right) {
+                return left.vars == right.vars && left.rhs == right.rhs;
+            });
+        if (!reused) {
+            *cache = {original.variables, {base.begin(), base.end()},
+                      std::make_unique<parity::AffineSession>(original.variables, base, true)};
+        }
+        proof = cache->session->query(std::span(source).subspan(base_rows), reused, stats);
+    } else {
+        proof = parity::affine_decide(original.variables, source, options.affine, stats,
                                       options.proof && options.affine_certificate);
+    }
     if (!proof.status) return fallback(proof.stop);
     if (proof.status == 20 && options.proof && !options.affine_certificate) return fallback(AffineStop::certificate);
     const auto decided = Clock::now();

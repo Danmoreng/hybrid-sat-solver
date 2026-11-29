@@ -1,4 +1,5 @@
 #include "batch.hpp"
+#include "backend.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -74,6 +75,7 @@ int solve_batch(const char* program, const char* manifest, const char* output, S
         int failure = 0;
         std::size_t item = 0;
         std::string line;
+        NativeAffineCache affine_cache;
         while (std::getline(jobs, line)) {
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
@@ -96,7 +98,7 @@ int solve_batch(const char* program, const char* manifest, const char* output, S
             {
                 StreamOutput model(std::cout, destination / "solver.stdout");
                 StreamOutput log(std::cerr, destination / "solver.stderr");
-                status = solve(static_cast<int>(argv.size()), argv.data(), start);
+                status = solve(static_cast<int>(argv.size()), argv.data(), start, &affine_cache);
                 log.finish();
                 model.finish();
             }
