@@ -1,0 +1,87 @@
+[
+  {
+    "clauses": 0,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "native-sat-384.xnf",
+    "input_sha256": "311341f7d7d9b194caebaa8e23d2c3d787761d0bf2544c8db3a5be7c289e81b7",
+    "name": "native-sat-384",
+    "native": true,
+    "split": "confirmation",
+    "variables": 384
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "native-unsat-384.xnf",
+    "input_sha256": "e1f07ff5e3f3cf5c76f5c1105a1fc72752ecdac5aa8f4b76671c07f2cfeda3e6",
+    "name": "native-unsat-384",
+    "native": true,
+    "split": "confirmation",
+    "variables": 384
+  },
+  {
+    "clauses": 0,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "native-sat-3072.xnf",
+    "input_sha256": "3369d10257a3bb78905d0e85abfc5ad47c637154b0682ff32752a1045fa17ef9",
+    "name": "native-sat-3072",
+    "native": true,
+    "split": "confirmation",
+    "variables": 3072
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "native-unsat-3072.xnf",
+    "input_sha256": "b1325ce9c051d52c27d27af56b639d39b29c0b2880188d95709aeac0939a259b",
+    "name": "native-unsat-3072",
+    "native": true,
+    "split": "confirmation",
+    "variables": 3072
+  },
+  {
+    "clauses": 1508,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "encoded-sat-384.cnf",
+    "input_sha256": "beae6489b0fa260863edb20ebd4ff25e6856aa04141241f3184480b0af32ffd5",
+    "name": "encoded-sat-384",
+    "split": "confirmation",
+    "variables": 384
+  },
+  {
+    "clauses": 1540,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "encoded-unsat-384.cnf",
+    "input_sha256": "bdc854cb1417003331dc252cb3c9e58e96dd980209221a136e8efa5ac73c3501",
+    "name": "encoded-unsat-384",
+    "split": "confirmation",
+    "variables": 384
+  },
+  {
+    "clauses": 1,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "mixed-native-control.xnf",
+    "input_sha256": "909da2210a0ff5489a9c65a9da701c5a111a0b52eab31f63845e67317f8c3c1f",
+    "name": "mixed-native-control",
+    "native": true,
+    "split": "confirmation",
+    "variables": 384
+  },
+  {
+    "clauses": 490,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "abstraction-no-gate.cnf",
+    "input_sha256": "1167155efc7cee30613a20cbc4557167b54bb0cbba8ce504ba55526c2f992f5f",
+    "name": "abstraction-no-gate",
+    "split": "regression",
+    "variables": 140
+  }
+]

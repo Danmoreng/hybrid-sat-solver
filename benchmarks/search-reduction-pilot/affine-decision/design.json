@@ -1,0 +1,25 @@
+{
+  "reference_commit": "e6b2154",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "control_cases": ["abstraction-no-gate"],
+  "fresh_cases": [
+    {"name":"native-sat-384","kind":"affine-system","variables":384,"free":7,"seed":29081,"native":true,"expected":"SAT"},
+    {"name":"native-unsat-384","kind":"affine-system","variables":384,"free":7,"seed":29089,"native":true,"expected":"UNSAT"},
+    {"name":"native-sat-3072","kind":"affine-system","variables":3072,"free":24,"seed":29101,"native":true,"expected":"SAT"},
+    {"name":"native-unsat-3072","kind":"affine-system","variables":3072,"free":24,"seed":29123,"native":true,"expected":"UNSAT"},
+    {"name":"encoded-sat-384","kind":"affine-system","variables":384,"free":7,"seed":29129,"native":false,"expected":"SAT"},
+    {"name":"encoded-unsat-384","kind":"affine-system","variables":384,"free":7,"seed":29131,"native":false,"expected":"UNSAT"},
+    {"name":"mixed-native-control","kind":"affine-system","variables":384,"free":7,"seed":29137,"native":true,"mixed":true,"expected":"SAT"}
+  ],
+  "policy": ["--xor=off", "--proof-format=auto-binary", "--counting=off", "--timing"],
+  "comparison": ["--affine=off", "--affine-decision=sparse", "--affine-decision=packed"],
+  "comparison_labels": ["flat","sparse-affine","packed-affine"]
+}
