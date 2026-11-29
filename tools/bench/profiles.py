@@ -41,11 +41,12 @@ PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 SEPARATOR = {"separator-flat": "off", "separator-symbolic": "symbolic", "separator-conditioned": "separator"}
 CACHED = {"cache-flat": "off", "cache-symbolic": "symbolic", "cache-model": "cached"}
 CACHED_NORMALIZED = {"cache-normalized": "cached-normalized"}
+CONDITIONED = {"cache-normalized-plain": "cached-normalized", "conditioned-components": "conditioned-components"}
 FRONTIER = {"frontier-flat": "off", "frontier-symbolic": "symbolic", "frontier-dp": "frontier"}
 SYMMETRY = {"symmetry-flat": "off", "symmetry-swaps": "symmetry"}
 ABSTRACTION = {"abstraction-flat": "off", "abstraction-symbolic": "symbolic", "abstraction-refine": "abstraction"}
 CUBES = {"cubes-flat": "off", "cubes-separator": "separator", "cubes-lookahead": "cubes"}
-STRUCTURAL = {**SEPARATOR, **CACHED, **CACHED_NORMALIZED, **FRONTIER, **SYMMETRY, **ABSTRACTION, **CUBES}
+STRUCTURAL = {**SEPARATOR, **CACHED, **CACHED_NORMALIZED, **CONDITIONED, **FRONTIER, **SYMMETRY, **ABSTRACTION, **CUBES}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
@@ -70,6 +71,7 @@ CONFIGS = {
     "separator": tuple(SEPARATOR),
     "component-cache": tuple(CACHED),
     "component-cache-normalized": (*CACHED, *CACHED_NORMALIZED),
+    "component-conditioning": tuple(CONDITIONED),
     "frontier": tuple(FRONTIER),
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),
@@ -129,6 +131,8 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
             flags.extend([f"--decompose={DECOMPOSE[profile]}", "--xor=root", "--proof-format=xor"])
         if profile in STRUCTURAL:
             flags.extend([f"--decompose={STRUCTURAL[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
+        if profile in CONDITIONED:
+            flags.append("--xor=off")
         if profile in BRANCHING:
             flags.extend([f"--branching={BRANCHING[profile]}", "--xor=pivot", "--proof-format=xor-binary"])
         if profile in LOCAL_SEARCH:

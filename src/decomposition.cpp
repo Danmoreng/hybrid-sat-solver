@@ -1190,18 +1190,21 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
     return result;
 }
 
-std::size_t lookahead(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
-                      int decision, std::size_t& work) {
-    std::vector<std::int8_t> values(fixed.begin(), fixed.end());
-    values[std::abs(decision)] = decision > 0 ? 1 : -1;
+struct Propagation {
+    std::size_t fixed = 0;
+    bool contradiction = false;
+};
+
+Propagation propagate(const std::vector<SourceRow>& source, std::span<std::int8_t> values,
+                      std::size_t& work, unsigned passes) {
     std::size_t forced = 0;
-    for (unsigned pass = 0; pass < 3; ++pass) {
+    for (unsigned pass = 0; pass < passes; ++pass) {
         const auto before = forced;
         for (const auto& row : source) {
             const auto cost = row.literals.size() + 1;
             if (cost > work) {
                 work = 0;
-                return forced;
+                return {forced, false};
             }
             work -= cost;
             bool truth = false;
@@ -1222,7 +1225,7 @@ std::size_t lookahead(const std::vector<SourceRow>& source, std::span<const std:
             }
             if (!open) {
                 if (!truth) {
-                    return forced + values.size();
+                    return {forced, true};
                 }
                 continue;
             }
@@ -1234,7 +1237,15 @@ std::size_t lookahead(const std::vector<SourceRow>& source, std::span<const std:
             break;
         }
     }
-    return forced;
+    return {forced, false};
+}
+
+std::size_t lookahead(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
+                      int decision, std::size_t& work) {
+    std::vector<std::int8_t> values(fixed.begin(), fixed.end());
+    values[std::abs(decision)] = decision > 0 ? 1 : -1;
+    const auto result = propagate(source, values, work, 3);
+    return result.fixed + (result.contradiction ? values.size() : 0);
 }
 
 std::array<int, 2> cube_variables(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
@@ -1555,27 +1566,9 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
     return result;
 }
 
-}  // namespace
-
-SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
-                              std::array<int, 2> cuts, Stats& stats) {
-    const auto start = Clock::now();
-    return solve_cubes(input, rows(input, options.assumptions), options, stats, start, cuts);
-}
-
-SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats) {
-    const auto start = Clock::now();
-    const auto source = rows(input, options.assumptions);
-    if (mode == Mode::symmetry) {
-        return solve_symmetry(input, source, options, stats, start);
-    }
-    if (mode == Mode::abstraction || mode == Mode::abstraction_incremental || mode == Mode::abstraction_rebuild) {
-        return solve_abstraction(input, source, options, stats, start, mode);
-    }
-    if (mode == Mode::cubes || mode == Mode::cubes_incremental || mode == Mode::cubes_rebuild) {
-        return solve_cubes(input, source, options, stats, start, {}, mode);
-    }
-    const auto groups = components(source);
+SolveResult solve_components(const Cnf& input, const std::vector<SourceRow>& source,
+                             const std::vector<std::vector<std::size_t>>& groups,
+                             const SolveOptions& options, Mode mode, Stats& stats, Clock::time_point start) {
     if (mode == Mode::separator) {
         if (groups.size() == 1) {
             if (auto result = solve_separator(input, source, options, stats, start)) {
@@ -1714,6 +1707,89 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     return result;
 }
 
+std::optional<SolveResult> repartition_conditioned(const Cnf& input, const std::vector<SourceRow>& source,
+                                                  std::size_t previous_parts, const SolveOptions& options,
+                                                  Stats& stats, Clock::time_point start) {
+    if (!supports_plain_session(input, options) || options.conflict_limit > 0 ||
+        input.variables > 24'000 || source.size() < 24 || source.size() > 50'000 ||
+        input.literals.size() > 250'000 ||
+        std::ranges::none_of(source, [](const SourceRow& row) { return row.literals.size() == 1; })) {
+        return std::nullopt;
+    }
+    auto fixed = scoped_values(input.variables, options.assumptions);
+    if (!fixed) return std::nullopt;
+    constexpr std::size_t limit = 300'000;
+    std::size_t work = limit;
+    const auto propagation = propagate(source, *fixed, work, 6);
+    stats.conditioned_fixed += propagation.fixed;
+    stats.conditioned_work += limit - work;
+    stats.conditioned_initial_parts = previous_parts;
+    if (propagation.contradiction) {
+        ++stats.conditioned_fallbacks;
+        return std::nullopt;
+    }
+    if (!work || (!propagation.fixed && options.assumptions.empty())) return std::nullopt;
+    const auto residual = condition(input.variables, source, *fixed);
+    const auto simplified = rows(residual);
+    const auto groups = components(simplified);
+    stats.conditioned_residual_parts = groups.size();
+    if (groups.size() <= previous_parts) return std::nullopt;
+
+    auto scoped = options;
+    scoped.assumptions.clear();
+    scoped.proof = nullptr;
+    auto result = solve_components(residual, simplified, groups, scoped, Mode::cached_normalized, stats, start);
+    if (result.status == 10) {
+        lift_conditioned(source, *fixed, result.model);
+        if (options.proof) {
+            std::ofstream out(options.proof, std::ios::binary);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out.close();
+        }
+        return result;
+    }
+    if (result.status == 20 && !options.proof) return result;
+    // The derived units were used without a proof trace. Certify any conflict
+    // against the original scoped query before returning UNSAT.
+    ++stats.conditioned_fallbacks;
+    const auto fallback = Clock::now();
+    auto complete = solve_cnf(input, options);
+    complete.search += result.search;
+    complete.algebra_seconds += result.algebra_seconds;
+    complete.solve_seconds += std::chrono::duration<double>(fallback - start).count() - result.algebra_seconds;
+    return complete;
+}
+
+}  // namespace
+
+SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
+                              std::array<int, 2> cuts, Stats& stats) {
+    const auto start = Clock::now();
+    return solve_cubes(input, rows(input, options.assumptions), options, stats, start, cuts);
+}
+
+SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stats& stats) {
+    const auto start = Clock::now();
+    const auto source = rows(input, options.assumptions);
+    if (mode == Mode::symmetry) {
+        return solve_symmetry(input, source, options, stats, start);
+    }
+    if (mode == Mode::abstraction || mode == Mode::abstraction_incremental || mode == Mode::abstraction_rebuild) {
+        return solve_abstraction(input, source, options, stats, start, mode);
+    }
+    if (mode == Mode::cubes || mode == Mode::cubes_incremental || mode == Mode::cubes_rebuild) {
+        return solve_cubes(input, source, options, stats, start, {}, mode);
+    }
+    const auto groups = components(source);
+    if (mode == Mode::conditioned_components) {
+        if (auto conditioned = repartition_conditioned(input, source, groups.size(), options, stats, start)) {
+            return std::move(*conditioned);
+        }
+        mode = Mode::cached_normalized;
+    }
+    return solve_components(input, source, groups, options, mode, stats, start);
+}
+
 void log(std::ostream& out, const Stats& s) {
     out << "c component_stats parts=" << s.parts << " two_sat=" << s.two_sat << " horn=" << s.horn
         << " affine=" << s.affine << " bdd=" << s.bdd << " bdd_nodes=" << s.bdd_nodes
@@ -1722,6 +1798,11 @@ void log(std::ostream& out, const Stats& s) {
         << " separator_candidates=" << s.separator_candidates << " conditioned_branches=" << s.conditioned_branches
         << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
         << " cache_payload_bytes=" << s.cache_payload_bytes
+        << " conditioned_fixed=" << s.conditioned_fixed
+        << " conditioned_initial_parts=" << s.conditioned_initial_parts
+        << " conditioned_residual_parts=" << s.conditioned_residual_parts
+        << " conditioned_work=" << s.conditioned_work
+        << " conditioned_fallbacks=" << s.conditioned_fallbacks
         << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
         << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
         << " frontier_preflight_stops=" << s.frontier_preflight_stops

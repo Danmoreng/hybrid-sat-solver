@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import random
 
-from generate import cached_parts, component_case, encode
+from generate import cached_parts, component_case, encode, planted_clauses
 from run import ROOT, need, sha256
 from search_reduction import dump
 
@@ -17,12 +17,26 @@ def prepare(design, target):
     for spec in [historical[key] for key in design["historical_controls"]] + design["confirmation"]:
         native = spec.get("native", False)
         fresh = "transform" in spec
-        variables, clauses, xors = (cached_parts(spec) if spec["kind"] == "cached-parts" else component_case(spec))
+        if spec["kind"] == "planted":
+            rng = random.Random(spec["seed"])
+            variables = spec["variables"]
+            available = range(1, variables + 1)
+            clauses = planted_clauses(rng, available, {var: bool(rng.getrandbits(1)) for var in available}, spec["count"])
+            xors = []
+        elif spec["kind"] == "cached-parts":
+            variables, clauses, xors = cached_parts(spec)
+        else:
+            variables, clauses, xors = component_case(spec)
         if fresh:
             rng = random.Random(spec["seed"] + 1_000_000)
             for row in clauses:
                 rng.shuffle(row)
             rng.shuffle(clauses)
+            if spec["transform"] == "unit-bridge":
+                guard = variables + 1
+                bridges = [[guard, first, first + 1] for first in range(1, variables + 1, 12)]
+                clauses = [[guard], *bridges, *clauses]
+                variables += 1
             if spec["transform"] == "signed-xor":
                 rewritten = []
                 for scope, rhs in xors:

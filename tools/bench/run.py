@@ -189,6 +189,8 @@ def run(args):
         choices.update(("proof-policy", "proof-encoding-public"))
     elif args.suite in {"component-cache", "component-cache-native"}:
         choices.add("component-cache-normalized")
+        if not native:
+            choices.add("component-conditioning")
     elif args.suite in {"pivot", "pivot-native"}:
         choices.add(args.suite.replace("pivot", "pivot-index"))
         choices.add(args.suite.replace("pivot", "proof-encoding"))

@@ -189,6 +189,33 @@ def normalized_cache(exe, directory):
     run(verify, {1})
 
 
+def conditioned_split(exe, directory):
+    source, proof = directory / "root-conditioned.cnf", directory / "root-conditioned.proof"
+    groups = 12
+    guard = 3 * groups + 1
+    clauses = []
+    for a in range(1, guard, 3):
+        b, c = a + 1, a + 2
+        clauses.extend(([a, b, c], [-a, b], [-b, c], [guard, a]))
+    base = [(False, clause) for clause in clauses]
+    args = [exe, "--decompose=conditioned-components", "--xor=off", "--proof-format=auto-binary", "--proof", proof]
+    for unit, scope in (([guard], []), (None, [guard])):
+        rows = base + ([(False, unit)] if unit else [])
+        query(source, guard, rows)
+        options = [item for lit in scope for item in ("--assume", str(lit))]
+        result = run([*args, *options, source], {10})
+        assert f"conditioned_initial_parts=1 conditioned_residual_parts={groups} " in result.stderr
+        assert valid(rows, scope, read_model(result.stdout.splitlines(), guard))
+    rows = [*base, (False, [1]), (False, [-1])]
+    query(source, guard, rows)
+    scope = ["--assume", str(guard)]
+    result = run([*args, *scope, source], {20})
+    assert "conditioned_fallbacks=1 " in result.stderr
+    verify = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof", proof]
+    run([*verify, *scope], {0})
+    run(verify, {1})
+
+
 def frontier_components(exe, directory):
     source, proof, bad = (directory / name for name in ("frontier.xnf", "frontier.proof", "bad-frontier.proof"))
     rows = [(True, [-1, 2, 2]), (True, [-2]), (False, [1, 2, 3])]
@@ -409,6 +436,7 @@ if __name__ == "__main__":
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
         normalized_cache(args.candidate, directory)
+        conditioned_split(args.candidate, directory)
         frontier_components(args.candidate, directory)
         frontier_aligned_factors()
         ordered_frontier(args.candidate, directory)
