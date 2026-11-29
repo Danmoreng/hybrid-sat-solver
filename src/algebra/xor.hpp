@@ -27,6 +27,16 @@ struct Equation {
     std::vector<std::size_t> clauses;
 };
 
+enum class AffineStop { none, unsupported, uncovered, work, storage, provenance, certificate };
+struct AffineDecision {
+    int status = 0;
+    AffineStop stop = AffineStop::none;
+    std::vector<int> model{};
+    std::vector<std::size_t> origins{};
+    // Indexed by pivot variable. An empty support denotes a free coordinate.
+    std::vector<Equation> pivots{};
+};
+
 struct Lemma {
     std::vector<int> clause;
     std::vector<std::size_t> origins;
@@ -63,11 +73,19 @@ struct Stats {
     std::size_t graph_examined = 0, graph_conflict_rows = 0;
     std::size_t affine_covered = 0, affine_units = 0, affine_rows = 0, affine_rank = 0;
     std::size_t affine_work = 0, affine_terms = 0, affine_storage = 0;
+    std::size_t affine_provenance_work = 0, affine_provenance_bytes = 0, affine_nullity = 0;
+    int affine_status = 0;
+    AffineStop affine_stop = AffineStop::none;
+    std::size_t affine_coordinates = 0, affine_assignments = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
 std::vector<Equation> native_equations(const Cnf& cnf);
 std::vector<Equation> extract(const Cnf& cnf, ExtractIndex index = ExtractIndex::flat);
+AffineDecision affine_decide(int variables, std::span<const Equation> equations,
+                             AffineMode mode, Stats& stats, bool provenance,
+                             bool parameterization = false);
+bool affine_covers(const Cnf& cnf, std::span<const Equation> equations, Stats& stats);
 std::optional<std::vector<int>> affine_model(const Cnf& cnf, std::span<const Equation> equations,
                                              AffineMode mode, Stats& stats);
 void encode(const std::vector<Equation>& native, int& variables, std::vector<int>& clauses);

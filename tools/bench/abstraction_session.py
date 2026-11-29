@@ -8,7 +8,7 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, cube_guarded, deletion_backdoor_fixture, encode, nested_guards, pigeonhole, planted_clauses
+from generate import abstraction_noise, affine_fixture, cube_guarded, deletion_backdoor_fixture, encode, nested_guards, pigeonhole, planted_clauses
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
 from search_reduction import dump
@@ -43,6 +43,8 @@ def prepare(design, output):
             rng = random.Random(spec["seed"])
             clauses = planted_clauses(rng, ids, {var: bool(rng.getrandbits(1)) for var in ids}, spec["count"])
             equations = []
+        elif spec.get("kind") == "affine-system":
+            variables, clauses, equations = affine_fixture(spec)
         elif spec.get("kind") == "deletion-backdoor":
             variables, clauses = deletion_backdoor_fixture(spec)
             equations = []
@@ -60,11 +62,12 @@ def prepare(design, output):
             variables, clauses, equations = retained_base(spec)
         else:
             variables, clauses, equations = abstraction_noise(spec)
-        need(not equations, "persistent pilot accepts only plain CNF")
+        native = spec.get("native", False)
+        need(native or not equations, "plain CNF fixture contains native equations")
         name = spec.get("name", spec.get("id"))
-        filename = name + ".cnf"
+        filename = name + (".xnf" if native else ".cnf")
         path = inputs / filename
-        data = encode(variables, clauses)
+        data = encode(variables, clauses, equations)
         if path.exists():
             need(data == path.read_text(), f"locked input changed: {name}")
         else:
@@ -73,7 +76,7 @@ def prepare(design, output):
         cases.append(dict(name=name, file=filename, family=family, input_sha256=sha256(path),
                           expected=spec.get("expected", spec.get("expected_status")),
                           split="confirmation" if "name" in spec else "regression",
-                          variables=variables, clauses=len(clauses)))
+                          variables=variables, clauses=len(clauses), **({"native": True} if native else {})))
     lock = output / "cases.json"
     if lock.exists():
         need(json.loads(lock.read_text()) == cases, "case lock changed")
@@ -128,7 +131,7 @@ def run(args):
                     row = json.loads(stored.read_text())
                 else:
                     raw = run_case("frontier-flat", solvers, formula, target, limits,
-                                   expected=case["expected"], extra_flags=(*design["policy"], mode))
+                                   expected=case["expected"], extra_flags=(*design["policy"], mode), native=case.get("native", False))
                     solver, checker = raw["process"], raw["validation"]["process"] or {}
                     component, work = raw["component_stats"] or {}, raw["cdcl_stats"] or {}
                     sessions = [call for call in raw["cdcl_calls"] if call.get("session")]
@@ -153,6 +156,10 @@ def run(args):
                         row[key] = component.get(key)
                     for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                         row[key] = work.get(key)
+                    xor = raw["xor_stats"] or {}
+                    for key in ("affine_rank", "affine_nullity", "affine_status", "affine_stop", "affine_provenance_work",
+                                "affine_provenance_bytes", "affine_coordinates", "affine_assignments"):
+                        row[key] = xor.get(key)
                     if work:
                         for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                             need(sum(call[key] for call in raw["cdcl_calls"]) == work[key], f"bad aggregate {key}")

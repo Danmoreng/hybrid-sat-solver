@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools/bench"))
 from model import read_formula, read_model
 from frontier import broadcast, contradiction
 from backdoor import horn_satisfiable, two_sat_satisfiable, verify_selection
-from generate import deletion_backdoor_fixture, encode, frontier_path, nested_guards
+from generate import affine_fixture, deletion_backdoor_fixture, encode, frontier_path, nested_guards
 
 VERIFY = ROOT / "tools/validate/component.py"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -479,6 +479,42 @@ def deletion_backdoors(exe, directory):
                 run([*verify, bad, *scope], {1})
 
 
+def certified_affine(exe, directory):
+    source, proof, bad = (directory / name for name in ("affine-decision.cnf", "affine.proof", "bad-affine.proof"))
+    for native in (True, False):
+        base = ["--native-xor"] if native else []
+        for mode in ("sparse", "packed"):
+            args = [exe, f"--affine-decision={mode}", "--proof-format=auto-binary", "--proof", proof, "--timing", *base]
+            verify = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, *base, "--proof"]
+            for expected in ("SAT", "UNSAT"):
+                n, clauses, equations = affine_fixture(
+                    {"seed": 43849, "variables": 305, "free": 9, "native": native, "expected": expected})
+                source.write_text(encode(n, clauses, equations))
+                result = run([*args, source], {10 if expected == "SAT" else 20})
+                assert f"affine_status={10 if expected == 'SAT' else 20} " in result.stderr, result.stderr
+                assert check_backend_totals(result, 0)["backend_constructions"] == 0
+                if expected == "SAT":
+                    assert "affine_rank=296 " in result.stderr and "affine_nullity=9 " in result.stderr
+                    _, rows = read_formula(source, native)
+                    assert valid(rows, [], read_model(result.stdout.splitlines(), n))
+                else:
+                    run([*verify, proof], {0})
+                    if native:
+                        data = proof.read_text().splitlines()
+                        assert data[0].startswith("hybrid-affine 1 ") and len(data[2].split()) > 3
+                        for line in ("origins 1 9000", "origins 2 1 1", "origins 1 1"):
+                            bad.write_text("\n".join([*data[:2], line]) + "\n")
+                            run([*verify, bad], {1})
+        if native:
+            # The raw odd zero row keeps its source identity through signed cancellation.
+            query(source, 2, [(True, [1, 1]), (True, [2, -2])])
+            args = [exe, "--native-xor", "--affine-decision=sparse", "--proof-format=auto-binary", "--proof", proof]
+            result = run([*args, "--assume", "1", source], {20})
+            assert "affine_status=20 " in result.stderr
+            run([*verify, proof, "--assume", "1"], {0})
+            run([*verify, proof, "--assume", "-1"], {1})
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -513,4 +549,5 @@ if __name__ == "__main__":
         cube_session(args.candidate, directory)
         adaptive_cubes(args.candidate, directory)
         deletion_backdoors(args.candidate, directory)
+        certified_affine(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

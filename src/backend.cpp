@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <iterator>
 #include <memory>
 #include <ostream>
@@ -60,6 +61,98 @@ bool eligible_initial_walk(const Cnf& formula, const SolveOptions& options) {
         }
     }
     return true;
+}
+
+void native_affine_proof(const SolveOptions& options, std::span<const std::size_t> origins) {
+    if (options.digest.empty()) throw std::logic_error("affine certificate requires an original input digest");
+    std::ofstream out(options.proof, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out << "hybrid-affine 1 " << options.digest << "\nassumptions " << options.assumptions.size();
+    for (const int lit : options.assumptions) out << ' ' << lit;
+    out << "\norigins " << origins.size();
+    for (const auto index : origins) out << ' ' << index;
+    out << '\n';
+    out.close();
+}
+
+std::optional<SolveResult> decide_affine(const Cnf& original, const SolveOptions& options,
+                                       std::span<const parity::Equation> native, parity::Stats& stats,
+                                       Clock::time_point start) {
+    using parity::AffineStop;
+    const auto fallback = [&](AffineStop reason) {
+        stats.affine_stop = reason;
+        return std::nullopt;
+    };
+    if (original.variables > 32'768 || original.literals.size() > 550'000 ||
+        options.assumptions.size() > 1024 || (!options.native && !original.xors.empty())) {
+        return fallback(AffineStop::unsupported);
+    }
+    std::vector<parity::Equation> source;
+    std::size_t clauses = 0;
+    if (options.native) {
+        std::size_t occurrences = original.literals.size();
+        for (const auto& row : original.xors) occurrences += 1 + row.size();
+        if (occurrences > 550'000) return fallback(AffineStop::unsupported);
+        source.assign(native.begin(), native.end());
+        for (std::size_t i = 0; i < original.literals.size(); i += 2) {
+            if (!original.literals[i] || i + 1 >= original.literals.size() || original.literals[i + 1]) {
+                return fallback(AffineStop::uncovered);
+            }
+            const int literal = original.literals[i];
+            source.push_back({{std::abs(literal)}, literal > 0, {}});
+            ++clauses;
+        }
+        for (const auto& row : source) {
+            stats.affine_units += row.vars.size() == 1;
+            stats.affine_rows += row.vars.size() > 1;
+        }
+    } else {
+        const auto extracting = Clock::now();
+        source = parity::extract(original, options.extract_index);
+        stats.extract_us = microseconds(Clock::now() - extracting);
+        if (!parity::affine_covers(original, source, stats)) return fallback(AffineStop::uncovered);
+        clauses = std::ranges::count(original.literals, 0);
+    }
+    for (std::size_t i = 0; i < options.assumptions.size(); ++i) {
+        const int lit = options.assumptions[i];
+        auto& row = source.emplace_back(parity::Equation{{std::abs(lit)}, lit > 0, {}});
+        if (!options.native) row.clauses.push_back(clauses + i + 1);
+    }
+    auto proof = parity::affine_decide(original.variables, source, options.affine, stats,
+                                      options.proof && options.affine_certificate);
+    if (!proof.status) return fallback(proof.stop);
+    if (proof.status == 20 && options.proof && !options.affine_certificate) return fallback(AffineStop::certificate);
+    const auto decided = Clock::now();
+    if (proof.status == 20 && options.proof) {
+        if (options.native) {
+            native_affine_proof(options, proof.origins);
+        } else {
+            std::vector<parity::Equation> selected;
+            selected.reserve(proof.origins.size());
+            for (const auto id : proof.origins) selected.push_back(std::move(source[id - 1]));
+            XorCertificate::graph_conflict(options.proof, options.digest, false, options.assumptions,
+                clauses + options.assumptions.size(), options.binary_xor_proof, selected);
+        }
+    }
+    if (proof.status == 10) {
+        const auto holds = [&](const parity::Equation& row) {
+            bool rhs = false;
+            for (const int v : row.vars) rhs ^= proof.model[v - 1] > 0;
+            return rhs == row.rhs;
+        };
+        if (!satisfies_cnf(original, proof.model) || !std::ranges::all_of(source, holds)) {
+            throw std::logic_error("affine model violates the original query");
+        }
+        stats.affine_nullity = original.variables - stats.affine_rank;
+        if (options.proof) {
+            std::ofstream out(options.proof, std::ios::binary);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out.close();
+        }
+    }
+    stats.affine_status = proof.status;
+    return SolveResult{proof.status, std::move(proof.model), seconds(start, decided), 0,
+                       seconds(decided, Clock::now()), 0, stats};
 }
 
 int solve_in_stages(CaDiCaL::Solver& solver, std::span<const int> assignment, std::int64_t conflict_limit,
@@ -115,6 +208,12 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     using parity::Mode;
     const auto start = Clock::now();
     auto native = parity::native_equations(original);
+    parity::Stats stats;
+    if (options.affine_decision) {
+        if (auto result = decide_affine(original, options, native, stats, start)) {
+            return std::move(*result);
+        }
+    }
     auto variables = original.variables;
     std::vector<int> extension_clauses;
     parity::encode(native, variables, extension_clauses);
@@ -124,11 +223,10 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     const auto native_end = std::ranges::remove_if(native, [](const auto& row) { return row.vars.empty(); });
     native.erase(native_end.begin(), native_end.end());
 
-    parity::Stats stats;
     std::vector<parity::Equation> equations;
     std::vector<parity::Matrix> matrices;
     std::vector<parity::Lemma> root;
-    const bool affine = options.affine != parity::AffineMode::off && !options.native &&
+    const bool affine = !options.affine_decision && options.affine != parity::AffineMode::off && !options.native &&
                         options.assumptions.empty() && original.xors.empty() &&
                         original.variables <= 32'768 && original.literals.size() <= 550'000;
     if (options.mode != Mode::off || affine) {

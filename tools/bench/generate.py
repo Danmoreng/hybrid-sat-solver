@@ -239,6 +239,41 @@ def padded_3cnf(spec):
     return variables, clauses
 
 
+def affine_fixture(spec):
+    rng = random.Random(spec["seed"])
+    n, free = spec["variables"], spec["free"]
+    values = {v: rng.getrandbits(1) for v in range(1, n + 1)}
+    equations = []
+    for v in range(free + 1, n + 1):
+        pins = [v, *rng.sample(range(1, v), min(2, v - 1))]
+        equations.append((pins, sum(values[p] for p in pins) % 2))
+    if spec["expected"] == "UNSAT":
+        support, rhs = set(), 1
+        for pins, bit in rng.sample(equations, 7 if spec.get("native") else 2):
+            support.symmetric_difference_update(pins)
+            rhs ^= bit
+        equations.append((sorted(support), rhs))
+    rng.shuffle(equations)
+    signed = []
+    for pins, rhs in equations:
+        pins = list(pins)
+        rng.shuffle(pins)
+        if rng.getrandbits(1):
+            pins[0] = -pins[0]
+            rhs ^= 1
+        signed.append((pins, rhs))
+    clauses = []
+    if spec.get("mixed"):
+        clauses.append([v if values[v] else -v for v in (1, 2, 3)])
+    if not spec.get("native"):
+        for pins, rhs in signed:
+            for bits in product((0, 1), repeat=len(pins)):
+                if sum(bits) % 2 != rhs:
+                    clauses.append([-var if b else var for var, b in zip(pins, bits)])
+        signed = []
+    return n, clauses, signed
+
+
 def deletion_backdoor_fixture(spec):
     width = spec["width"]
     variables = width

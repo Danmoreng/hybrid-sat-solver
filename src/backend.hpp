@@ -16,6 +16,8 @@ struct SolveOptions {
     parity::Mode mode = parity::Mode::off;
     parity::ExtractIndex extract_index = parity::ExtractIndex::flat;
     parity::AffineMode affine = parity::AffineMode::off;
+    bool affine_decision = false;
+    bool affine_certificate = false;
     ChronologicalBacktracking chronological = ChronologicalBacktracking::compatible;
     bool native = false;
     bool hybrid_proof = false;
