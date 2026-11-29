@@ -172,6 +172,23 @@ def cached_components(exe, directory):
     run(check, {1})
 
 
+def normalized_cache(exe, directory):
+    source, proof = directory / "normalized-cache.xnf", directory / "normalized-cache.proof"
+    rows = [(False, [1]), (False, [2]), (True, [-1, 2, 3]),
+            (True, [6, 5, 4, 5, -5]), (False, [4, -4, 6]), (False, [5]), (False, [4, 4]),
+            (False, [7]), (False, [8]), (True, [7, 8, 9])]
+    query(source, 9, rows)
+    args = [exe, "--native-xor", "--decompose=cached-normalized", "--proof-format=auto-binary", "--proof", proof]
+    result = run([*args, source], {10})
+    assert "cache_hits=1 " in result.stderr and "cache_entries=2 " in result.stderr, result.stderr
+    model = read_model(result.stdout.splitlines(), 9)
+    assert valid(rows, [], model) and not model[3] and not model[6] and model[9]
+    result = run([*args, "--assume", "6", source], {20})
+    verify = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof", proof]
+    run([*verify, "--assume", "6"], {0})
+    run(verify, {1})
+
+
 def frontier_components(exe, directory):
     source, proof, bad = (directory / name for name in ("frontier.xnf", "frontier.proof", "bad-frontier.proof"))
     rows = [(True, [-1, 2, 2]), (True, [-2]), (False, [1, 2, 3])]
@@ -391,6 +408,7 @@ if __name__ == "__main__":
         certificates(args.candidate, directory)
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
+        normalized_cache(args.candidate, directory)
         frontier_components(args.candidate, directory)
         frontier_aligned_factors()
         ordered_frontier(args.candidate, directory)

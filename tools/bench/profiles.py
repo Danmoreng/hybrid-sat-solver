@@ -40,11 +40,12 @@ DECOMPOSE = {"decomp-exact": "exact", "decomp-symbolic": "symbolic"}
 PROFILES.update({profile: ("candidate", "component") for profile in DECOMPOSE})
 SEPARATOR = {"separator-flat": "off", "separator-symbolic": "symbolic", "separator-conditioned": "separator"}
 CACHED = {"cache-flat": "off", "cache-symbolic": "symbolic", "cache-model": "cached"}
+CACHED_NORMALIZED = {"cache-normalized": "cached-normalized"}
 FRONTIER = {"frontier-flat": "off", "frontier-symbolic": "symbolic", "frontier-dp": "frontier"}
 SYMMETRY = {"symmetry-flat": "off", "symmetry-swaps": "symmetry"}
 ABSTRACTION = {"abstraction-flat": "off", "abstraction-symbolic": "symbolic", "abstraction-refine": "abstraction"}
 CUBES = {"cubes-flat": "off", "cubes-separator": "separator", "cubes-lookahead": "cubes"}
-STRUCTURAL = {**SEPARATOR, **CACHED, **FRONTIER, **SYMMETRY, **ABSTRACTION, **CUBES}
+STRUCTURAL = {**SEPARATOR, **CACHED, **CACHED_NORMALIZED, **FRONTIER, **SYMMETRY, **ABSTRACTION, **CUBES}
 PROFILES.update({profile: ("candidate", "component") for profile in STRUCTURAL})
 BRANCHING = {"branching-cdcl": "cdcl", "branching-algebraic": "algebraic"}
 PROFILES.update({profile: ("candidate", "xor") for profile in BRANCHING})
@@ -68,6 +69,7 @@ CONFIGS = {
     "components-native": ("xor-native-off", "xor-native-root", "decomp-exact", "decomp-symbolic", "cms-native"),
     "separator": tuple(SEPARATOR),
     "component-cache": tuple(CACHED),
+    "component-cache-normalized": (*CACHED, *CACHED_NORMALIZED),
     "frontier": tuple(FRONTIER),
     "symmetry": tuple(SYMMETRY),
     "abstraction": tuple(ABSTRACTION),

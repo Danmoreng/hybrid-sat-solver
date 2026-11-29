@@ -723,9 +723,50 @@ std::string serialize(const Cnf& formula) {
     return out.str();
 }
 
+std::string normalized_component_key(const Cnf& formula) {
+    std::vector<std::vector<int>> clauses;
+    Cnf canonical{formula.variables, {}, {}};
+    for (const auto& row : rows(formula)) {
+        if (row.parity) {
+            auto equation = parity::normalize(row.literals);
+            if (!equation.rhs) {
+                if (equation.vars.empty()) continue;
+                equation.vars.front() = -equation.vars.front();
+            }
+            canonical.xors.push_back(std::move(equation.vars));
+        } else {
+            std::vector<int> literals(row.literals.begin(), row.literals.end());
+            std::ranges::sort(literals, [](int left, int right) {
+                return std::pair{std::abs(left), left} < std::pair{std::abs(right), right};
+            });
+            if (std::ranges::adjacent_find(literals, [](int left, int right) { return left == -right; }) !=
+                literals.end()) {
+                continue;
+            }
+            const auto repeated = std::ranges::unique(literals);
+            literals.erase(repeated.begin(), repeated.end());
+            clauses.push_back(std::move(literals));
+        }
+    }
+    const auto normalize_rows = [](auto& sequence) {
+        std::ranges::sort(sequence);
+        const auto duplicates = std::ranges::unique(sequence);
+        sequence.erase(duplicates.begin(), duplicates.end());
+    };
+    normalize_rows(clauses);
+    normalize_rows(canonical.xors);
+    for (const auto& clause : clauses) {
+        canonical.literals.insert(canonical.literals.end(), clause.begin(), clause.end());
+        canonical.literals.push_back(0);
+    }
+    return serialize(canonical);
+}
+
 class ModelCache {
 public:
-    static std::string key(const Cnf& formula) {
+    explicit ModelCache(bool normalized) : normalized_(normalized) {}
+
+    std::string key(const Cnf& formula) const {
         if (formula.variables < 2 || formula.variables > 128) {
             return {};
         }
@@ -733,7 +774,8 @@ public:
         for (const auto& equation : formula.xors) {
             size += equation.size() + 1;
         }
-        return size <= 4096 ? serialize(formula) : std::string{};
+        if (size > 4096) return {};
+        return normalized_ ? normalized_component_key(formula) : serialize(formula);
     }
 
     const std::vector<std::int8_t>* find(const std::string& key) const {
@@ -743,10 +785,10 @@ public:
         return nullptr;
     }
 
-    bool insert(std::string key, const Cnf& formula, const std::vector<std::int8_t>& model) {
+    std::size_t insert(std::string key, const Cnf& formula, const std::vector<std::int8_t>& model) {
         const auto bytes = key.size() + model.size();
         if (models_.size() >= 512 || bytes > remaining_) {
-            return false;
+            return 0;
         }
         if (evaluate(rows(formula), model) != State::satisfied) {
             throw std::logic_error("cached component model violates its scoped input");
@@ -755,10 +797,11 @@ public:
             throw std::logic_error("duplicate admission into the component model cache");
         }
         remaining_ -= bytes;
-        return true;
+        return bytes;
     }
 
 private:
+    bool normalized_;
     std::size_t remaining_ = 8 * 1024 * 1024;
     std::unordered_map<std::string, std::vector<std::int8_t>> models_;
 };
@@ -1542,9 +1585,10 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
         mode = Mode::symbolic;
     }
     std::optional<ModelCache> cache;
-    if (mode == Mode::cached) {
+    const bool normalized_cache = mode == Mode::cached_normalized;
+    if (mode == Mode::cached || normalized_cache) {
         if (groups.size() > 1) {
-            cache.emplace();
+            cache.emplace(normalized_cache);
         }
         mode = Mode::symbolic;
     }
@@ -1567,8 +1611,11 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     std::size_t remaining_ordering = 1'000'000;
     for (const auto& indices : groups) {
         const auto part = compact(source, indices);
-        auto key = cache ? ModelCache::key(part.formula) : std::string{};
+        auto key = cache ? cache->key(part.formula) : std::string{};
         const auto hit = key.empty() ? nullptr : cache->find(key);
+        if (hit && normalized_cache && evaluate(rows(part.formula), *hit) != State::satisfied) {
+            throw std::logic_error("normalized cache model violates the scoped component");
+        }
         stats.cache_hits += hit != nullptr;
         stats.cache_misses += !hit && !key.empty();
         auto attempt = hit ? Attempt{10, Kind::none, *hit}
@@ -1645,7 +1692,9 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
             return result;
         }
         if (!hit && !key.empty()) {
-            stats.cache_entries += cache->insert(std::move(key), part.formula, attempt.values);
+            const auto bytes = cache->insert(std::move(key), part.formula, attempt.values);
+            stats.cache_entries += bytes != 0;
+            stats.cache_payload_bytes += bytes;
         }
         prepare_witness();
         for (std::size_t local = 0; local < part.variables.size(); ++local) {
@@ -1672,6 +1721,7 @@ void log(std::ostream& out, const Stats& s) {
         << " certified_by_backend=" << s.certified_by_backend << " separator=" << s.separator
         << " separator_candidates=" << s.separator_candidates << " conditioned_branches=" << s.conditioned_branches
         << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
+        << " cache_payload_bytes=" << s.cache_payload_bytes
         << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
         << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
         << " frontier_preflight_stops=" << s.frontier_preflight_stops
