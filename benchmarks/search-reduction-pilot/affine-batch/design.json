@@ -1,0 +1,12 @@
+{
+  "reference_commit": "c9a82c0",
+  "repetitions": 3,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "limits": {"cpu": 5, "memory_bytes": 8589934592, "file_bytes": 1048576, "batch_seconds": 4, "checker_seconds": 60},
+  "cases": [
+    {"name":"sparse-3072","variables":3072,"nullity":23,"width":3,"redundant_rows":5500,"jobs":12,"seed":38141},
+    {"name":"dense-384","variables":384,"nullity":19,"width":24,"redundant_rows":1200,"jobs":12,"seed":38149},
+    {"name":"small-control","variables":80,"nullity":10,"width":5,"redundant_rows":60,"jobs":12,"seed":38167}
+  ]
+}

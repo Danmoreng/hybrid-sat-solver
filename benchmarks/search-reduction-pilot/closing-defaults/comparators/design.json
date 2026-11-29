@@ -1,0 +1,121 @@
+{
+  "reference_commit": "8a07d89",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 5,
+  "solver_seconds": 2,
+  "checker_seconds": 60,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "general_par2_loss_ceiling": 0.05,
+  "control_cases": [
+    "abstraction-no-gate"
+  ],
+  "fresh_cases": [
+    {
+      "name": "planted-150",
+      "kind": "planted",
+      "variables": 150,
+      "count": 620,
+      "seed": 43181,
+      "expected": "SAT"
+    },
+    {
+      "name": "planted-350",
+      "kind": "planted",
+      "variables": 350,
+      "count": 1450,
+      "seed": 43201,
+      "expected": "SAT"
+    },
+    {
+      "name": "ordinary-pigeons-6",
+      "kind": "pigeonhole",
+      "holes": 5,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "ordinary-pigeons-8",
+      "kind": "pigeonhole",
+      "holes": 7,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "planted-affine-sat-cnf",
+      "kind": "affine-system",
+      "variables": 151,
+      "free": 9,
+      "seed": 43207,
+      "native": false,
+      "expected": "SAT"
+    },
+    {
+      "name": "planted-affine-unsat-cnf",
+      "kind": "affine-system",
+      "variables": 151,
+      "free": 9,
+      "seed": 43207,
+      "native": false,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "planted-affine-sat-native",
+      "kind": "affine-system",
+      "variables": 151,
+      "free": 9,
+      "seed": 43207,
+      "native": true,
+      "expected": "SAT"
+    },
+    {
+      "name": "planted-affine-unsat-native",
+      "kind": "affine-system",
+      "variables": 151,
+      "free": 9,
+      "seed": 43207,
+      "native": true,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "native-ripple-4",
+      "kind": "native-ripple",
+      "width": 4,
+      "left": 6,
+      "right": 13,
+      "input_relations": 1,
+      "native": true,
+      "expected": "SAT"
+    },
+    {
+      "name": "backdoor-regression",
+      "kind": "deletion-backdoor",
+      "width": 2,
+      "class": "horn",
+      "cells": 83,
+      "open_leaf": -1,
+      "expected": "UNSAT",
+      "seed": 43231
+    },
+    {
+      "name": "cube-regression",
+      "kind": "nested-guards",
+      "width": 3,
+      "seed": 43237,
+      "variables": 72,
+      "open_leaf": -1,
+      "expected": "UNSAT",
+      "size": 80,
+      "sat_leaf": -1
+    }
+  ],
+  "policy": [
+    "--proof-format=auto-binary",
+    "--timing"
+  ],
+  "comparison": [
+    []
+  ],
+  "comparison_labels": [
+    "current"
+  ]
+}

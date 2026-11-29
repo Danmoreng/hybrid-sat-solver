@@ -1,0 +1,335 @@
+[
+  {
+    "case": "native-ripple-4",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.031028882000100566,
+    "profile": "cms-native"
+  },
+  {
+    "case": "native-ripple-4",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.031023692000417213,
+    "profile": "xor-native-off"
+  },
+  {
+    "case": "native-ripple-4",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03127983099966514,
+    "profile": "xor-native-root"
+  },
+  {
+    "case": "native-ripple-4",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03130953099935141,
+    "profile": "xor-native-trail"
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03424882699982845,
+    "profile": "cadical"
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03451461700024083,
+    "profile": "candidate"
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.017709247000311734,
+    "profile": "cms-default"
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.018087047000335588,
+    "profile": "cms-parity"
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0339422970000669,
+    "profile": "kissat"
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06716936499924486,
+    "profile": "cadical"
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03616236400011985,
+    "profile": "candidate"
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05057418599972152,
+    "profile": "cms-default"
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05104004500026349,
+    "profile": "cms-parity"
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05431822900027328,
+    "profile": "kissat"
+  },
+  {
+    "case": "planted-150",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03278964999935852,
+    "profile": "cadical"
+  },
+  {
+    "case": "planted-150",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.034080187000654405,
+    "profile": "candidate"
+  },
+  {
+    "case": "planted-150",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.048201571000390686,
+    "profile": "cms-default"
+  },
+  {
+    "case": "planted-150",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.048009449999881326,
+    "profile": "cms-parity"
+  },
+  {
+    "case": "planted-150",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.031044371999996656,
+    "profile": "kissat"
+  },
+  {
+    "case": "planted-350",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.04403216799983056,
+    "profile": "cadical"
+  },
+  {
+    "case": "planted-350",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0453754950003713,
+    "profile": "candidate"
+  },
+  {
+    "case": "planted-350",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.07208823599921743,
+    "profile": "cms-default"
+  },
+  {
+    "case": "planted-350",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.07155841699932353,
+    "profile": "cms-parity"
+  },
+  {
+    "case": "planted-350",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06978995999998006,
+    "profile": "kissat"
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0427467310009888,
+    "profile": "cms-native"
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0316364619993692,
+    "profile": "xor-native-off"
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03190024100058508,
+    "profile": "xor-native-root"
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03264149899951008,
+    "profile": "xor-native-trail"
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03707791200031352,
+    "profile": "cadical"
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.037733310000476195,
+    "profile": "candidate"
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.012511576999713725,
+    "profile": "cms-default"
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.01222531799976423,
+    "profile": "cms-parity"
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.035030043999540794,
+    "profile": "kissat"
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.018026287000793673,
+    "profile": "cms-native"
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.047149553000053857,
+    "profile": "xor-native-off"
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03916599700005463,
+    "profile": "xor-native-root"
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "events": {
+      "SOLVED": 3
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03890361700086942,
+    "profile": "xor-native-trail"
+  }
+]

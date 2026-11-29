@@ -1,0 +1,52 @@
+{
+  "suite": "xor-native",
+  "timing_regime": "native_xor_file_end_to_end",
+  "exact_tweet_reproduction": false,
+  "instances": [
+    {
+      "instance_id": "planted-affine-sat-native",
+      "path": "planted-affine-sat-native.xnf",
+      "sha256": "9a81033cb2f1dd768589271ec933e412376166b425e178afbb8b300ee3ecde39",
+      "source_family": "affine-system",
+      "format": "xnf",
+      "semantic_parameters": {
+        "case_name": "planted-affine-sat-native"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "SAT"
+    },
+    {
+      "instance_id": "planted-affine-unsat-native",
+      "path": "planted-affine-unsat-native.xnf",
+      "sha256": "03ef404d9ba8caf1fef50c1b3dea3e8e91663529e2ca9a69875a563153708c01",
+      "source_family": "affine-system",
+      "format": "xnf",
+      "semantic_parameters": {
+        "case_name": "planted-affine-unsat-native"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "UNSAT"
+    },
+    {
+      "instance_id": "native-ripple-4",
+      "path": "native-ripple-4.xnf",
+      "sha256": "b5acfe890ae6f88c1da81cd6aaf35e29cb2e910985dfa220ce3acee44e395145",
+      "source_family": "native-ripple",
+      "format": "xnf",
+      "semantic_parameters": {
+        "case_name": "native-ripple-4"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "SAT"
+    }
+  ]
+}

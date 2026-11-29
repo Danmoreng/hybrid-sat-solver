@@ -1,0 +1,82 @@
+{
+  "suite": "smoke",
+  "timing_regime": "identical_cnf_end_to_end",
+  "exact_tweet_reproduction": false,
+  "instances": [
+    {
+      "instance_id": "planted-150",
+      "path": "planted-150.cnf",
+      "sha256": "a6bfd69bfd3e80bd567144738f328b44a7aa88d30554016a17d7d3fc39a0a797",
+      "source_family": "planted",
+      "format": "cnf",
+      "semantic_parameters": {
+        "case_name": "planted-150"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "SAT"
+    },
+    {
+      "instance_id": "planted-350",
+      "path": "planted-350.cnf",
+      "sha256": "ca3410c8d591a0d411609c825e020ddb3930923a69a321ce54436458380f1485",
+      "source_family": "planted",
+      "format": "cnf",
+      "semantic_parameters": {
+        "case_name": "planted-350"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "SAT"
+    },
+    {
+      "instance_id": "ordinary-pigeons-6",
+      "path": "ordinary-pigeons-6.cnf",
+      "sha256": "7e5d017392eaa29f07649ef4d2383bd8472e0979a3c17c46e48c7f9442fe9610",
+      "source_family": "pigeonhole",
+      "format": "cnf",
+      "semantic_parameters": {
+        "case_name": "ordinary-pigeons-6"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "UNSAT"
+    },
+    {
+      "instance_id": "ordinary-pigeons-8",
+      "path": "ordinary-pigeons-8.cnf",
+      "sha256": "9d3cf44ea2c5ff0475e8ace839471cd56afbe7f08c421d4a9539c0e32ac8cc1e",
+      "source_family": "pigeonhole",
+      "format": "cnf",
+      "semantic_parameters": {
+        "case_name": "ordinary-pigeons-8"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "UNSAT"
+    },
+    {
+      "instance_id": "planted-affine-unsat-cnf",
+      "path": "planted-affine-unsat-cnf.cnf",
+      "sha256": "99ca0a4a5e55e426991baf0d143cb178134722bf9b8adc09c2803ec0527f1e08",
+      "source_family": "affine-system",
+      "format": "cnf",
+      "semantic_parameters": {
+        "case_name": "planted-affine-unsat-cnf"
+      },
+      "split": "confirmation",
+      "encoding_commit": "a696fa41adebc373b4c99393c0f1645be24046d5",
+      "original_source_path": "source-design.json",
+      "original_source_sha256": "e803fb162563d5ddfcc7e7bb2141eb31c0c7a5216b429b8b5fbf8ab1474775d2",
+      "expected_status": "UNSAT"
+    }
+  ]
+}

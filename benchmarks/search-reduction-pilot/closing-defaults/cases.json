@@ -1,0 +1,125 @@
+[
+  {
+    "clauses": 620,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "planted-150.cnf",
+    "input_sha256": "a6bfd69bfd3e80bd567144738f328b44a7aa88d30554016a17d7d3fc39a0a797",
+    "name": "planted-150",
+    "split": "confirmation",
+    "variables": 150
+  },
+  {
+    "clauses": 1450,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "planted-350.cnf",
+    "input_sha256": "ca3410c8d591a0d411609c825e020ddb3930923a69a321ce54436458380f1485",
+    "name": "planted-350",
+    "split": "confirmation",
+    "variables": 350
+  },
+  {
+    "clauses": 81,
+    "expected": "UNSAT",
+    "family": "pigeonhole",
+    "file": "ordinary-pigeons-6.cnf",
+    "input_sha256": "7e5d017392eaa29f07649ef4d2383bd8472e0979a3c17c46e48c7f9442fe9610",
+    "name": "ordinary-pigeons-6",
+    "split": "confirmation",
+    "variables": 30
+  },
+  {
+    "clauses": 204,
+    "expected": "UNSAT",
+    "family": "pigeonhole",
+    "file": "ordinary-pigeons-8.cnf",
+    "input_sha256": "9d3cf44ea2c5ff0475e8ace839471cd56afbe7f08c421d4a9539c0e32ac8cc1e",
+    "name": "ordinary-pigeons-8",
+    "split": "confirmation",
+    "variables": 56
+  },
+  {
+    "clauses": 568,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "planted-affine-sat-cnf.cnf",
+    "input_sha256": "2827567e18e7b1eee316d9c94411e23dbc8947b5b5f374736255149704a6b87a",
+    "name": "planted-affine-sat-cnf",
+    "split": "confirmation",
+    "variables": 151
+  },
+  {
+    "clauses": 600,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "planted-affine-unsat-cnf.cnf",
+    "input_sha256": "99ca0a4a5e55e426991baf0d143cb178134722bf9b8adc09c2803ec0527f1e08",
+    "name": "planted-affine-unsat-cnf",
+    "split": "confirmation",
+    "variables": 151
+  },
+  {
+    "clauses": 0,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "planted-affine-sat-native.xnf",
+    "input_sha256": "9a81033cb2f1dd768589271ec933e412376166b425e178afbb8b300ee3ecde39",
+    "name": "planted-affine-sat-native",
+    "native": true,
+    "split": "confirmation",
+    "variables": 151
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "planted-affine-unsat-native.xnf",
+    "input_sha256": "03ef404d9ba8caf1fef50c1b3dea3e8e91663529e2ca9a69875a563153708c01",
+    "name": "planted-affine-unsat-native",
+    "native": true,
+    "split": "confirmation",
+    "variables": 151
+  },
+  {
+    "clauses": 30,
+    "expected": "SAT",
+    "family": "native-ripple",
+    "file": "native-ripple-4.xnf",
+    "input_sha256": "b5acfe890ae6f88c1da81cd6aaf35e29cb2e910985dfa220ce3acee44e395145",
+    "name": "native-ripple-4",
+    "native": true,
+    "split": "confirmation",
+    "variables": 17
+  },
+  {
+    "clauses": 181,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "backdoor-regression.cnf",
+    "input_sha256": "f9e37e916a33ad7ccf26d2885c95d2af7b1843a5f8ed33a068cd43c0d21b669d",
+    "name": "backdoor-regression",
+    "split": "confirmation",
+    "variables": 204
+  },
+  {
+    "clauses": 960,
+    "expected": "UNSAT",
+    "family": "nested-guards",
+    "file": "cube-regression.cnf",
+    "input_sha256": "8c365791fb5cc23d31d697152ee2a77dec4e105b4ab37994c0ccd68ea81cfea8",
+    "name": "cube-regression",
+    "split": "confirmation",
+    "variables": 11
+  },
+  {
+    "clauses": 490,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "abstraction-no-gate.cnf",
+    "input_sha256": "1167155efc7cee30613a20cbc4557167b54bb0cbba8ce504ba55526c2f992f5f",
+    "name": "abstraction-no-gate",
+    "split": "regression",
+    "variables": 140
+  }
+]

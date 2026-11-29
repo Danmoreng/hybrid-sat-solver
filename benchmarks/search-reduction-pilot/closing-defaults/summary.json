@@ -1,0 +1,194 @@
+[
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.032710660000702774,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03234895199875609,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "backdoor-regression",
+    "checked_par2_median_s": 0.038875318999998854,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "backdoor-regression",
+    "checked_par2_median_s": 0.03836304100059351,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "cube-regression",
+    "checked_par2_median_s": 0.040676094999980705,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "cube-regression",
+    "checked_par2_median_s": 0.04065148600057,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "native-ripple-4",
+    "checked_par2_median_s": 0.031963811999958125,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "native-ripple-4",
+    "checked_par2_median_s": 0.03171157199994923,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "checked_par2_median_s": 0.03913055900011386,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "ordinary-pigeons-6",
+    "checked_par2_median_s": 0.038790288000200235,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "checked_par2_median_s": 0.07703106900044077,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "ordinary-pigeons-8",
+    "checked_par2_median_s": 0.07693699000083143,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-150",
+    "checked_par2_median_s": 0.033956788999603305,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-150",
+    "checked_par2_median_s": 0.03803885099932813,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-350",
+    "checked_par2_median_s": 0.04687197400016885,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-350",
+    "checked_par2_median_s": 0.046545465999770386,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-sat-cnf",
+    "checked_par2_median_s": 0.03271263900023769,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-sat-cnf",
+    "checked_par2_median_s": 0.03274887000043236,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "checked_par2_median_s": 0.032542091000323126,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-sat-native",
+    "checked_par2_median_s": 0.03228629100067337,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "checked_par2_median_s": 0.04015184699983365,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-unsat-cnf",
+    "checked_par2_median_s": 0.04005340699950466,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "checked_par2_median_s": 0.040977484999530134,
+    "constructions": 1,
+    "trials": 5,
+    "variant": "current",
+    "verified": 5
+  },
+  {
+    "case": "planted-affine-unsat-native",
+    "checked_par2_median_s": 0.04124609500013321,
+    "constructions": 0,
+    "trials": 5,
+    "variant": "prior",
+    "verified": 5
+  }
+]

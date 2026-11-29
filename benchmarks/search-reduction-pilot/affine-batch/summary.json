@@ -1,0 +1,86 @@
+[
+  {
+    "case": "dense-384",
+    "median_checked_s": 0.6988668539997889,
+    "median_solver_s": 0.023274848000255588,
+    "variant": "adaptive",
+    "verified": 36
+  },
+  {
+    "case": "dense-384",
+    "median_checked_s": 0.6949889100005748,
+    "median_solver_s": 0.02551076399959129,
+    "variant": "prior",
+    "verified": 36
+  },
+  {
+    "case": "dense-384",
+    "median_checked_s": 0.6982757380001203,
+    "median_solver_s": 0.023605467999914254,
+    "variant": "session",
+    "verified": 36
+  },
+  {
+    "case": "dense-384",
+    "median_checked_s": 0.6957781839992094,
+    "median_solver_s": 0.025892442999975174,
+    "variant": "sparse",
+    "verified": 36
+  },
+  {
+    "case": "small-control",
+    "median_checked_s": 0.4178792810007508,
+    "median_solver_s": 0.005767629000729357,
+    "variant": "adaptive",
+    "verified": 36
+  },
+  {
+    "case": "small-control",
+    "median_checked_s": 0.41744321700116416,
+    "median_solver_s": 0.0056513299996368005,
+    "variant": "prior",
+    "verified": 36
+  },
+  {
+    "case": "small-control",
+    "median_checked_s": 0.41868412399981025,
+    "median_solver_s": 0.005635870000332943,
+    "variant": "session",
+    "verified": 36
+  },
+  {
+    "case": "small-control",
+    "median_checked_s": 0.42078026499984844,
+    "median_solver_s": 0.005778159000328742,
+    "variant": "sparse",
+    "verified": 36
+  },
+  {
+    "case": "sparse-3072",
+    "median_checked_s": 0.820746517999396,
+    "median_solver_s": 0.04138867700021365,
+    "variant": "adaptive",
+    "verified": 36
+  },
+  {
+    "case": "sparse-3072",
+    "median_checked_s": 0.8162369440005932,
+    "median_solver_s": 0.04114534700056538,
+    "variant": "prior",
+    "verified": 36
+  },
+  {
+    "case": "sparse-3072",
+    "median_checked_s": 0.8141231709987551,
+    "median_solver_s": 0.03806602200074849,
+    "variant": "session",
+    "verified": 36
+  },
+  {
+    "case": "sparse-3072",
+    "median_checked_s": 0.8182117999995171,
+    "median_solver_s": 0.041446395999628294,
+    "variant": "sparse",
+    "verified": 36
+  }
+]

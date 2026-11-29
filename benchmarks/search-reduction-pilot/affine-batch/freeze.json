@@ -1,0 +1,43 @@
+{
+  "cadical": "6b3d70b9ce00ecbce3f829bab76d185f0e92618c",
+  "candidate_sha256": "e555d6b2670c36cf8a3b3ba5993d96781a000a448aec0a61622aadf8899c5356",
+  "cases_sha256": "ee6967d6ceab11543daa21431e1d5a281f9cc74741aa2c208d745b7239b27443",
+  "design_sha256": "590396fe0d8fdb5ecbfbf42228e3aa34fa9f7fc9651d16df3a0f5714b8de4252",
+  "flags_sha256": "97e31e4cb15cacd964e4e01a2c9eb01ea3ffaf6d9455f90ff96e291d3f48931d",
+  "host": {
+    "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+    "frequency_governor": "powersave",
+    "kernel": "Linux-7.2.9-1-MANJARO-x86_64-with-glibc2.44",
+    "resource_metrics": "Linux wait4 for solver/checker leader, includes children reaped by the leader",
+    "selected_cpu": 5,
+    "sibling_exclusive": false,
+    "smt_siblings": "5,11"
+  },
+  "limits": {
+    "batch_seconds": 4,
+    "checker_seconds": 60,
+    "cpu": 5,
+    "file_bytes": 1048576,
+    "memory_bytes": 8589934592
+  },
+  "modes": [
+    [
+      "prior",
+      "sparse"
+    ],
+    [
+      "sparse",
+      "sparse"
+    ],
+    [
+      "adaptive",
+      "auto"
+    ],
+    [
+      "session",
+      "session"
+    ]
+  ],
+  "prior_sha256": "66a8ec5201db606823b60f7bde9222b296e4d10b84e3b03f6a2a2fe5a6898bd2",
+  "source": "a696fa41adebc373b4c99393c0f1645be24046d5"
+}
