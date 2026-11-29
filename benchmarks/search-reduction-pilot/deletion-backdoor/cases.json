@@ -1,0 +1,102 @@
+[
+  {
+    "clauses": 58,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k0-unsat.cnf",
+    "input_sha256": "a5b9cb34905a777e3d490d0882061676f4fbcf34d97d6faab861aedeb7b3d454",
+    "name": "horn-k0-unsat",
+    "split": "confirmation",
+    "variables": 82
+  },
+  {
+    "clauses": 107,
+    "expected": "SAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k1-sat.cnf",
+    "input_sha256": "a85cf3cd6977dd639e68023f241249210965a0fe4c5073d8808257a031efc9e9",
+    "name": "horn-k1-sat",
+    "split": "confirmation",
+    "variables": 132
+  },
+  {
+    "clauses": 208,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k2-unsat.cnf",
+    "input_sha256": "9102594bec0e57e99c2def33b901cc9e204557102d4873613ff9dd1a2c6f9c85",
+    "name": "horn-k2-unsat",
+    "split": "confirmation",
+    "variables": 231
+  },
+  {
+    "clauses": 359,
+    "expected": "SAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k4-late-sat.cnf",
+    "input_sha256": "089a8a5cb9c70c3acc223cedc3c0150c70f20b6dda3051be665475bb7159a7eb",
+    "name": "horn-k4-late-sat",
+    "split": "confirmation",
+    "variables": 373
+  },
+  {
+    "clauses": 328,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k6-unsat-small.cnf",
+    "input_sha256": "6cba3db1d2ca04e324d4473bb81138c71d3afb3489739b711f9810c4321d3aa2",
+    "name": "horn-k6-unsat-small",
+    "split": "confirmation",
+    "variables": 295
+  },
+  {
+    "clauses": 1096,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "horn-k6-unsat-large.cnf",
+    "input_sha256": "19a72e04cc19c20ce1f4b1f4e390f04b43e6e9843710ae75359881239c77f2cc",
+    "name": "horn-k6-unsat-large",
+    "split": "confirmation",
+    "variables": 1063
+  },
+  {
+    "clauses": 208,
+    "expected": "UNSAT",
+    "family": "deletion-backdoor",
+    "file": "twosat-k2-unsat.cnf",
+    "input_sha256": "06ab575e60bf06c91c4ef4ca47568bac3d8b9ce69afe2210adcec2470f096c57",
+    "name": "twosat-k2-unsat",
+    "split": "confirmation",
+    "variables": 311
+  },
+  {
+    "clauses": 359,
+    "expected": "SAT",
+    "family": "deletion-backdoor",
+    "file": "twosat-k4-early-sat.cnf",
+    "input_sha256": "c2eef544bc35c34d0db272770531ec58626d5006c421d7bec6d11eda7d08a8e7",
+    "name": "twosat-k4-early-sat",
+    "split": "confirmation",
+    "variables": 517
+  },
+  {
+    "clauses": 104,
+    "expected": "SAT",
+    "family": "deletion-backdoor",
+    "file": "no-small-backdoor.cnf",
+    "input_sha256": "b8f9c43da5c3a1d4059de2e24ddf527546d874462a8c6d5320731f31da147456",
+    "name": "no-small-backdoor",
+    "split": "confirmation",
+    "variables": 129
+  },
+  {
+    "clauses": 204,
+    "expected": "UNSAT",
+    "family": "pigeonhole",
+    "file": "cube-pigeon-control.cnf",
+    "input_sha256": "9d3cf44ea2c5ff0475e8ace839471cd56afbe7f08c421d4a9539c0e32ac8cc1e",
+    "name": "cube-pigeon-control",
+    "split": "regression",
+    "variables": 56
+  }
+]

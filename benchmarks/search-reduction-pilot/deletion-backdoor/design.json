@@ -1,0 +1,124 @@
+{
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.2,
+  "general_par2_loss_ceiling": 0.05,
+  "control_manifest": "cube-and-conquer.json",
+  "control_cases": [
+    "cube-pigeon-control"
+  ],
+  "fresh_cases": [
+    {
+      "name": "horn-k0-unsat",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 0,
+      "cells": 48,
+      "seed": 41781,
+      "open_leaf": -1,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "horn-k1-sat",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 1,
+      "cells": 48,
+      "seed": 41783,
+      "open_leaf": 0,
+      "expected": "SAT"
+    },
+    {
+      "name": "horn-k2-unsat",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 2,
+      "cells": 96,
+      "seed": 41797,
+      "open_leaf": -1,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "horn-k4-late-sat",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 4,
+      "cells": 160,
+      "seed": 41801,
+      "open_leaf": 15,
+      "expected": "SAT"
+    },
+    {
+      "name": "horn-k6-unsat-small",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 6,
+      "cells": 96,
+      "seed": 41809,
+      "open_leaf": -1,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "horn-k6-unsat-large",
+      "kind": "deletion-backdoor",
+      "class": "horn",
+      "width": 6,
+      "cells": 480,
+      "seed": 41813,
+      "open_leaf": -1,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "twosat-k2-unsat",
+      "kind": "deletion-backdoor",
+      "class": "2sat",
+      "width": 2,
+      "cells": 96,
+      "seed": 41843,
+      "open_leaf": -1,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "twosat-k4-early-sat",
+      "kind": "deletion-backdoor",
+      "class": "2sat",
+      "width": 4,
+      "cells": 160,
+      "seed": 41849,
+      "open_leaf": 0,
+      "expected": "SAT"
+    },
+    {
+      "name": "no-small-backdoor",
+      "kind": "deletion-backdoor",
+      "class": "none",
+      "width": 8,
+      "cells": 96,
+      "seed": 41851,
+      "open_leaf": 0,
+      "expected": "SAT"
+    }
+  ],
+  "policy": [
+    "--xor=off",
+    "--proof-format=auto-binary",
+    "--counting=off",
+    "--timing"
+  ],
+  "comparison": [
+    "--decompose=off",
+    "--decompose=deletion-backdoor",
+    "--decompose=adaptive-cubes"
+  ],
+  "comparison_labels": [
+    "flat",
+    "backdoor",
+    "adaptive"
+  ],
+  "reference_commit": "c7aab87"
+}

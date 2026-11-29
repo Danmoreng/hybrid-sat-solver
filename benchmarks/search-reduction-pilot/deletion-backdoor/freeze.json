@@ -1,0 +1,51 @@
+{
+  "cadical": "6b3d70b9ce00ecbce3f829bab76d185f0e92618c",
+  "candidate_sha256": "8468e39bea0e8b4130cca11e375a9be7470cd3f3dc7828ca9438dfa79eba7231",
+  "cases_sha256": "d8acdfca0f03c17688210594b06535db2e4b02541f98e609278a42f3911fe8e6",
+  "cohort": [
+    [
+      "prior",
+      "--decompose=off"
+    ],
+    [
+      "flat",
+      "--decompose=off"
+    ],
+    [
+      "backdoor",
+      "--decompose=deletion-backdoor"
+    ],
+    [
+      "adaptive",
+      "--decompose=adaptive-cubes"
+    ]
+  ],
+  "design_sha256": "66c8271b50b0ca7d44281d905be0cbbf4d55fd457a393898725f0145131182b5",
+  "flags_sha256": "97e31e4cb15cacd964e4e01a2c9eb01ea3ffaf6d9455f90ff96e291d3f48931d",
+  "host": {
+    "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+    "frequency_governor": "powersave",
+    "kernel": "Linux-7.2.9-1-MANJARO-x86_64-with-glibc2.44",
+    "resource_metrics": "Linux wait4 for solver/checker leader, includes children reaped by the leader",
+    "selected_cpu": 5,
+    "sibling_exclusive": false,
+    "smt_siblings": "5,11"
+  },
+  "limits": {
+    "checker_wall_seconds": 180,
+    "cpu": 5,
+    "extended_checker": true,
+    "file_bytes": 1048576,
+    "memory_bytes": 8589934592,
+    "solver_wall_seconds": 2
+  },
+  "policy": [
+    "--xor=off",
+    "--proof-format=auto-binary",
+    "--counting=off",
+    "--timing"
+  ],
+  "prior_sha256": "6e7f28044785ba64f9f65d8a8de084fa1ec28087a980ee5bb36c2fd6f924362f",
+  "scheduled_solver_core_seconds": 240,
+  "source": "e6b2154cfa39a461d2a764d4092a2b1316a6ad9a"
+}
