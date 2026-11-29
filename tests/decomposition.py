@@ -12,7 +12,8 @@ sys.path.insert(0, str(ROOT / "tools/validate"))
 sys.path.insert(0, str(ROOT / "tools/bench"))
 from model import read_formula, read_model
 from frontier import broadcast, contradiction
-from generate import encode, frontier_path, nested_guards
+from backdoor import horn_satisfiable, two_sat_satisfiable, verify_selection
+from generate import deletion_backdoor_fixture, encode, frontier_path, nested_guards
 
 VERIFY = ROOT / "tools/validate/component.py"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -432,6 +433,52 @@ def adaptive_cubes(exe, directory):
             assert valid(rows, [], read_model(result.stdout.splitlines(), width))
 
 
+def deletion_backdoors(exe, directory):
+    rng = random.Random(6905)
+    for horn in (False, True):
+        for _ in range(100):
+            cnf = []
+            for _ in range(8):
+                ids = rng.sample((1, 2, 3, 4), rng.randint(0, 4 if horn else 2))
+                row = [item * rng.choice((-1, 1)) for item in ids]
+                if not horn or sum(item > 0 for item in row) <= 1:
+                    cnf.append(tuple(row))
+            expected = any(valid([(False, row) for row in cnf], [], dict(enumerate(values, 1)))
+                           for values in product((False, True), repeat=4))
+            solver = horn_satisfiable(4, cnf) if horn else two_sat_satisfiable(cnf)
+            assert expected == solver, cnf
+
+    source, proof, bad = (directory / path for path in ("backdoor.cnf", "backdoor.proof", "mutated-backdoor.proof"))
+    args = [exe, "--decompose=deletion-backdoor", "--proof-format=auto-binary", "--timing", "--proof", proof]
+    verify = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof"]
+    for kind in ("horn", "2sat", "none"):
+        width = 2 if kind != "none" else 8
+        for open_leaf in ((-1, 0, 3) if kind != "none" else (0,)):
+            variables, clauses = deletion_backdoor_fixture(
+                {"class": kind, "width": width, "cells": 12, "seed": 3919, "open_leaf": open_leaf})
+            rows = [(False, clause) for clause in clauses]
+            query(source, variables + 1, rows)
+            scope = ["--assume", str(variables + 1)]
+            result = run([*args, *scope, source], {20 if open_leaf < 0 else 10})
+            if kind == "none":
+                assert "backdoor_fallbacks=1" in result.stderr.split()
+            else:
+                assert f"backdoor_class={1 if kind == 'horn' else 2} backdoor_width=2 " in result.stderr
+                line = next(line for line in result.stderr.splitlines() if line.startswith("c backdoor_scope "))
+                fields = dict(item.split("=") for item in line.split()[2:])
+                verify_selection(source, [variables+1], fields["class"], tuple(map(int, fields["variables"].split(","))))
+            if open_leaf >= 0:
+                assert valid(rows, [variables+1], read_model(result.stdout.splitlines(), variables+1))
+                continue
+            run([*verify, proof, *scope], {0})
+            run([*verify, proof], {1})
+            lines = proof.read_text().splitlines()
+            assert lines[0].startswith("hybrid-backdoor 1 ") and len(lines[2].split()) == 4
+            for invalid in ("variables 0", "variables 2 1 1", f"variables 1 {variables + 1}"):
+                bad.write_text("\n".join([*lines[:2], invalid]) + "\n")
+                run([*verify, bad, *scope], {1})
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -465,4 +512,5 @@ if __name__ == "__main__":
         cubes(args.candidate, directory)
         cube_session(args.candidate, directory)
         adaptive_cubes(args.candidate, directory)
+        deletion_backdoors(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

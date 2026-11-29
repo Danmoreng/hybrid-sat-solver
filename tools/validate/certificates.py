@@ -27,6 +27,9 @@ def check_unsat_proof(original, proof, drat, cake, native=False, assumptions=(),
     elif prefix.startswith(b"hybrid-frontier "):
         from frontier import verify
         verify(original, proof, native, assumptions)
+    elif prefix.startswith(b"hybrid-backdoor "):
+        from backdoor import verify
+        verify(original, proof, native, assumptions)
     elif prefix.startswith(b"hybrid-symmetry "):
         from symmetry import verify
         verify(original, proof, drat, cake, native, assumptions)

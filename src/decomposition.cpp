@@ -724,7 +724,7 @@ std::string serialize(const Cnf& formula) {
     return out.str();
 }
 
-std::string normalized_component_key(const Cnf& formula) {
+Cnf normalized_component(const Cnf& formula) {
     std::vector<std::vector<int>> clauses;
     Cnf canonical{formula.variables, {}, {}};
     for (const auto& row : rows(formula)) {
@@ -760,7 +760,7 @@ std::string normalized_component_key(const Cnf& formula) {
         canonical.literals.insert(canonical.literals.end(), clause.begin(), clause.end());
         canonical.literals.push_back(0);
     }
-    return serialize(canonical);
+    return canonical;
 }
 
 class ModelCache {
@@ -776,7 +776,7 @@ public:
             size += equation.size() + 1;
         }
         if (size > 4096) return {};
-        return normalized_ ? normalized_component_key(formula) : serialize(formula);
+        return normalized_ ? serialize(normalized_component(formula)) : serialize(formula);
     }
 
     const std::vector<std::int8_t>* find(const std::string& key) const {
@@ -2000,6 +2000,137 @@ SolveResult solve_adaptive_cubes(const Cnf& input, const std::vector<SourceRow>&
     return finish_conditional(input, options, budget, start, session ? &*session : nullptr);
 }
 
+enum class ResidualClass { horn = 1, two_sat = 2 };
+
+struct DeletionBackdoor {
+    ResidualClass target;
+    std::vector<int> variables;
+};
+
+std::optional<DeletionBackdoor> find_backdoor(const std::vector<SourceRow>& clauses, int variables, Stats& stats) {
+    constexpr std::size_t work_cap = 750'000;
+    constexpr std::size_t node_cap = 2000;
+    std::vector<bool> removed(variables + 1);
+    std::vector<int> path;
+    std::size_t work = work_cap;
+    const auto search = [&](const auto& recurse, ResidualClass target, unsigned remaining) -> bool {
+        if (!work || stats.backdoor_nodes >= node_cap) return false;
+        ++stats.backdoor_nodes;
+        const std::size_t arity = target == ResidualClass::horn ? 2 : 3;
+        for (const auto& row : clauses) {
+            const auto cost = 1 + row.literals.size();
+            if (cost > work) {
+                work = 0;
+                return false;
+            }
+            work -= cost;
+            std::array<int, 3> obstruction{};
+            std::size_t used = 0;
+            for (const int lit : row.literals) {
+                if (!removed[std::abs(lit)] && (target != ResidualClass::horn || lit > 0)) {
+                    obstruction[used++] = std::abs(lit);
+                    if (used == arity) break;
+                }
+            }
+            if (used != arity) continue;
+            if (!remaining) return false;
+            for (std::size_t i = 0; i < used; ++i) {
+                const int variable = obstruction[i];
+                removed[variable] = true;
+                path.push_back(variable);
+                if (recurse(recurse, target, remaining - 1)) return true;
+                path.pop_back();
+                removed[variable] = false;
+            }
+            return false;
+        }
+        return true;
+    };
+    for (unsigned width = 0; width <= 6 && work && stats.backdoor_nodes < node_cap; ++width) {
+        for (const auto target : {ResidualClass::horn, ResidualClass::two_sat}) {
+            if (search(search, target, width)) {
+                stats.backdoor_work += work_cap - work;
+                return DeletionBackdoor{target, std::move(path)};
+            }
+        }
+    }
+    stats.backdoor_work += work_cap - work;
+    return std::nullopt;
+}
+
+void write_backdoor_proof(const SolveOptions& options, const DeletionBackdoor& backdoor) {
+    if (options.digest.empty()) throw std::logic_error("backdoor certificate requires an original input digest");
+    std::ofstream out(options.proof, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    const auto target = backdoor.target == ResidualClass::horn ? "horn" : "2sat";
+    out << "hybrid-backdoor 1 " << options.digest << ' ' << target << '\n';
+    out << "assumptions " << options.assumptions.size();
+    for (const int lit : options.assumptions) out << ' ' << lit;
+    out << "\nvariables " << backdoor.variables.size();
+    for (const int var : backdoor.variables) out << ' ' << var;
+    out << '\n';
+    out.close();
+}
+
+SolveResult solve_deletion_backdoor(const Cnf& input, const std::vector<SourceRow>& source,
+                                    const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    const auto fallback = [&] {
+        ++stats.backdoor_fallbacks;
+        ConditionalBudget budget(options.conflict_limit);
+        return finish_conditional(input, options, budget, start);
+    };
+    if (!supports_plain_session(input, options) || input.variables > 16'000 || source.size() > 20'000 ||
+        input.literals.size() > 120'000 || options.assumptions.size() > 128) {
+        return fallback();
+    }
+    auto fixed = scoped_values(input.variables, options.assumptions);
+    if (!fixed) return fallback();
+    const auto normalized = normalized_component(condition(input.variables, source, *fixed));
+    const auto clauses = rows(normalized);
+    const auto backdoor = find_backdoor(clauses, input.variables, stats);
+    if (!backdoor) return fallback();
+
+    const unsigned branches = 1U << backdoor->variables.size();
+    if (branches * (normalized.literals.size() + std::size_t(input.variables)) > 8'000'000) return fallback();
+    stats.backdoor_class = static_cast<unsigned>(backdoor->target);
+    stats.backdoor_width = backdoor->variables.size();
+    if (options.backend_trace) {
+        *options.backend_trace << "c backdoor_scope class="
+                               << (backdoor->target == ResidualClass::horn ? "horn" : "2sat") << " variables=";
+        bool first = true;
+        for (const int var : backdoor->variables) {
+            if (!first) *options.backend_trace << ',';
+            first = false;
+            *options.backend_trace << var;
+        }
+        *options.backend_trace << '\n';
+    }
+    for (unsigned mask = 0; mask < branches; ++mask) {
+        for (std::size_t bit = 0; bit < backdoor->variables.size(); ++bit) {
+            (*fixed)[backdoor->variables[bit]] = mask & (1U << bit) ? 1 : -1;
+        }
+        const auto residual = condition(input.variables, clauses, *fixed);
+        const auto restricted = rows(residual);
+        auto result = backdoor->target == ResidualClass::horn ? horn(restricted, input.variables)
+                                                             : two_sat(restricted, input.variables);
+        ++stats.backdoor_leaves;
+        if (result.status == 20) continue;
+        if (!result.status) return fallback();
+        std::vector<int> model;
+        model.reserve(input.variables);
+        for (int var = 1; var <= input.variables; ++var) model.push_back(result.values[var] > 0 ? var : -var);
+        lift_conditioned(source, *fixed, model);
+        if (options.proof) {
+            std::ofstream out(options.proof, std::ios::binary);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out.close();
+        }
+        return {10, std::move(model), 0, 0, std::chrono::duration<double>(Clock::now() - start).count(), 0, {}};
+    }
+    if (options.proof) write_backdoor_proof(options, *backdoor);
+    return {20, {}, 0, 0, std::chrono::duration<double>(Clock::now() - start).count(), 0, {}};
+}
+
 }  // namespace
 
 SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
@@ -2021,6 +2152,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
         return solve_cubes(input, source, options, stats, start, {}, mode);
     }
     if (mode == Mode::adaptive_cubes) return solve_adaptive_cubes(input, source, options, stats, start);
+    if (mode == Mode::deletion_backdoor) return solve_deletion_backdoor(input, source, options, stats, start);
     const auto groups = components(source);
     if (mode == Mode::conditioned_components) {
         if (auto conditioned = repartition_conditioned(input, source, groups.size(), options, stats, start)) {
@@ -2068,6 +2200,9 @@ void log(std::ostream& out, const Stats& s) {
         << " adaptive_specialists=" << s.adaptive_specialists << " adaptive_packed=" << s.adaptive_packed
         << " adaptive_replay=" << s.adaptive_replay << " adaptive_work=" << s.adaptive_work
         << " adaptive_fallbacks=" << s.adaptive_fallbacks
+        << " backdoor_nodes=" << s.backdoor_nodes << " backdoor_work=" << s.backdoor_work
+        << " backdoor_class=" << s.backdoor_class << " backdoor_width=" << s.backdoor_width
+        << " backdoor_leaves=" << s.backdoor_leaves << " backdoor_fallbacks=" << s.backdoor_fallbacks
         << '\n';
 }
 

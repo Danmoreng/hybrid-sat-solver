@@ -239,6 +239,46 @@ def padded_3cnf(spec):
     return variables, clauses
 
 
+def deletion_backdoor_fixture(spec):
+    width = spec["width"]
+    variables = width
+    clauses = []
+
+    def fresh(count):
+        nonlocal variables
+        result = list(range(variables + 1, variables + count + 1))
+        variables += count
+        return result
+
+    if spec["class"] == "none":
+        clauses.extend(fresh(3) for _ in range(8))
+    else:
+        horn = spec["class"] == "horn"
+        for bit in range(1, width + 1):
+            for _ in range(max(7, spec["cells"] // max(1, width))):
+                cell = fresh(1 if horn else 2)
+                clauses.append([bit, *cell])
+        if horn:
+            clauses.extend([-var for var in fresh(4)] for _ in range(8))
+        else:
+            clauses.extend(fresh(2) for _ in range(8))
+        for mask in range(1 << width):
+            guard = [-bit if mask & (1 << (bit - 1)) else bit for bit in range(1, width + 1)]
+            var, = fresh(1)
+            clauses.append([*guard, var])
+            if mask != spec["open_leaf"]:
+                clauses.append([*guard, -var])
+    padding = fresh(spec["cells"] + 1)
+    clauses.extend([-left, right] for left, right in zip(padding, padding[1:]))
+    rng = random.Random(spec["seed"])
+    mapping = rng.sample(range(1, variables + 1), variables)
+    labeled = [[mapping[abs(lit) - 1] * (1 if lit > 0 else -1) for lit in row] for row in clauses]
+    rng.shuffle(labeled)
+    for row in labeled:
+        rng.shuffle(row)
+    return variables, labeled
+
+
 def nested_guards(spec):
     clauses = []
     paths = ((-1,), (1, -2), (1, 2, -3), (1, 2, 3))

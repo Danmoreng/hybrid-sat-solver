@@ -8,7 +8,7 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, cube_guarded, encode, nested_guards, pigeonhole, planted_clauses
+from generate import abstraction_noise, cube_guarded, deletion_backdoor_fixture, encode, nested_guards, pigeonhole, planted_clauses
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
 from search_reduction import dump
@@ -42,6 +42,9 @@ def prepare(design, output):
             ids = range(1, variables + 1)
             rng = random.Random(spec["seed"])
             clauses = planted_clauses(rng, ids, {var: bool(rng.getrandbits(1)) for var in ids}, spec["count"])
+            equations = []
+        elif spec.get("kind") == "deletion-backdoor":
+            variables, clauses = deletion_backdoor_fixture(spec)
             equations = []
         elif spec.get("kind") == "nested-guards":
             variables, clauses = nested_guards(spec)
@@ -145,7 +148,8 @@ def run(args):
                                 "cube_leaves", "cube_sessions", "cube_replay_leaves", "cube_reused_fallbacks",
                                 "cube_fallbacks", "adaptive_nodes", "adaptive_splits", "adaptive_probes",
                                 "adaptive_closed", "adaptive_specialists", "adaptive_packed", "adaptive_replay",
-                                "adaptive_work", "adaptive_fallbacks"):
+                                "adaptive_work", "adaptive_fallbacks", "backdoor_nodes", "backdoor_work",
+                                "backdoor_class", "backdoor_width", "backdoor_leaves", "backdoor_fallbacks"):
                         row[key] = component.get(key)
                     for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                         row[key] = work.get(key)
