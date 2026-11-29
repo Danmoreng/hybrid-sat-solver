@@ -177,6 +177,32 @@ void differential() {
     std::cout << queries << " scoped incremental queries and " << backtracks << " actual backtracks passed\n";
 }
 
+void inactive_observation() {
+    const std::vector<Equation> rows{{{1, 2, 3}, true, {}}, {{4, 5, 6}, true, {}}};
+    Cnf original;
+    original.variables = 6;
+    auto variables = original.variables;
+    parity::encode(rows, variables, original.literals);
+    for (const bool observe_inactive : {false, true}) {
+        Stats stats;
+        Propagator actor(partition(rows, stats), Mode::pivot, stats, nullptr, 3, observe_inactive);
+        CaDiCaL::Solver solver;
+        load(solver, variables, original.literals);
+        actor.connect(solver);
+        require(stats.active_initial == 1 && stats.inactive_initial == 1, "expected one inactive matrix");
+        require(stats.observed_variables == (observe_inactive ? 6U : 3U), "incorrect observation set");
+        require(solver.solve() == 10, "encoded matrices should be satisfiable");
+        for (const auto& row : rows) {
+            bool rhs = false;
+            for (int var : row.vars) rhs ^= solver.val(var) > 0;
+            require(rhs == row.rhs, "omitted matrix must still be enforced");
+        }
+        for (int literal : {-4, -5, -6}) solver.assume(literal);
+        require(solver.solve() == 20, "omitted matrix admitted a contradictory assumption query");
+        solver.disconnect_external_propagator();
+    }
+}
+
 void algebraic_decisions() {
     const std::vector<Equation> rows{{{1, 2, 3}, true, {}}, {{2, 4, 5}, false, {}}};
     Stats stats;
@@ -202,4 +228,5 @@ int main() {
     trace(Mode::pivot);
     differential();
     algebraic_decisions();
+    inactive_observation();
 }

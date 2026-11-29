@@ -23,6 +23,7 @@ struct SolveOptions {
     bool degree_two = false;
     bool bounded_walk = false;
     bool algebraic_branching = false;
+    bool observe_inactive_xor = true;
     std::int64_t conflict_limit = 0;
     std::optional<LocalSearch> local_search;
     const char* proof = nullptr;

@@ -8,7 +8,7 @@
 namespace parity {
 
 Propagator::Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
-                       XorCertificate* certificate, std::size_t work_budget)
+                       XorCertificate* certificate, std::size_t work_budget, bool observe_inactive)
     : mode_(mode), stats_(stats), certificate_(certificate), work_left_(work_budget) {
     for (auto& matrix : matrices) {
         // Singletons are already ordinary units and never need a callback.
@@ -16,9 +16,6 @@ Propagator::Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
             continue;
         }
         const auto component = states_.size();
-        for (std::size_t col = 0; col < matrix.vars.size(); ++col) {
-            locations_.emplace(matrix.vars[col], Location{component, col});
-        }
         const auto columns = matrix.vars.size();
         auto projection = mode_ == Mode::trail ? matrix.rows : std::vector<Row>{};
         auto& state = states_.emplace_back(std::move(matrix), std::move(projection),
@@ -30,14 +27,27 @@ Propagator::Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
             ++stats_.pivot_bases;
             stats_.pivot_index_builds += state.pivots->indexed();
         }
-        if (!state.disabled) {
+        if (state.disabled) {
+            ++stats_.inactive_initial;
+            if (!observe_inactive) {
+                // These equations are already enforced by the loaded clauses. Without callbacks,
+                // keep this component out of the model checker as well as the observation set.
+                states_.pop_back();
+                continue;
+            }
+        } else {
             dirty_.insert(component);
+            ++stats_.active_initial;
+        }
+        for (std::size_t column = 0; column < columns; ++column) {
+            locations_.emplace(state.matrix.vars[column], Location{component, column});
         }
     }
 }
 
 void Propagator::connect(CaDiCaL::Solver& solver) {
     solver.connect_external_propagator(this);
+    stats_.observed_variables = locations_.size();
     for (const auto& [var, _] : locations_) {
         solver.add_observed_var(var);
     }

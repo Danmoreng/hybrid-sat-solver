@@ -15,7 +15,8 @@ namespace parity {
 class Propagator final : public CaDiCaL::ExternalPropagator {
 public:
     Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
-               XorCertificate* certificate = nullptr, std::size_t work_budget = 8'000'000);
+               XorCertificate* certificate = nullptr, std::size_t work_budget = 8'000'000,
+               bool observe_inactive = true);
     void connect(CaDiCaL::Solver& solver);
     void enable_algebraic_decisions();
 

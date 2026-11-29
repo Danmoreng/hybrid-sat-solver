@@ -265,7 +265,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     }
     if (trail && std::ranges::any_of(matrices, [](const auto& matrix) { return matrix.vars.size() > 1; })) {
         propagator = std::make_unique<parity::Propagator>(std::move(matrices), options.mode,
-                                                          stats, certificate);
+                                                          stats, certificate, 8'000'000, options.observe_inactive_xor);
         if (options.algebraic_branching) {
             propagator->enable_algebraic_decisions();
         }
@@ -324,6 +324,8 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
                << " fixed=" << solver.get_statistic_value("fixed")
                << " eliminated=" << solver.get_statistic_value("eliminated")
                << " substituted=" << solver.get_statistic_value("substituted")
+               << " active_xor=" << stats.active_initial << " inactive_xor=" << stats.inactive_initial
+               << " observed_variables=" << stats.observed_variables
                << " algebra_us=" << std::chrono::duration_cast<std::chrono::microseconds>(algebra - start).count()
                << " load_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loaded - loading).count()
                << " walk_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loading - algebra).count()

@@ -61,6 +61,7 @@ constexpr auto usage =
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
+    "XOR observation: --xor-observation=all|active\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
@@ -422,6 +423,8 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             } else if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
                 explicit_xor = true;
+            } else if (token == "--xor-observation=all" || token == "--xor-observation=active") {
+                options.observe_inactive_xor = token == "--xor-observation=all";
             } else if (token.starts_with("--decompose=")) {
                 constexpr std::array names{"off", "exact", "symbolic", "separator", "cached", "frontier",
                                            "symmetry", "abstraction", "cubes"};
@@ -1171,7 +1174,9 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " root_skipped=" << stats.root_skipped << " root_clauses=" << stats.root_clauses << " propagations=" << stats.propagations
                       << " reasons=" << stats.reasons << " conflicts=" << stats.conflicts
                       << " backtracks=" << stats.backtracks << " rebuilds=" << stats.rebuilds
-                      << " disabled=" << stats.disabled << " pivot_bases=" << stats.pivot_bases
+                      << " disabled=" << stats.disabled << " active_initial=" << stats.active_initial
+                      << " inactive_initial=" << stats.inactive_initial
+                      << " observed_variables=" << stats.observed_variables << " pivot_bases=" << stats.pivot_bases
                       << " pivot_assigns=" << stats.pivot_assigns << " pivot_undos=" << stats.pivot_undos
                       << " pivot_scans=" << stats.pivot_scans
                       << " pivot_index_builds=" << stats.pivot_index_builds << " pivot_index_drops=" << stats.pivot_index_drops
