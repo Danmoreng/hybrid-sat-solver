@@ -1,0 +1,66 @@
+[
+  {
+    "bits": [
+      15,
+      29,
+      39,
+      40,
+      54,
+      56,
+      58,
+      59
+    ],
+    "digest": "04539c6c34ea8f1fea9f155879685e4ac9209d89ba691e1183dcb9b8ec034a7c",
+    "enumeration_third": 0,
+    "fixed_message": "8d80659e428ea26d3d86e5b8b0111504a43e3d9ffbb3f66262c886ae8de1b661",
+    "id": "c08",
+    "input_sha256": "b9710eb4f6f72d03a235c014e56773c87b3cc141ada7274f4347404f58597b15",
+    "k": 8,
+    "name": "full-64r-k08-fresh",
+    "path": "inputs/full-64r-k08-fresh/query.aig",
+    "query": {
+      "expect": [
+        "0=1"
+      ]
+    },
+    "rounds": 64,
+    "seed": 59417,
+    "split": "confirmation",
+    "unknown_bits": 8,
+    "witness_third": 0
+  },
+  {
+    "bits": [
+      5,
+      10,
+      12,
+      15,
+      25,
+      29,
+      31,
+      32,
+      36,
+      53,
+      54,
+      55
+    ],
+    "digest": "ab36b51ecd61865e6b9a299889e2cd1ad89032b7ddaaf5fc049d5b2991969073",
+    "enumeration_third": 2,
+    "fixed_message": "40874116621e5fe21c4ba57f4bc6b355b4378edb03706e9b65a1fb12ea1c4aa2",
+    "id": "c12",
+    "input_sha256": "43bf14517f0e4f0513ee3151f9a0f6a75634912371b7cc5be50237b7767ee05a",
+    "k": 12,
+    "name": "full-64r-k12-fresh",
+    "path": "inputs/full-64r-k12-fresh/query.aig",
+    "query": {
+      "expect": [
+        "0=1"
+      ]
+    },
+    "rounds": 64,
+    "seed": 59419,
+    "split": "confirmation",
+    "unknown_bits": 12,
+    "witness_third": 2
+  }
+]

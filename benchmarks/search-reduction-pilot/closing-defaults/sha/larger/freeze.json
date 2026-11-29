@@ -1,0 +1,16 @@
+{
+  "cases_sha256": "1aea0b4b05185b03f2c75c442a117c53dcb47f3ea0c4468a51892205354ec6f3",
+  "design_sha256": "6c80cb75c3c4e4e648d53f671d6bafcf7758d04ea69841bda86c1b770ef8bd96",
+  "generator_sha256": "e6391abddaaa91f1e2b15d2e144f32e243fbbdb63c8c9789830bd1be4705f8f3",
+  "host": {
+    "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+    "frequency_governor": "powersave",
+    "selected_cpu": 5,
+    "sibling_exclusive": false,
+    "smt_siblings": "5,11"
+  },
+  "solver_sha256": {
+    "current": "e555d6b2670c36cf8a3b3ba5993d96781a000a448aec0a61622aadf8899c5356",
+    "published": "9bd92bf6ce251f4fc42a53dd487adec348e22017ee67ac77891f0fadf593e405"
+  }
+}

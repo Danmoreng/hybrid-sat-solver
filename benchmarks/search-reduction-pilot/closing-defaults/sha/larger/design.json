@@ -1,0 +1,33 @@
+{
+  "reference_commit": "8a07d89",
+  "candidate_source": "a696fa4",
+  "cpu": 5,
+  "repetitions": 3,
+  "memory_bytes": 8589934592,
+  "file_bytes": 1048576,
+  "solver_seconds": 2,
+  "checker_seconds": 60,
+  "flags": [
+    "--aiger",
+    "--copt=rewrite",
+    "--timing",
+    "--packed=larger",
+    "--packed-kernel=avx2"
+  ],
+  "cases": [
+    {
+      "name": "full-64r-k08-fresh",
+      "rounds": 64,
+      "unknown_bits": 8,
+      "seed": 59417,
+      "witness_third": 0
+    },
+    {
+      "name": "full-64r-k12-fresh",
+      "rounds": 64,
+      "unknown_bits": 12,
+      "seed": 59419,
+      "witness_third": 2
+    }
+  ]
+}

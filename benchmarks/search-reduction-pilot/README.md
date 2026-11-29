@@ -63,4 +63,19 @@ python3 tools/bench/frontier_proof_comparison.py \
   --candidate build/release/hybrid-sat --reference-checker "$reference/tools/validate/component.py"
 ```
 
-The Release and ASan/UBSan/LeakSanitizer suites passed 13/13 test targets each. The next experiment is a persistent CaDiCaL session for monotone, plain-CNF abstraction refinement, with stable variables and scoped assumptions. The pilot's measured repetitions provide a cold-session control. Compare verified work and time before extending reuse to adaptive splitting or sharing any conditional proof information. [Related work on the lookahead/CDCL cutoff](https://arxiv.org/abs/1402.4465)
+The initial pilot passed 13/13 Release and ASan/UBSan/LeakSanitizer test targets. [Related work on the lookahead/CDCL cutoff](https://arxiv.org/abs/1402.4465)
+
+## Completed search-space reduction program
+
+The follow-up proceeds from the measured pilot `e84d8cd` to final solver commit `a696fa4`. Each stage has a separately frozen study, direct controls and independently checked models or proofs. The follow-up verified 2,016 solver answers. It also records 40 cube timeouts, six guarded root-only runs that reached the file cap, and 12 full-round SHA attempts that reached the legacy profile's solve limit. The final Release and ASan/UBSan/LeakSanitizer suites each passed 14/14 test targets.
+
+| Work package | Measured outcome and decision |
+|---|---|
+| 0. Evidence and accounting | The pilot measures backend constructions, queries and cumulative work per route. The following studies keep their own source, input, binary and resource locks. |
+| 1. Preserve reusable state | Abstraction and fixed cubes reuse temporary CDCL scopes. The experiments reduced repeated construction in their intended cases and fell short of the checked-time gate. [Abstraction](abstraction-session/README.md) · [Fixed cubes](cube-session/README.md) |
+| 2. Order, condition and cache residuals | The pilot's frontier order reduces measured width on renamed path problems. Packed proof replay also reduces checker work. Normalized exact models and a fresh connectivity scan after forced assignments cleared the gain threshold on structured families. [Exact cache](cache-normalization/README.md) · [Conditioned components](conditioned-components/README.md) |
+| 3. Split conditionally and certify backdoors | Adaptive splitting bounds probes and verifies the executed tree. Small Horn and 2-SAT backdoors cleared the targeted gate. Checking all 64 leaves of a width-six case cost more than the flat route. [Adaptive cubes](adaptive-cubes/README.md) · [Backdoors](deletion-backdoor/README.md) |
+| 4. Certify affine decisions and evaluate XOR maintenance | Pure affine contradictions cleared the checked-time gate and produced shorter independently verified proofs. Scoped reuse substantially reduced sparse elimination work. The mixed experiment reduced the independent domain, with little elapsed-time effect on tested instances. Maintained ternary XOR preserved coverage on a guarded contradiction. [Affine decisions](affine-decision/README.md) · [Scoped batches](affine-batch/README.md) · [Mixed coordinates](affine-reduction/README.md) · [Maintained XOR](xor-scheduling/README.md) |
+| 5. Research selection | No additional research extension was selected. Exact normalized repeats already explained the measured cache gains. Affine substitution reduced the number of coordinates on admitted mixed queries but produced no target-family checked-time win. The measurements gave no target family with a checked payoff for automatic interface projection, stronger nonlinear arithmetic, query-driven equivalence sweeps or ANF expansion. |
+
+The new experimental solver profiles remain explicit opt-ins. The final matched-default regression verified the same cases as the published `8a07d89` binary and kept each per-case checked increase below 1.4%. The pinned CaDiCaL, Kissat and CryptoMiniSat comparisons and the separate SHA controls are available with the closing results. [Final regression controls](closing-defaults/README.md)
