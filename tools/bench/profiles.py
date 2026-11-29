@@ -15,6 +15,7 @@ PROFILES = {
     "cadical": ("cadical", "drat"),
     "cadical-full": ("cadical", "drat"),
     "cadical-full-stats": ("cadical", "drat"),
+    "cadical-nochrono-stats": ("cadical", "drat"),
     "kissat": ("kissat", "drat"),
     "cms-default": ("cryptominisat", "xlrup"),
     "cms-parity": ("cryptominisat", "xlrup"),
@@ -142,8 +143,9 @@ def solver_argv(profile, artifacts, formula, proof, diagnostic=False, native=Fal
         raise ValueError("extra experiment flags require a hybrid solver profile")
     if tool in {"cadical", "kissat"}:
         witness = ["--modelalllits=1"] if profile in {"cadical-full", "cadical-full-stats"} or profile in PROBING else []
-        diagnostics = ["--stats=3"] if profile == "cadical-full-stats" else ["-q"]
-        return [exe, *diagnostics, *witness, *PROBING.get(profile, ()), formula, proof]
+        diagnostics = ["--stats=3"] if profile in ("cadical-full-stats", "cadical-nochrono-stats") else ["-q"]
+        chrono = ["--chrono=0"] if profile == "cadical-nochrono-stats" else []
+        return [exe, *diagnostics, *witness, *chrono, *PROBING.get(profile, ()), formula, proof]
     options = PARITY if profile in {"cms-parity", "cms-native"} else []
     return [exe, "--threads", "1", "--verb", "2" if diagnostic else "0",
             "--xlrup", "2", *options, formula, proof]
@@ -258,7 +260,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     backend_calls = re.findall(r"^c cdcl_call (.*)$", stderr, re.M) if tool == "candidate" else []
     counters = cdcl[1].split() if cdcl else ()
     values = dict(item.split("=") for item in counters)
-    if profile == "cadical-full-stats":
+    if profile in ("cadical-full-stats", "cadical-nochrono-stats"):
         values = dict(re.findall(r"^c (conflicts|decisions|propagations|restart):\s+(\d+)", stdout, re.M))
     row = {
         "policy_stats": dict(item.split("=") for item in policy[1].split()) if policy else None,
