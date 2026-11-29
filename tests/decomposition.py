@@ -549,6 +549,30 @@ def affine_reduction(exe, directory):
         run([sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", proof], {0})
 
 
+def xor_observation_gate(exe, directory):
+    source, proof = (directory / name for name in ("binary-gate.cnf", "binary-gate.proof"))
+    rows = [(True, [1, 2]), (True, [2, -3]), (True, [4, 5, 6])]
+    query(source, 6, rows)
+    args = [exe, "--native-xor", "--xor=pivot", "--xor-component-stats", "--timing",
+            "--proof-format=auto-binary", "--proof", proof]
+    for gate in ("all", "gated"):
+        opts = [*args, f"--xor-observation={gate}"]
+        answer = run([*opts, "--assume", "-1", source], {10})
+        assert valid(rows, [-1], read_model(answer.stdout.splitlines(), 6))
+        metrics = [dict(item.split("=") for item in line.split()[2:]) for line in answer.stderr.splitlines()
+                   if line.startswith("c xor_component ")]
+        assert len(metrics) == 2
+        binary = next(state for state in metrics if state["input_terms"] == "4")
+        high = next(state for state in metrics if state["input_terms"] == "3")
+        assert high["enabled"] == "1" and high["observed"] == "3"
+        assert binary["gated"] == str(int(gate == "gated"))
+        assert binary["observed"] == ("0" if gate == "gated" else "3")
+        result = run([*opts, "--assume", "-1", "--assume", "-3", source], {20})
+        assert f"gated_initial={int(gate == 'gated')} " in result.stderr
+        run([sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", proof,
+             "--assume", "-1", "--assume", "-3"], {0})
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -585,4 +609,5 @@ if __name__ == "__main__":
         deletion_backdoors(args.candidate, directory)
         certified_affine(args.candidate, directory)
         affine_reduction(args.candidate, directory)
+        xor_observation_gate(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

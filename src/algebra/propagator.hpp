@@ -4,6 +4,7 @@
 
 #include <cadical.hpp>
 
+#include <iosfwd>
 #include <map>
 #include <optional>
 #include <set>
@@ -16,7 +17,8 @@ class Propagator final : public CaDiCaL::ExternalPropagator {
 public:
     Propagator(std::vector<Matrix> matrices, Mode mode, Stats& stats,
                XorCertificate* certificate = nullptr, std::size_t work_budget = 8'000'000,
-               bool observe_inactive = true);
+               Observation observation = Observation::all, bool diagnostics = false);
+    void log_components(std::ostream& out) const;
     void connect(CaDiCaL::Solver& solver);
     void enable_algebraic_decisions();
 
@@ -40,6 +42,13 @@ private:
         std::vector<std::int8_t> values;
         std::optional<PivotProjection> pivots;
         bool disabled = false;
+        std::size_t diagnostic_index = 0;
+    };
+    struct ComponentStats {
+        std::size_t variables = 0, rows = 0, input_terms = 0, basis_terms_peak = 0, observed = 0;
+        bool enabled = false, gated = false;
+        std::size_t implications = 0, conflicts = 0;
+        std::size_t update_ns = 0, undo_ns = 0, explanation_ns = 0;
     };
     struct Reason {
         Lemma lemma;
@@ -50,6 +59,8 @@ private:
         std::vector<std::size_t> columns;
     };
 
+    ComponentStats* diagnostic(const State& state);
+    Reason reason_for(const State& state, const Row& row, std::span<const std::int8_t> values, bool conflict);
     void update(int literal, bool undo);
     Reduction current(const State& state) const;
     bool charge(State& state, std::size_t cost);
@@ -59,6 +70,7 @@ private:
     XorCertificate* certificate_;
     std::size_t work_left_;
     std::vector<State> states_;
+    std::vector<ComponentStats> diagnostics_;
     std::map<int, Location> locations_;
     std::set<std::size_t> dirty_;
     std::vector<int> trail_;

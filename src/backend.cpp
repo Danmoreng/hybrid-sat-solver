@@ -381,7 +381,8 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     }
     if (trail && std::ranges::any_of(matrices, [](const auto& matrix) { return matrix.vars.size() > 1; })) {
         propagator = std::make_unique<parity::Propagator>(std::move(matrices), options.mode,
-                                                          stats, certificate, 8'000'000, options.observe_inactive_xor);
+                                                          stats, certificate, 8'000'000, options.xor_observation,
+                                                          options.xor_component_trace != nullptr);
         if (options.algebraic_branching) {
             propagator->enable_algebraic_decisions();
         }
@@ -420,6 +421,7 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     auto model = status == 10 ? full_model(solver, original.variables) : std::vector<int>{};
     if (propagator) {
         solver.disconnect_external_propagator();
+        if (options.xor_component_trace) propagator->log_components(*options.xor_component_trace);
     }
     const auto modeled = Clock::now();
     auto search = snapshot(solver);

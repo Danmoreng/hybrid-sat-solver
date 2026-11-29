@@ -8,10 +8,11 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, affine_fixture, cube_guarded, deletion_backdoor_fixture, encode, native_ripple_fixture, nested_guards, pigeonhole, planted_clauses
+from generate import (abstraction_noise, affine_fixture, cube_guarded, deletion_backdoor_fixture, encode,
+                      native_ripple_fixture, nested_guards, oversized_cycle, pigeonhole, planted_clauses, tseitin)
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
-from search_reduction import dump
+from search_reduction import dump, observation_inputs, xor_clauses
 
 
 def retained_base(spec):
@@ -48,6 +49,19 @@ def prepare(design, output):
             continue
         if spec.get("kind") == "native-ripple":
             variables, clauses, equations = native_ripple_fixture(spec)
+        elif spec.get("kind") == "binary-forest":
+            variables, clauses, equations = observation_inputs(spec["components"], spec["seed"], True)
+            if spec.get("ternary"):
+                extra, _, high = tseitin({"vertices": 48, "seed": spec["seed"] + 1, "sat": True})
+                equations.extend(([variables + var for var in ids], rhs) for ids, rhs in high)
+                variables += extra
+            if not spec.get("native"):
+                clauses.extend(xor_clauses(equations))
+                equations = []
+        elif spec.get("kind") == "oversized-cycle":
+            variables, clauses, equations = oversized_cycle(spec)
+        elif spec.get("kind") == "tseitin":
+            variables, clauses, equations = tseitin(spec)
         elif spec.get("kind") == "planted":
             variables = spec["variables"]
             ids = range(1, variables + 1)
@@ -130,6 +144,7 @@ def run(args):
     else:
         dump(path, lock)
     trials = []
+    component_traces = []
     for index, case in enumerate(cases):
         formula = args.output / "inputs" / case["file"]
         need(sha256(formula) == case["input_sha256"], "input digest changed")
@@ -138,11 +153,13 @@ def run(args):
             for position, (label, mode, solvers) in enumerate(cohort[rotate:] + cohort[:rotate]):
                 target = args.output / "runs" / case["name"] / label / str(repeat)
                 stored = target / "trial.json"
+                flags = [mode] if isinstance(mode, str) else mode
                 if stored.exists():
                     row = json.loads(stored.read_text())
                 else:
                     raw = run_case("frontier-flat", solvers, formula, target, limits,
-                                   expected=case["expected"], extra_flags=(*design["policy"], mode), native=case.get("native", False))
+                                   expected=case["expected"], extra_flags=(*design["policy"], *flags),
+                                   native=case.get("native", False))
                     solver, checker = raw["process"], raw["validation"]["process"] or {}
                     component, work = raw["component_stats"] or {}, raw["cdcl_stats"] or {}
                     sessions = [call for call in raw["cdcl_calls"] if call.get("session")]
@@ -169,7 +186,9 @@ def run(args):
                         row[key] = work.get(key)
                     xor = raw["xor_stats"] or {}
                     for key in ("affine_rank", "affine_nullity", "affine_status", "affine_stop", "affine_provenance_work",
-                                "affine_provenance_bytes"):
+                                "affine_provenance_bytes", "active_initial", "inactive_initial", "gated_initial",
+                                "observed_variables", "split_groups", "split_blocks", "graph_conflict_rows", "root_clauses",
+                                "components", "omitted", "fill_in"):
                         row[key] = xor.get(key)
                     projection = raw["affine_reduction"] or {}
                     for key in ("rank", "stop", "coordinates", "domain", "assignments", "nodes", "parameterize_us",
@@ -181,7 +200,15 @@ def run(args):
                     dump(target / "raw.json", raw)
                     dump(stored, row)
                     print(row["case"], label, repeat, row["event"], flush=True)
+                if "--xor-component-stats" in flags:
+                    detail = json.loads((target / "raw.json").read_text())["xor_components"]
+                    need(sum(state["observed"] for state in detail) == (row["observed_variables"] or 0),
+                         "per-component observation counts disagree")
+                    component_traces.extend(dict(case=case["name"], variant=label, repeat=repeat, **state)
+                                            for state in detail)
                 trials.append(row)
+    if component_traces:
+        dump(args.output / "component-traces.json", component_traces)
     with (args.output / "trials.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, trials[0], lineterminator="\n")
         writer.writeheader()

@@ -13,6 +13,7 @@
 namespace parity {
 
 enum class Mode { off, extract, root, rebuild, trail, pivot, pivot_sparse, pivot_auto };
+enum class Observation { all, active, gated };
 enum class AffineMode { off, sparse, packed };
 enum class ExtractIndex { tree, flat };
 inline bool uses_trail(Mode mode) { return mode >= Mode::rebuild; }
@@ -65,7 +66,7 @@ struct Stats {
     std::size_t recovered = 0, components = 0, omitted = 0, rank = 0, fill_in = 0;
     std::size_t root_skipped = 0, root_clauses = 0, propagations = 0, reasons = 0, conflicts = 0;
     std::size_t backtracks = 0, rebuilds = 0, disabled = 0;
-    std::size_t active_initial = 0, inactive_initial = 0, observed_variables = 0;
+    std::size_t active_initial = 0, inactive_initial = 0, gated_initial = 0, observed_variables = 0;
     std::size_t pivot_bases = 0, pivot_assigns = 0, pivot_undos = 0, pivot_scans = 0;
     std::size_t pivot_index_builds = 0, pivot_index_drops = 0, pivot_index_updates = 0;
     std::size_t split_groups = 0, split_blocks = 0, split_skipped_rows = 0;

@@ -61,7 +61,7 @@ constexpr auto usage =
     "Cardinality: --card-input [--card=sequential|totalizer|network|bdd|binary]\n"
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
-    "XOR observation: --xor-observation=all|active\n"
+    "XOR observation: --xor-observation=all|active|gated [--xor-component-stats]\n"
     "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes|frontier-ordered|abstraction-incremental|abstraction-rebuild|cubes-incremental|cubes-rebuild|cached-normalized|conditioned-components|adaptive-cubes|deletion-backdoor\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
@@ -425,8 +425,13 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             } else if (token.starts_with("--xor=")) {
                 options.mode = parse_mode(token.substr(6));
                 explicit_xor = true;
-            } else if (token == "--xor-observation=all" || token == "--xor-observation=active") {
-                options.observe_inactive_xor = token == "--xor-observation=all";
+            } else if (token.starts_with("--xor-observation=")) {
+                constexpr std::array modes{"all", "active", "gated"};
+                const auto match = std::ranges::find(modes, token.substr(token.find('=') + 1));
+                if (match == modes.end()) throw std::runtime_error("unknown XOR observation mode");
+                options.xor_observation = static_cast<parity::Observation>(match - modes.begin());
+            } else if (token == "--xor-component-stats") {
+                options.xor_component_trace = &std::cerr;
             } else if (token.starts_with("--decompose=")) {
                 constexpr std::array names{"off", "exact", "symbolic", "separator", "cached", "frontier",
                                            "symmetry", "abstraction", "cubes", "frontier-ordered",
@@ -1208,7 +1213,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " reasons=" << stats.reasons << " conflicts=" << stats.conflicts
                       << " backtracks=" << stats.backtracks << " rebuilds=" << stats.rebuilds
                       << " disabled=" << stats.disabled << " active_initial=" << stats.active_initial
-                      << " inactive_initial=" << stats.inactive_initial
+                      << " gated_initial=" << stats.gated_initial << " inactive_initial=" << stats.inactive_initial
                       << " observed_variables=" << stats.observed_variables << " pivot_bases=" << stats.pivot_bases
                       << " pivot_assigns=" << stats.pivot_assigns << " pivot_undos=" << stats.pivot_undos
                       << " pivot_scans=" << stats.pivot_scans

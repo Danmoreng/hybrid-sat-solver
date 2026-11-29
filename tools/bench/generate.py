@@ -385,6 +385,13 @@ def failed_chain(spec):
     return n, clauses
 
 
+def oversized_cycle(spec):
+    variables = spec["variables"]
+    rows = [([var, var + 1], 0) for var in range(1, variables)]
+    rows.append(([1, variables], not spec["sat"]))
+    return variables, [], rows
+
+
 def generate_case(spec):
     kind = spec["kind"]
     variables = spec.get("variables")
@@ -407,9 +414,7 @@ def generate_case(spec):
             xors.append(([previous, variables], rng.randrange(2)))
             previous = variables
     elif kind == "oversized-cycle":
-        variables = spec["variables"]
-        xors = [([var, var + 1], 0) for var in range(1, variables)]
-        xors.append(([1, variables], not spec["sat"]))
+        variables, clauses, xors = oversized_cycle(spec)
     elif kind in {"parts", "affine-parts", "entangled"}:
         variables, clauses, xors = component_case(spec)
     elif kind in {"gated-components", "affine-interface"}:

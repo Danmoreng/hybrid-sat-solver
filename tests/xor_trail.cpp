@@ -185,7 +185,7 @@ void inactive_observation() {
     parity::encode(rows, variables, original.literals);
     for (const bool observe_inactive : {false, true}) {
         Stats stats;
-        Propagator actor(partition(rows, stats), Mode::pivot, stats, nullptr, 3, observe_inactive);
+        Propagator actor(partition(rows, stats), Mode::pivot, stats, nullptr, 3, observe_inactive ? Observation::all : Observation::active);
         CaDiCaL::Solver solver;
         load(solver, variables, original.literals);
         actor.connect(solver);

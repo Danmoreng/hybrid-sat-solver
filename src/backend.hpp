@@ -26,7 +26,7 @@ struct SolveOptions {
     bool degree_two = false;
     bool bounded_walk = false;
     bool algebraic_branching = false;
-    bool observe_inactive_xor = true;
+    parity::Observation xor_observation = parity::Observation::all;
     std::int64_t conflict_limit = 0;
     std::optional<LocalSearch> local_search;
     const char* proof = nullptr;
@@ -35,6 +35,7 @@ struct SolveOptions {
     std::span<const int> recovery_phases;
     std::vector<int> assumptions;
     std::ostream* backend_trace = nullptr;
+    std::ostream* xor_component_trace = nullptr;
 
     bool disable_chronological_backtracking() const {
         return parity::uses_trail(mode) ||
