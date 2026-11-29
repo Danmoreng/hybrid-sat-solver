@@ -66,13 +66,30 @@ def contradiction(variables, rows):
 
 
 def verify(original, certificate, native, assumptions):
+    digest = sha256(original.read_bytes()).hexdigest()
     with certificate.open("rb") as source:
-        header = source.read(256)
-        digest = sha256(original.read_bytes()).hexdigest()
-        if assumptions or header != f"hybrid-frontier 1 {digest}\n".encode("ascii"):
+        header = source.readline(256)
+        versions = {f"hybrid-frontier {version} {digest}\n".encode("ascii"): version
+                    for version in (1, 2)}
+        if assumptions or header not in versions:
             raise ValueError("frontier proof source or scope mismatch")
+        version = versions[header]
+        order = source.readline(65_536) if version == 2 else None
+        if source.read(1):
+            raise ValueError("unexpected frontier proof payload")
     variables, rows = read_formula(original, native)
     if variables > 8192 or len(rows) > 50_000:
         raise ValueError("frontier proof source exceeds size limits")
+    if version == 2:
+        fields = order.split()
+        if not order.endswith(b"\n") or len(fields) != variables + 2 or fields[:2] != [
+                b"order", str(variables).encode("ascii")]:
+            raise ValueError("invalid frontier proof order")
+        permutation = list(map(int, fields[2:]))
+        if set(permutation) != set(range(1, variables + 1)):
+            raise ValueError("frontier proof order is not a permutation")
+        rank = {var: position for position, var in enumerate(permutation, 1)}
+        rows = ((is_xor, [rank[lit] if lit > 0 else -rank[-lit] for lit in literals])
+                for is_xor, literals in rows)
     if not contradiction(variables, rows):
         raise ValueError("frontier proof is satisfiable")

@@ -62,7 +62,7 @@ constexpr auto usage =
     "Weighted constraints: --pb-input [--pb=off|slack|carry|cuts] [--emit-pb-trace FILE]\n"
     "Parity disjunctions: --xnf-input [--xnf=separate|shared|resolve] [--emit-xnf-trace FILE]\n"
     "XOR observation: --xor-observation=all|active\n"
-    "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes\n"
+    "Decomposition: --decompose=off|exact|symbolic|separator|cached|frontier|symmetry|abstraction|cubes|frontier-ordered\n"
     "CNF gate recovery: --cnf-circuit=off|word|wide|xor|mux|cone|large\n"
     "CNF recovery detection: --cnf-recovery-detection=prefix|shape|sampled\n"
     "Recovered CNF clause audit: --cnf-recovery-audit\n"
@@ -427,7 +427,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.observe_inactive_xor = token == "--xor-observation=all";
             } else if (token.starts_with("--decompose=")) {
                 constexpr std::array names{"off", "exact", "symbolic", "separator", "cached", "frontier",
-                                           "symmetry", "abstraction", "cubes"};
+                                           "symmetry", "abstraction", "cubes", "frontier-ordered"};
                 const auto match = std::ranges::find(names, token.substr(12));
                 if (match == names.end()) {
                     throw std::runtime_error("unknown decomposition mode");
@@ -921,7 +921,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             constexpr std::array xor_names{"off", "extract", "root", "rebuild", "trail", "pivot",
                                            "pivot-sparse", "pivot-auto"};
             constexpr std::array component_names{"off", "exact", "symbolic", "separator", "cached", "frontier",
-                                                  "symmetry", "abstraction", "cubes"};
+                                                  "symmetry", "abstraction", "cubes", "frontier-ordered"};
             std::cerr << "c policy_stats reason=" << decision.reason
                       << " xor=" << xor_names[static_cast<unsigned>(options.mode)]
                       << " decompose=" << component_names[static_cast<unsigned>(decompose)]

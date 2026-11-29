@@ -9,8 +9,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/validate"))
+sys.path.insert(0, str(ROOT / "tools/bench"))
 from model import read_formula, read_model
 from frontier import contradiction
+from generate import encode, frontier_path
 
 VERIFY = ROOT / "tools/validate/component.py"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -76,7 +78,7 @@ def random_queries(exe, directory):
         witnesses = [bits for bits in product((False, True), repeat=n)
                      if valid(independent, scope, dict(enumerate(bits, 1)))]
         assert contradiction(n, independent + [(False, (lit,)) for lit in scope]) == (not witnesses)
-        for mode in ("off", "exact", "symbolic", "frontier"):
+        for mode in ("off", "exact", "symbolic", "frontier", "frontier-ordered"):
             result = run([exe, "--native-xor", f"--decompose={mode}",
                           *(["--assume", "-1"] if scope else []), source], {10 if witnesses else 20})
             if witnesses:
@@ -188,6 +190,35 @@ def frontier_components(exe, directory):
     assert valid(rows, [], read_model(result.stdout.splitlines(), 3))
 
 
+def ordered_frontier(exe, directory):
+    source = directory / "ordered.xnf"
+    proof, bad = directory / "ordered.proof", directory / "ordered-bad.proof"
+    args = [exe, "--native-xor", "--decompose=frontier-ordered", "--proof-format=auto-binary", "--proof", proof]
+    check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
+    for sat in (False, True):
+        variables, clauses, equations = frontier_path({"stages": 48, "grouped": True, "sat": sat})
+        rng = random.Random(50201)
+        rng.shuffle(clauses)
+        rng.shuffle(equations)
+        source.write_text(encode(variables, clauses, equations))
+        outcome = run([*args, source], {10 if sat else 20})
+        assert "frontier_reordered=1 " in outcome.stderr and "frontier=1 " in outcome.stderr, outcome.stderr
+        if sat:
+            _, source_rows = read_formula(source, True)
+            assert valid(source_rows, [], read_model(outcome.stdout.splitlines(), variables))
+            continue
+        run([*check, proof], {0})
+        run([*check, proof, "--assume", "1"], {1})
+        payload = proof.read_bytes().splitlines()
+        line = next(i for i, row in enumerate(payload) if row.startswith(b"hybrid-frontier 2 "))
+        order = payload[line + 1].split()
+        for invalid in (order[:-1], [*order[:-1], order[-2]], [*order[:-1], b"0"]):
+            altered = payload.copy()
+            altered[line + 1] = b" ".join(invalid)
+            bad.write_bytes(b"\n".join(altered) + b"\n")
+            run([*check, bad], {1})
+
+
 def symmetry(exe, directory):
     source, proof, bad = (directory / name for name in ("symmetry.cnf", "symmetry.proof", "bad-symmetry.proof"))
     rows = [(False, row) for row in ([2, -3], [-2, 3], [-2, 1], [-2, -1], [3, 1], [3, -1])]
@@ -288,6 +319,7 @@ if __name__ == "__main__":
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
         frontier_components(args.candidate, directory)
+        ordered_frontier(args.candidate, directory)
         symmetry(args.candidate, directory)
         abstraction(args.candidate, directory)
         cubes(args.candidate, directory)

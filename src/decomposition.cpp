@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -227,6 +228,7 @@ struct Attempt {
     Kind kind = Kind::none;
     std::vector<std::int8_t> values;
     int rup_unit = 0;
+    std::vector<int> frontier_order{};
 };
 
 Attempt two_sat(const std::vector<SourceRow>& source, int variables) {
@@ -334,31 +336,193 @@ Attempt affine(const std::vector<SourceRow>& source, int variables) {
 
 struct LimitReached {};
 
-Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::size_t& work, Stats& stats) {
+constexpr std::size_t frontier_max_width = 12;
+
+std::vector<int> frontier_positions(int variables, std::span<const int> order) {
+    std::vector<int> position(variables + 1);
+    if (order.empty()) {
+        std::iota(position.begin(), position.end(), 0);
+    } else {
+        for (int rank = 1; rank <= variables; ++rank) {
+            position[order[rank - 1]] = rank;
+        }
+    }
+    return position;
+}
+
+struct FrontierEstimate {
+    std::size_t width = 0;
+    std::size_t states = 0;
+    std::size_t work = 0;
+    std::size_t checker_work = 0;
+};
+
+FrontierEstimate estimate_frontier(const std::vector<SourceRow>& source, int variables,
+                                   std::span<const int> order, std::size_t checker_source_work) {
+    const auto position = frontier_positions(variables, order);
+    std::vector<int> last(variables + 1);
+    std::vector<std::size_t> ending(variables + 1), expired(variables + 1);
+    FrontierEstimate result{.checker_work = checker_source_work};
+    for (const auto& row : source) {
+        int end = 0;
+        for (const auto literal : row.literals) {
+            end = std::max(end, position[std::abs(literal)]);
+        }
+        ++ending[end];
+        result.work += row.literals.size();
+        for (const auto literal : row.literals) {
+            auto& bound = last[position[std::abs(literal)]];
+            bound = std::max(bound, end);
+        }
+    }
+    std::size_t width = 0;
+    for (int rank = 1; rank <= variables; ++rank) {
+        if (last[rank] > rank) {
+            ++expired[last[rank]];
+        }
+        const auto prior_width = width;
+        width -= expired[rank];
+        width += last[rank] > rank;
+        result.width = std::max(result.width, width);
+        if (prior_width <= frontier_max_width && width <= frontier_max_width) {
+            const auto choices = std::size_t{2} << prior_width;
+            result.states += std::size_t{1} << width;
+            result.work += choices * (1 + width + ending[rank]);
+            // Estimate the reverse checker's factor lookups. Replay enforces its own exact cap.
+            result.checker_work += choices * (1 + prior_width) * (1 + ending[rank]);
+        }
+    }
+    return result;
+}
+
+std::optional<std::vector<int>> choose_frontier_order(const std::vector<SourceRow>& source, int variables,
+                                       std::size_t limit, std::size_t& ordering_work, Stats& stats) {
+    if (variables < 4 || variables > 8192 || source.size() > 50'000 || !limit) {
+        return std::vector<int>{};
+    }
+    const auto spend = [&](std::size_t cost) {
+        if (cost > ordering_work) return false;
+        ordering_work -= cost;
+        return true;
+    };
+    const auto start = Clock::now();
+    std::size_t occurrences = 0;
+    std::size_t checker_source_work = 0;
+    for (const auto& row : source) {
+        occurrences += row.literals.size();
+        if (row.literals.empty() || row.literals.size() > 2 * (frontier_max_width + 1) ||
+            occurrences > 64'000 || !spend(1 + row.literals.size())) {
+            return std::vector<int>{};
+        }
+        // Measure scopes once. Signed duplicates keep their place in the actual formula.
+        std::array<int, 2 * (frontier_max_width + 1)> scope{};
+        const auto used = std::ranges::transform(row.literals, scope.begin(),
+                                                  [](int lit) { return std::abs(lit); }).out;
+        std::sort(scope.begin(), used);
+        const auto width = std::unique(scope.begin(), used) - scope.begin();
+        checker_source_work += row.literals.size() * (std::size_t{1} << width);
+    }
+    const auto estimate_cost = 2 * occurrences + source.size() + 4 * variables;
+    if (!spend(estimate_cost)) return std::vector<int>{};
+    ++stats.frontier_orders;
+    const auto numeric = estimate_frontier(source, variables, {}, checker_source_work);
+    stats.frontier_numeric_width = std::max(stats.frontier_numeric_width, numeric.width);
+    auto best = numeric;
+    std::vector<int> selected;
+    const auto admissible = [limit](const FrontierEstimate& estimate) {
+        return estimate.width <= frontier_max_width && estimate.work <= limit &&
+               estimate.checker_work <= 25'000'000;
+    };
+    const auto score = [](const FrontierEstimate& estimate) {
+        return estimate.work + estimate.checker_work / 8;
+    };
+    if ((numeric.width > 3 || !admissible(numeric)) && spend(4 * estimate_cost)) {
+        std::vector<std::vector<std::size_t>> incident(variables + 1);
+        std::vector<int> source_order;
+        source_order.reserve(variables);
+        for (std::size_t index = 0; index < source.size(); ++index) {
+            for (const auto literal : source[index].literals) {
+                const int var = std::abs(literal);
+                if (incident[var].empty()) source_order.push_back(var);
+                incident[var].push_back(index);
+            }
+        }
+        for (int var = 1; var <= variables; ++var) {
+            if (incident[var].empty()) source_order.push_back(var);
+        }
+        const auto consider = [&](const std::vector<int>& candidate) {
+            ++stats.frontier_orders;
+            const auto estimate = estimate_frontier(source, variables, candidate, checker_source_work);
+            if (admissible(estimate) && (!admissible(best) || score(estimate) < score(best))) {
+                best = estimate;
+                selected = candidate;
+            }
+        };
+        consider(source_order);
+        const int seed = *std::ranges::min_element(source_order, {}, [&](int var) { return incident[var].size(); });
+        std::vector<int> breadth;
+        breadth.reserve(variables);
+        std::vector<bool> seen_var(variables + 1), seen_row(source.size());
+        const auto visit = [&](int var) {
+            if (!seen_var[var]) {
+                seen_var[var] = true;
+                breadth.push_back(var);
+            }
+        };
+        std::size_t next = 0;
+        const auto expand = [&](int component_seed) {
+            visit(component_seed);
+            while (next < breadth.size()) {
+                const auto var = breadth[next++];
+                for (const auto index : incident[var]) {
+                    if (seen_row[index]) continue;
+                    seen_row[index] = true;
+                    for (const auto literal : source[index].literals) visit(std::abs(literal));
+                }
+            }
+        };
+        expand(seed);
+        for (const int component_seed : source_order) expand(component_seed);
+        consider(breadth);
+        std::ranges::reverse(breadth);
+        consider(breadth);
+    }
+    stats.frontier_reordered += !selected.empty();
+    stats.frontier_estimated_width = std::max(stats.frontier_estimated_width, best.width);
+    if (admissible(best)) stats.frontier_estimated_states += best.states;
+    stats.frontier_checker_estimate += best.checker_work;
+    stats.frontier_order_us += std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+    if (!admissible(best)) return std::nullopt;
+    return selected;
+}
+
+Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::size_t& work, Stats& stats,
+                    std::span<const int> order = {}) {
     if (variables > 8192 || source.size() > 50'000 || work == 0) {
         return {};
     }
-    constexpr std::size_t maximum_width = 12;
     constexpr auto absent = std::numeric_limits<std::uint16_t>::max();
     std::vector<std::vector<const SourceRow*>> ending(variables + 1);
     std::vector<int> last(variables + 1);
+    const auto position = order.empty() ? std::vector<int>{} : frontier_positions(variables, order);
+    const auto rank = [&](int lit) { return position.empty() ? std::abs(lit) : position[std::abs(lit)]; };
     for (const auto& row : source) {
         if (row.literals.empty()) {
             return {20, Kind::frontier, {}, 0};
         }
         std::size_t bound = row.literals.size();
-        if (bound > 2 * (maximum_width + 1) || bound > work) {
+        if (bound > 2 * (frontier_max_width + 1) || bound > work) {
             ++stats.frontier_budget_stops;
             return {};
         }
         work -= bound;
         int end = 0;
         for (const int lit : row.literals) {
-            end = std::max(end, std::abs(lit));
+            end = std::max(end, rank(lit));
         }
         ending[end].push_back(&row);
         for (const int lit : row.literals) {
-            auto& seen = last[std::abs(lit)];
+            auto& seen = last[rank(lit)];
             seen = std::max(seen, end);
         }
     }
@@ -385,7 +549,7 @@ Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::si
         }
         const auto& previous = routes[var - 1];
         const std::size_t cost = 2 * previous.size() * (1 + keep.size() + ending[var].size());
-        if (keep.size() > maximum_width || cost > work) {
+        if (keep.size() > frontier_max_width || cost > work) {
             ++stats.frontier_budget_stops;
             return {};
         }
@@ -397,7 +561,7 @@ Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::si
             Test next;
             next.parity = row->parity;
             for (const int lit : row->literals) {
-                const auto pos = std::ranges::lower_bound(live, std::abs(lit)) - live.begin();
+                const auto pos = std::ranges::lower_bound(live, rank(lit)) - live.begin();
                 const auto mask = 1U << pos;
                 if (next.parity) {
                     next.positive ^= mask;
@@ -441,7 +605,7 @@ Attempt frontier_dp(const std::vector<SourceRow>& source, int variables, std::si
     unsigned index = 0;
     for (int var = variables; var > 0; --var) {
         const auto choice = routes[var][index];
-        model[var] = choice & 1 ? 1 : -1;
+        model[order.empty() ? var : order[var - 1]] = choice & 1 ? 1 : -1;
         index = choice >> 1;
     }
     return {10, Kind::frontier, std::move(model), 0};
@@ -501,7 +665,8 @@ Attempt bdd(const std::vector<SourceRow>& source, int variables,
     return {10, Kind::bdd, std::move(value)};
 }
 
-Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, std::size_t& width_work, Stats& stats) {
+Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, std::size_t& width_work,
+                    std::size_t& ordering_work, Stats& stats) {
     const auto source = rows(formula);
     auto result = two_sat(source, formula.variables);
     if (!result.status) {
@@ -510,10 +675,20 @@ Attempt specialized(const Cnf& formula, Mode mode, std::size_t& visits, std::siz
     if (!result.status) {
         result = affine(source, formula.variables);
     }
-    if (!result.status && mode == Mode::frontier) {
-        result = frontier_dp(source, formula.variables, width_work, stats);
+    const bool frontier = mode == Mode::frontier || mode == Mode::frontier_ordered;
+    if (!result.status && frontier) {
+        std::optional<std::vector<int>> order{std::in_place};
+        if (mode == Mode::frontier_ordered) {
+            order = choose_frontier_order(source, formula.variables, width_work, ordering_work, stats);
+        }
+        if (order) {
+            result = frontier_dp(source, formula.variables, width_work, stats, *order);
+            if (result.status == 20) result.frontier_order = std::move(*order);
+        } else {
+            ++stats.frontier_preflight_stops;
+        }
     }
-    if (!result.status && (mode == Mode::symbolic || mode == Mode::frontier)) {
+    if (!result.status && (mode == Mode::symbolic || frontier)) {
         result = bdd(source, formula.variables, visits, stats);
     }
     if (result.status == 10 && evaluate(source, result.values) != State::satisfied) {
@@ -1217,6 +1392,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     std::unique_ptr<Temporary> temp;
     std::size_t remaining_bdd = 240'000;
     std::size_t remaining_frontier = 2'000'000;
+    std::size_t remaining_ordering = 1'000'000;
     for (const auto& indices : groups) {
         const auto part = compact(source, indices);
         auto key = cache ? ModelCache::key(part.formula) : std::string{};
@@ -1224,7 +1400,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
         stats.cache_hits += hit != nullptr;
         stats.cache_misses += !hit && !key.empty();
         auto attempt = hit ? Attempt{10, Kind::none, *hit}
-                           : specialized(part.formula, mode, remaining_bdd, remaining_frontier, stats);
+                           : specialized(part.formula, mode, remaining_bdd, remaining_frontier, remaining_ordering, stats);
         const bool direct_proof = attempt.kind == Kind::two_sat || attempt.kind == Kind::horn ||
             attempt.kind == Kind::frontier;
         if (!attempt.status && groups.size() == 1) {
@@ -1272,7 +1448,14 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
             std::ofstream out(temp->path);
             out.exceptions(std::ios::badbit | std::ios::failbit);
             if (attempt.kind == Kind::frontier) {
-                out << "hybrid-frontier 1 " << input_digest(serialize(part.formula)) << '\n';
+                const bool ordered = !attempt.frontier_order.empty();
+                out << "hybrid-frontier " << (ordered ? 2 : 1) << ' '
+                    << input_digest(serialize(part.formula)) << '\n';
+                if (ordered) {
+                    out << "order " << attempt.frontier_order.size();
+                    for (const int var : attempt.frontier_order) out << ' ' << var;
+                    out << '\n';
+                }
             } else {
                 if (attempt.rup_unit) {
                     out << attempt.rup_unit << " 0\n";
@@ -1319,6 +1502,13 @@ void log(std::ostream& out, const Stats& s) {
         << " cache_hits=" << s.cache_hits << " cache_misses=" << s.cache_misses << " cache_entries=" << s.cache_entries
         << " frontier=" << s.frontier << " frontier_width=" << s.frontier_width
         << " frontier_states=" << s.frontier_states << " frontier_budget_stops=" << s.frontier_budget_stops
+        << " frontier_preflight_stops=" << s.frontier_preflight_stops
+        << " frontier_orders=" << s.frontier_orders << " frontier_reordered=" << s.frontier_reordered
+        << " frontier_numeric_width=" << s.frontier_numeric_width
+        << " frontier_estimated_width=" << s.frontier_estimated_width
+        << " frontier_estimated_states=" << s.frontier_estimated_states
+        << " frontier_checker_estimate=" << s.frontier_checker_estimate
+        << " frontier_order_us=" << s.frontier_order_us
         << " symmetry_candidates=" << s.symmetry_candidates << " symmetry_pairs=" << s.symmetry_pairs
         << " abstraction_rounds=" << s.abstraction_rounds << " abstraction_rows=" << s.abstraction_rows
         << " refinement_rows=" << s.refinement_rows << " abstraction_fallbacks=" << s.abstraction_fallbacks

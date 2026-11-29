@@ -7,7 +7,7 @@
 
 namespace decomposition {
 
-enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes };
+enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes, frontier_ordered };
 
 struct Stats {
     std::size_t parts = 0;
@@ -29,6 +29,14 @@ struct Stats {
     std::size_t frontier_width = 0;
     std::size_t frontier_states = 0;
     std::size_t frontier_budget_stops = 0;
+    std::size_t frontier_preflight_stops = 0;
+    std::size_t frontier_orders = 0;
+    std::size_t frontier_reordered = 0;
+    std::size_t frontier_numeric_width = 0;
+    std::size_t frontier_estimated_width = 0;
+    std::size_t frontier_estimated_states = 0;
+    std::size_t frontier_checker_estimate = 0;
+    std::size_t frontier_order_us = 0;
     std::size_t symmetry_candidates = 0;
     std::size_t symmetry_pairs = 0;
     std::size_t abstraction_rounds = 0;
