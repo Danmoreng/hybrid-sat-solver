@@ -1,0 +1,34 @@
+[
+  {
+    "id": "renamed-720",
+    "stages": 720,
+    "seed": 730921,
+    "file": "renamed-720.cnf",
+    "native": false,
+    "sha256": "cffee24c62e3b0d8a2a8666cb6bbae7bee9e6439fdec6eb5d8ce4570dc2f5aae"
+  },
+  {
+    "id": "renamed-720",
+    "stages": 720,
+    "seed": 730921,
+    "file": "renamed-720.xnf",
+    "native": true,
+    "sha256": "e4c3edc058b0e015991128d0671e0a3a5a9d31e1884e7e3a8753d10b0d210fbe"
+  },
+  {
+    "id": "renamed-1120",
+    "stages": 1120,
+    "seed": 730927,
+    "file": "renamed-1120.cnf",
+    "native": false,
+    "sha256": "4fc066adcab9532a24e7f0e00d3f4918f88a03c071ab580aee3150c17778b038"
+  },
+  {
+    "id": "renamed-1120",
+    "stages": 1120,
+    "seed": 730927,
+    "file": "renamed-1120.xnf",
+    "native": true,
+    "sha256": "e5408fa12dac1b0f0381592629c49f6b5fe12fa5885b2b67690146886b874362"
+  }
+]

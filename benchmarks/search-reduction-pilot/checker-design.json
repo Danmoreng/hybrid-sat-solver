@@ -1,0 +1,16 @@
+{
+  "source_rows": [
+    {"id": "renamed-720", "stages": 720, "seed": 730921},
+    {"id": "renamed-1120", "stages": 1120, "seed": 730927}
+  ],
+  "representations": ["cnf", "native"],
+  "expected": "UNSAT",
+  "repetitions": 5,
+  "cpu": 5,
+  "smt_sibling": 11,
+  "solver_wall_seconds": 2,
+  "checker_wall_seconds": 180,
+  "memory_bytes": 8589934592,
+  "file_bytes": 1073741824,
+  "variants": ["numeric", "ordered-reference-checker", "ordered-packed-checker"]
+}

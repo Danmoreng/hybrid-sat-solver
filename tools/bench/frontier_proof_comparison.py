@@ -35,7 +35,7 @@ def prepare(output, design):
     if lock.exists():
         need(json.loads(lock.read_text()) == cases, "case lock changed")
     else:
-        dump(lock, cases)
+        lock.write_text(json.dumps(cases, indent=2) + "\n")
     return cases
 
 

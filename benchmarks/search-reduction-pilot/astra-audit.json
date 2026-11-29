@@ -1,0 +1,6 @@
+{
+  "public_solves": 128,
+  "rank_rows": 96,
+  "verified_interval_fields": 664,
+  "sustained_cnf32_ascending_million_assignments_s": 39.58868833756973
+}

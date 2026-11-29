@@ -1,0 +1,34 @@
+{
+  "cases_sha256": "c26c0b9e1df9c81becacdb0dbb1b32a44091004c73692d0243ee6a2eecd04b73",
+  "design_sha256": "4832a2fff7bc7f9cb8e48bc9f9116a5ad378703f878184e78e78e2592a12dff5",
+  "environment": {
+    "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+    "frequency_governor": "powersave",
+    "isolation": "process group, affinity, per-process RLIMIT_AS/CPU/FSIZE, pidfd wall timeout",
+    "kernel": "Linux-7.2.9-1-MANJARO-x86_64-with-glibc2.44",
+    "python": "3.14.7 (main, Aug 10 2026, 07:46:56) [GCC 16.1.1 20260728]",
+    "resource_metrics": "Linux wait4 for solver/checker leader, includes children reaped by the leader",
+    "selected_core_id": "5",
+    "selected_cpu": 5,
+    "sibling_exclusive": false,
+    "smt_siblings": "5,11"
+  },
+  "flags": [
+    "--counting=off",
+    "--timing",
+    "--xor=off",
+    "--proof-format=auto-binary",
+    "--cdcl-chrono=off"
+  ],
+  "limits": {
+    "checker_wall_seconds": 180,
+    "cpu": 5,
+    "extended_checker": true,
+    "file_bytes": 1073741824,
+    "memory_bytes": 8589934592,
+    "solver_wall_seconds": 2
+  },
+  "packed_checker_sha256": "ea0d3182cbece3b4836407b2cdf2395d3a9955037c839a9ce1bbe4d49114e6d0",
+  "reference_checker_sha256": "11b63d6474c9dcdb474ae481ad6e5fc6d420129e7c2668f5e10c391551a3e981",
+  "solver_sha256": "e84b62af5940dbb6d6710e4df9c0516e6a0f14df2a69a612992fb5bd216c0af6"
+}
