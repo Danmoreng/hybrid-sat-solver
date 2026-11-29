@@ -1,0 +1,75 @@
+{
+  "reference_commit": "aa47271",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.2,
+  "general_par2_loss_ceiling": 0.05,
+  "control_manifest": "cube-and-conquer.json",
+  "control_cases": [
+    "cube-two-switch-42-late-sat",
+    "cube-pigeon-control"
+  ],
+  "fresh_cases": [
+    {
+      "name": "nested-gates-unsat",
+      "kind": "nested-guards",
+      "size": 8,
+      "seed": 13681,
+      "expected": "UNSAT",
+      "sat_leaf": -1
+    },
+    {
+      "name": "nested-gates-late-sat",
+      "kind": "nested-guards",
+      "size": 10,
+      "seed": 13687,
+      "expected": "SAT",
+      "sat_leaf": 3
+    },
+    {
+      "name": "nested-gates-early-sat",
+      "kind": "nested-guards",
+      "size": 12,
+      "seed": 13709,
+      "expected": "SAT",
+      "sat_leaf": 0
+    },
+    {
+      "name": "cube-small-scoped",
+      "kind": "cube-guarded",
+      "vertices": 24,
+      "seed": 13721,
+      "sat_cube": 3,
+      "expected": "SAT"
+    },
+    {
+      "name": "cube-small-unsat",
+      "kind": "cube-guarded",
+      "vertices": 24,
+      "seed": 13727,
+      "sat_cube": -1,
+      "expected": "UNSAT"
+    }
+  ],
+  "policy": [
+    "--xor=off",
+    "--proof-format=auto-binary",
+    "--counting=off",
+    "--timing"
+  ],
+  "comparison": [
+    "--decompose=cubes",
+    "--decompose=adaptive-cubes",
+    "--decompose=cubes-incremental"
+  ],
+  "comparison_labels": [
+    "certified-cold",
+    "adaptive",
+    "persistent-fixed"
+  ]
+}

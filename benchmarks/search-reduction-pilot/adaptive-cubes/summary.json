@@ -1,0 +1,226 @@
+[
+  {
+    "case": "cube-pigeon-control",
+    "checked_par2_median_s": 0.10545149399968068,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "cube-pigeon-control",
+    "checked_par2_median_s": 0.10551830299982612,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "cube-pigeon-control",
+    "checked_par2_median_s": 0.10556428400013829,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "cube-pigeon-control",
+    "checked_par2_median_s": 0.10503829500021311,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-scoped",
+    "checked_par2_median_s": 0.03191614199977266,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-scoped",
+    "checked_par2_median_s": 0.036780732000352145,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-scoped",
+    "checked_par2_median_s": 0.03656346199977634,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-scoped",
+    "checked_par2_median_s": 0.036564001999977336,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-unsat",
+    "checked_par2_median_s": 0.07819578100043145,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-unsat",
+    "checked_par2_median_s": 0.1770653690000472,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-unsat",
+    "checked_par2_median_s": 0.18063527200001772,
+    "constructions": 5,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "cube-small-unsat",
+    "checked_par2_median_s": 0.17628603100001783,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "cube-two-switch-42-late-sat",
+    "checked_par2_median_s": 0.03256688900046356,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "cube-two-switch-42-late-sat",
+    "checked_par2_median_s": 0.0626822440003707,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "cube-two-switch-42-late-sat",
+    "checked_par2_median_s": 0.060031162000086624,
+    "constructions": 2,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "cube-two-switch-42-late-sat",
+    "checked_par2_median_s": 0.061410969000007753,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-early-sat",
+    "checked_par2_median_s": 0.03111561299965615,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-early-sat",
+    "checked_par2_median_s": 0.0312594629999694,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-early-sat",
+    "checked_par2_median_s": 0.031211362999783887,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-early-sat",
+    "checked_par2_median_s": 0.03164843300010034,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-late-sat",
+    "checked_par2_median_s": 0.031178834000002098,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-late-sat",
+    "checked_par2_median_s": 0.03162733199997092,
+    "constructions": 2,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-late-sat",
+    "checked_par2_median_s": 0.03133230299999923,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-late-sat",
+    "checked_par2_median_s": 0.03144114300039291,
+    "constructions": 2,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-unsat",
+    "checked_par2_median_s": 0.13784255500058862,
+    "constructions": 3,
+    "trials": 3,
+    "variant": "adaptive",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-unsat",
+    "checked_par2_median_s": 0.16952510700002676,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "certified-cold",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-unsat",
+    "checked_par2_median_s": 0.16967786699979115,
+    "constructions": 5,
+    "trials": 3,
+    "variant": "persistent-fixed",
+    "verified": 3
+  },
+  {
+    "case": "nested-gates-unsat",
+    "checked_par2_median_s": 0.16853608800010988,
+    "constructions": 4,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  }
+]

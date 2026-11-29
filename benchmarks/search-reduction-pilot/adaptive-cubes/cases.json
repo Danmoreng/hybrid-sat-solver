@@ -1,0 +1,72 @@
+[
+  {
+    "clauses": 96,
+    "expected": "UNSAT",
+    "family": "nested-guards",
+    "file": "nested-gates-unsat.cnf",
+    "input_sha256": "0e263369cfe8f1dbe8614a4882c5a29bc953ea284daab4d2694935fc1216730b",
+    "name": "nested-gates-unsat",
+    "split": "confirmation",
+    "variables": 11
+  },
+  {
+    "clauses": 110,
+    "expected": "SAT",
+    "family": "nested-guards",
+    "file": "nested-gates-late-sat.cnf",
+    "input_sha256": "5a735989dc92f3234bb1c32b2efd7e54013fdd851f4c56d612345810b78777ae",
+    "name": "nested-gates-late-sat",
+    "split": "confirmation",
+    "variables": 11
+  },
+  {
+    "clauses": 132,
+    "expected": "SAT",
+    "family": "nested-guards",
+    "file": "nested-gates-early-sat.cnf",
+    "input_sha256": "c3636287406bdca2ac04be45faad542b6c85a73e1e43bd4209d76a870604bb8d",
+    "name": "nested-gates-early-sat",
+    "split": "confirmation",
+    "variables": 11
+  },
+  {
+    "clauses": 384,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "cube-small-scoped.cnf",
+    "input_sha256": "bf956aae0416f1f09a837482b735f0116819bced4705f419c8c3afa0215d0fc4",
+    "name": "cube-small-scoped",
+    "split": "confirmation",
+    "variables": 146
+  },
+  {
+    "clauses": 384,
+    "expected": "UNSAT",
+    "family": "cube-guarded",
+    "file": "cube-small-unsat.cnf",
+    "input_sha256": "2f840f2503bd62eef977d4e57491a008873c6917151573dbfdaaef0395dc65d7",
+    "name": "cube-small-unsat",
+    "split": "confirmation",
+    "variables": 146
+  },
+  {
+    "clauses": 672,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "cube-two-switch-42-late-sat.cnf",
+    "input_sha256": "168543c3ccdfedf76462e78c3b7f770dbf6b674bcf5417692786edb90e0de66f",
+    "name": "cube-two-switch-42-late-sat",
+    "split": "regression",
+    "variables": 254
+  },
+  {
+    "clauses": 204,
+    "expected": "UNSAT",
+    "family": "pigeonhole",
+    "file": "cube-pigeon-control.cnf",
+    "input_sha256": "9d3cf44ea2c5ff0475e8ace839471cd56afbe7f08c421d4a9539c0e32ac8cc1e",
+    "name": "cube-pigeon-control",
+    "split": "regression",
+    "variables": 56
+  }
+]
