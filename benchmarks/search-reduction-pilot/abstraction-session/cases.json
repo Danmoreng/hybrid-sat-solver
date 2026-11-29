@@ -1,0 +1,132 @@
+[
+  {
+    "clauses": 8010,
+    "expected": "SAT",
+    "family": "refine-sat",
+    "file": "refine-sat-r1.cnf",
+    "input_sha256": "f57268d7b3c67a14c7b7ab3c331cf8cf24db4adfb7afd50614a21d44ef757a5c",
+    "name": "refine-sat-r1",
+    "split": "confirmation",
+    "variables": 5500
+  },
+  {
+    "clauses": 10510,
+    "expected": "SAT",
+    "family": "refine-sat",
+    "file": "refine-sat-r2.cnf",
+    "input_sha256": "5a5d5a3e1f186642d03bf2b33a51d53b46b1ec4d41efe851740fa800e49f2cff",
+    "name": "refine-sat-r2",
+    "split": "confirmation",
+    "variables": 7200
+  },
+  {
+    "clauses": 8010,
+    "expected": "UNSAT",
+    "family": "refine-unsat",
+    "file": "refine-unsat-r1.cnf",
+    "input_sha256": "5af968d00729199e130673975e6ee645c0a2e37ff1655bee33b8b02daf1962d8",
+    "name": "refine-unsat-r1",
+    "split": "confirmation",
+    "variables": 5500
+  },
+  {
+    "clauses": 10510,
+    "expected": "UNSAT",
+    "family": "refine-unsat",
+    "file": "refine-unsat-r2.cnf",
+    "input_sha256": "ee015c14f45f38bdb73a44770ddecdec67ebb1f21d8ecbf5c2924b41d2d41b88",
+    "name": "refine-unsat-r2",
+    "split": "confirmation",
+    "variables": 7200
+  },
+  {
+    "clauses": 3242,
+    "expected": "SAT",
+    "family": "many",
+    "file": "refine-fallback.cnf",
+    "input_sha256": "8486458310549b61af4c86e1eb9531a5b77ef0ae69848d785fabfa0a8ee029cb",
+    "name": "refine-fallback",
+    "split": "confirmation",
+    "variables": 8100
+  },
+  {
+    "clauses": 8002,
+    "expected": "SAT",
+    "family": "first",
+    "file": "easy-sat.cnf",
+    "input_sha256": "9b8477e9d37f316232533eadfa2a3dce3da66695dbbd9f2d488c941b523c2298",
+    "name": "easy-sat",
+    "split": "confirmation",
+    "variables": 5500
+  },
+  {
+    "clauses": 8133,
+    "expected": "UNSAT",
+    "family": "php6",
+    "file": "direct-refutation.cnf",
+    "input_sha256": "3db17301345d6b96d24c1845f2e3cb763c9c2de9ed8597c2f3ea2add78760fe4",
+    "name": "direct-refutation",
+    "split": "confirmation",
+    "variables": 5500
+  },
+  {
+    "clauses": 2220,
+    "expected": "SAT",
+    "family": "retained-base",
+    "file": "retained-base-180.cnf",
+    "input_sha256": "62e87d1b7ee6c594b0c092b07b7a94eca0228ba7324783f1694acfb48a128bd1",
+    "name": "retained-base-180",
+    "split": "confirmation",
+    "variables": 180
+  },
+  {
+    "clauses": 3124,
+    "expected": "SAT",
+    "family": "retained-base",
+    "file": "retained-base-256.cnf",
+    "input_sha256": "ed53b92de5c0506d207796a338e365dee6c6318e502da5822e597401e1e08726",
+    "name": "retained-base-256",
+    "split": "confirmation",
+    "variables": 256
+  },
+  {
+    "clauses": 4340,
+    "expected": "SAT",
+    "family": "retained-base",
+    "file": "retained-base-360.cnf",
+    "input_sha256": "bdd2a0902abbe5ba1201e6c39a38d687da6c32191e545bf482613c54367b6b2e",
+    "name": "retained-base-360",
+    "split": "confirmation",
+    "variables": 360
+  },
+  {
+    "clauses": 8010,
+    "expected": "SAT",
+    "family": "refine-sat",
+    "file": "abstraction-refine-sat.cnf",
+    "input_sha256": "5eb17ffefa412cec2df967ad4b03d24a6a760148b15ced259744ce566de451bb",
+    "name": "abstraction-refine-sat",
+    "split": "regression",
+    "variables": 5500
+  },
+  {
+    "clauses": 8010,
+    "expected": "UNSAT",
+    "family": "refine-unsat",
+    "file": "abstraction-refine-unsat.cnf",
+    "input_sha256": "dac3fa02d260443c18851a57ffe62b0912f59b0e7c1829dbeed737f87a705d0c",
+    "name": "abstraction-refine-unsat",
+    "split": "regression",
+    "variables": 5500
+  },
+  {
+    "clauses": 490,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "abstraction-no-gate.cnf",
+    "input_sha256": "1167155efc7cee30613a20cbc4557167b54bb0cbba8ce504ba55526c2f992f5f",
+    "name": "abstraction-no-gate",
+    "split": "regression",
+    "variables": 140
+  }
+]

@@ -1,0 +1,110 @@
+{
+  "reference_commit": "e84d8cd",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 5,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1073741824,
+  "target_checked_gain": 0.2,
+  "general_par2_loss_ceiling": 0.05,
+  "fresh_cases": [
+    {
+      "name": "refine-sat-r1",
+      "variables": 5500,
+      "noise": 8000,
+      "core": "refine-sat",
+      "seed": 619831,
+      "expected": "SAT"
+    },
+    {
+      "name": "refine-sat-r2",
+      "variables": 7200,
+      "noise": 10500,
+      "core": "refine-sat",
+      "seed": 619837,
+      "expected": "SAT"
+    },
+    {
+      "name": "refine-unsat-r1",
+      "variables": 5500,
+      "noise": 8000,
+      "core": "refine-unsat",
+      "seed": 619853,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "refine-unsat-r2",
+      "variables": 7200,
+      "noise": 10500,
+      "core": "refine-unsat",
+      "seed": 619867,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "refine-fallback",
+      "variables": 8100,
+      "noise": 2600,
+      "core": "many",
+      "seed": 619879,
+      "expected": "SAT"
+    },
+    {
+      "name": "easy-sat",
+      "variables": 5500,
+      "noise": 8000,
+      "core": "first",
+      "seed": 619891,
+      "expected": "SAT"
+    },
+    {
+      "name": "direct-refutation",
+      "variables": 5500,
+      "noise": 8000,
+      "core": "php6",
+      "seed": 619913,
+      "expected": "UNSAT"
+    },
+    {
+      "name": "retained-base-180",
+      "core": "retained-base",
+      "variables": 180,
+      "noise": 1500,
+      "seed": 620291,
+      "expected": "SAT"
+    },
+    {
+      "name": "retained-base-256",
+      "core": "retained-base",
+      "variables": 256,
+      "noise": 2100,
+      "seed": 620293,
+      "expected": "SAT"
+    },
+    {
+      "name": "retained-base-360",
+      "core": "retained-base",
+      "variables": 360,
+      "noise": 2900,
+      "seed": 620297,
+      "expected": "SAT"
+    }
+  ],
+  "control_cases": [
+    "abstraction-refine-sat",
+    "abstraction-refine-unsat",
+    "abstraction-no-gate"
+  ],
+  "policy": [
+    "--xor=off",
+    "--proof-format=auto-binary",
+    "--counting=off",
+    "--timing"
+  ],
+  "comparison": [
+    "--decompose=abstraction",
+    "--decompose=abstraction-incremental",
+    "--decompose=abstraction-rebuild"
+  ]
+}
