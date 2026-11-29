@@ -1,0 +1,109 @@
+[
+  {
+    "clauses": 176,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "planted-mixed-80-nullity8.xnf",
+    "input_sha256": "3196afcb8fcfa9a6a8c63673edec729affe71f89ea7ed1c11c5c95bf121f0910",
+    "name": "planted-mixed-80-nullity8",
+    "native": true,
+    "split": "confirmation",
+    "variables": 80
+  },
+  {
+    "clauses": 170,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "planted-mixed-110-nullity12.xnf",
+    "input_sha256": "b77762203ce0f17149791fc4c3d1bc160faa969586b2cf800480f95cb9273344",
+    "name": "planted-mixed-110-nullity12",
+    "native": true,
+    "split": "confirmation",
+    "variables": 110
+  },
+  {
+    "clauses": 150,
+    "expected": "SAT",
+    "family": "affine-system",
+    "file": "mixed-wider-90-nullity18.xnf",
+    "input_sha256": "6d5e662640cb10f8e521212806700e5f3d02d281c30b668c59b56d71e362fb76",
+    "name": "mixed-wider-90-nullity18",
+    "native": true,
+    "split": "confirmation",
+    "variables": 90
+  },
+  {
+    "clauses": 161,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "mixed-domain-exhausted.xnf",
+    "input_sha256": "ae5b7ca2685c4f157690ed7062053aa97f28f45f1217ed347d932ec255c09da5",
+    "name": "mixed-domain-exhausted",
+    "native": true,
+    "split": "confirmation",
+    "variables": 54
+  },
+  {
+    "clauses": 78,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "mixed-affine-contradiction.xnf",
+    "input_sha256": "b160bdd32192359433974fa97726d453249c5f17b9079a308f8237cecb1a42da",
+    "name": "mixed-affine-contradiction",
+    "native": true,
+    "split": "confirmation",
+    "variables": 85
+  },
+  {
+    "clauses": 37,
+    "expected": "SAT",
+    "family": "native-ripple",
+    "file": "native-ripple-5-restricted.xnf",
+    "input_sha256": "7cec8bcd7de82fed0cdb65d67cbaa355b90c92c1b68693f49e0db24aafa87631",
+    "name": "native-ripple-5-restricted",
+    "native": true,
+    "split": "confirmation",
+    "variables": 21
+  },
+  {
+    "clauses": 44,
+    "expected": "SAT",
+    "family": "native-ripple",
+    "file": "native-ripple-6-unrestricted.xnf",
+    "input_sha256": "d68f53d018ebbbe31ff116b321de443de31ce967e05a1293e60e6825a7e82de9",
+    "name": "native-ripple-6-unrestricted",
+    "native": true,
+    "split": "confirmation",
+    "variables": 25
+  },
+  {
+    "clauses": 277592,
+    "expected": "SAT",
+    "family": "external-cnf",
+    "file": "sha256_64r_k08.cnf",
+    "input_sha256": "f553c10cce739803fc3bceccaa00f22128b45f4b48bbc087d46c5aacf3af8ed3",
+    "name": "sha256-64r-k08-control",
+    "split": "regression",
+    "variables": 43388
+  },
+  {
+    "clauses": 279070,
+    "expected": "SAT",
+    "family": "external-cnf",
+    "file": "sha256_64r_k12.cnf",
+    "input_sha256": "23e73f13b721b03d9a791c45948f26e5b792e99b077790201da9d5c71a6a7fcd",
+    "name": "sha256-64r-k12-control",
+    "split": "regression",
+    "variables": 43603
+  },
+  {
+    "clauses": 490,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "abstraction-no-gate.cnf",
+    "input_sha256": "1167155efc7cee30613a20cbc4557167b54bb0cbba8ce504ba55526c2f992f5f",
+    "name": "abstraction-no-gate",
+    "split": "regression",
+    "variables": 140
+  }
+]

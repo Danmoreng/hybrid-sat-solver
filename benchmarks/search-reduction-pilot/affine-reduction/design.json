@@ -1,0 +1,27 @@
+{
+  "reference_commit": "7830bec",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "control_cases": ["abstraction-no-gate"],
+  "fresh_cases": [
+    {"name":"planted-mixed-80-nullity8","kind":"affine-system","variables":80,"free":8,"seed":36841,"native":true,"mixed_clauses":176,"expected":"SAT"},
+    {"name":"planted-mixed-110-nullity12","kind":"affine-system","variables":110,"free":12,"seed":36857,"native":true,"mixed_clauses":170,"expected":"SAT"},
+    {"name":"mixed-wider-90-nullity18","kind":"affine-system","variables":90,"free":18,"seed":36871,"native":true,"mixed_clauses":150,"expected":"SAT"},
+    {"name":"mixed-domain-exhausted","kind":"affine-system","variables":54,"free":7,"seed":36877,"native":true,"mixed_clauses":33,"block_projection":true,"expected":"UNSAT"},
+    {"name":"mixed-affine-contradiction","kind":"affine-system","variables":85,"free":11,"seed":36913,"native":true,"mixed_clauses":78,"expected":"UNSAT"},
+    {"name":"native-ripple-5-restricted","kind":"native-ripple","width":5,"left":19,"right":12,"input_relations":3,"native":true,"expected":"SAT"},
+    {"name":"native-ripple-6-unrestricted","kind":"native-ripple","width":6,"left":37,"right":49,"input_relations":0,"native":true,"expected":"SAT"},
+    {"name":"sha256-64r-k08-control","kind":"external-cnf","source_file":"sha256_64r_k08.cnf","sha256":"f553c10cce739803fc3bceccaa00f22128b45f4b48bbc087d46c5aacf3af8ed3","expected":"SAT"},
+    {"name":"sha256-64r-k12-control","kind":"external-cnf","source_file":"sha256_64r_k12.cnf","sha256":"23e73f13b721b03d9a791c45948f26e5b792e99b077790201da9d5c71a6a7fcd","expected":"SAT"}
+  ],
+  "policy": ["--xor=off", "--proof-format=auto-binary", "--counting=off", "--cnf-circuit=large", "--timing"],
+  "comparison": ["--affine=off", "--affine-reduce=sparse", "--affine-reduce=packed"],
+  "comparison_labels": ["flat","sparse-projection","packed-projection"]
+}
