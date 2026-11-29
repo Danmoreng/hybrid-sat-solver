@@ -83,6 +83,7 @@ constexpr auto usage =
     "XOR extraction index: --xor-extract=tree|flat\n"
     "Degree-two XOR components: --xor-graph=off|degree-two\n"
     "Fully affine DIMACS: --affine=off|sparse|packed [--affine-decision=sparse|packed]\n"
+    "Mixed native CNF-XOR witness search: --affine-reduce=sparse|packed\n"
     "Circuit artifacts: --emit-view FILE --emit-cnf FILE --emit-aig FILE [--compile-only]\n";
 
 parity::Mode parse_mode(std::string_view mode) {
@@ -237,6 +238,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         auto pb_method = pb::Method::off;
         bool explicit_xor = false, explicit_decomposition = false;
         bool explicit_recovery = false, explicit_sharing = false, explicit_graph = false, explicit_affine = false;
+        bool affine_reduce = false;
         auto card_method = cardinality::Encoding::sequential;
         anf::Method anf_method = anf::Method::off;
         std::string_view proof_format;
@@ -488,12 +490,14 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                 options.extract_index = value == "flat" ? parity::ExtractIndex::flat : parity::ExtractIndex::tree;
             } else if (token == "--xor-split=root") {
                 options.split_xor_root = true;
-            } else if (token.starts_with("--affine=") || token.starts_with("--affine-decision=")) {
+            } else if (token.starts_with("--affine=") || token.starts_with("--affine-decision=") ||
+                       token.starts_with("--affine-reduce=")) {
                 options.affine_decision = token.starts_with("--affine-decision=");
+                affine_reduce = token.starts_with("--affine-reduce=");
                 explicit_affine = true;
                 constexpr std::array modes{"off", "sparse", "packed"};
                 const auto match = std::ranges::find(modes, token.substr(token.find('=') + 1));
-                if (match == modes.end() || (options.affine_decision && match == modes.begin())) {
+                if (match == modes.end() || ((options.affine_decision || affine_reduce) && match == modes.begin())) {
                     throw std::runtime_error("unknown affine kernel");
                 }
                 options.affine = static_cast<parity::AffineMode>(match - modes.begin());
@@ -652,10 +656,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
         if (circuit_input.auto_mode && !aiger) {
             throw std::runtime_error("--copt=auto requires AIGER input");
         }
-        if (options.affine_decision && (circuit_input.enabled || native_anf || native_card || native_pb ||
+        if ((options.affine_decision || affine_reduce) && (circuit_input.enabled || native_anf || native_card || native_pb ||
             native_xnf || decompose != decomposition::Mode::off ||
             share != GateSharing::off || input_cubes || selection || frobenius != policy::FrobeniusMode::off)) {
-            throw std::runtime_error("--affine-decision requires a direct DIMACS or native CNF-XOR query");
+            throw std::runtime_error("explicit affine experiments require direct DIMACS or native CNF-XOR");
         }
         const bool scoped_dimacs = options.native || (!circuit_input.enabled && !options.assumptions.empty());
         if (options.degree_two && !explicit_xor && !selection) {
@@ -1073,6 +1077,22 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                           << " cube_first=" << cube_inputs[0] << " cube_second=" << cube_inputs[1] << '\n';
             }
         }
+        if (affine_reduce) {
+            circuit::AffineSearchStats stats;
+            if (options.native) {
+                const auto begin = Clock::now();
+                witness = circuit::affine_witness(original, options.assumptions, options.affine, stats);
+                packed_seconds += std::chrono::duration<double>(Clock::now() - begin).count();
+                packed_attempted |= stats.assignments != 0;
+            } else {
+                options.affine = parity::AffineMode::off;
+            }
+            std::cerr << "c affine_reduction stop=" << static_cast<int>(stats.stop) << " rank=" << stats.rank
+                      << " coordinates=" << stats.coordinates << " domain=" << stats.domain
+                      << " assignments=" << stats.assignments << " nodes=" << stats.nodes
+                      << " parameterize_us=" << stats.parameterize_us << " rebuild_us=" << stats.rebuild_us
+                      << " enumerate_us=" << stats.enumerate_us << " reconstruct_us=" << stats.reconstruct_us << '\n';
+        }
         const auto counting_start = std::chrono::steady_clock::now();
         if (refuted_miter) {
             result.status = 20;
@@ -1207,7 +1227,6 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                       << " affine_status=" << stats.affine_status << " affine_stop=" << static_cast<int>(stats.affine_stop)
                       << " affine_nullity=" << stats.affine_nullity << " affine_provenance_work=" << stats.affine_provenance_work
                       << " affine_provenance_bytes=" << stats.affine_provenance_bytes
-                      << " affine_coordinates=" << stats.affine_coordinates << " affine_assignments=" << stats.affine_assignments
                       << '\n';
         }
         std::cout.flush();

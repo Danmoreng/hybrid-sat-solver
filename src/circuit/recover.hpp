@@ -5,7 +5,19 @@
 #include <string>
 #include <string_view>
 
+namespace parity { enum class AffineMode; }
+
 namespace circuit {
+enum class AffineSearchStop { hit, outside_scope, inconclusive, inconsistent, no_rank, coordinate_limit, work_limit, exhausted };
+struct AffineSearchStats {
+    AffineSearchStop stop = AffineSearchStop::outside_scope;
+    std::size_t rank = 0, coordinates = 0, domain = 0, assignments = 0, nodes = 0;
+    std::size_t parameterize_us = 0, rebuild_us = 0, enumerate_us = 0, reconstruct_us = 0;
+};
+
+std::optional<std::vector<int>> affine_witness(const Cnf& formula, std::span<const int> assumptions,
+                                               parity::AffineMode mode, AffineSearchStats& stats);
+
 enum class Recovery { off, word, wide, xor_gates, mux_gates, cone, large };
 enum class RecoveryIndex { separate, shared, keyed, keyed_shared, compact, compact_support };
 struct RecoveryPhases {

@@ -1209,6 +1209,91 @@ void rewrite_shared(const Cnf& input, SharedCnf& result, bool proof) {
 }
 }  // namespace
 
+std::optional<std::vector<int>> affine_witness(const Cnf& formula, std::span<const int> assumptions,
+                                               parity::AffineMode mode, AffineSearchStats& stats) {
+    using Clock = std::chrono::steady_clock;
+    using Stop = AffineSearchStop;
+    const auto micros = [](auto duration) { return std::chrono::duration_cast<std::chrono::microseconds>(duration).count(); };
+    const auto skip = [&](Stop stop) { stats.stop = stop; return std::nullopt; };
+    constexpr std::size_t max_terms = 4096;
+    if (formula.variables > 128 || formula.xors.empty() || formula.literals.empty() || assumptions.size() > 128 ||
+        formula.literals.size() > max_terms || formula.xors.size() > max_terms) return skip(Stop::outside_scope);
+    std::size_t terms = formula.literals.size();
+    for (const auto& row : formula.xors) terms += row.size();
+    if (terms > max_terms) return skip(Stop::outside_scope);
+
+    const auto start = Clock::now();
+    const auto native = parity::native_equations(formula);
+    auto rows = native;
+    bool mixed = false;
+    clauses(formula, [&](auto clause) {
+        if (clause.size() == 1) rows.push_back(parity::normalize(clause));
+        else mixed = true;
+    });
+    if (!mixed) return skip(Stop::outside_scope);
+    for (const int lit : assumptions) rows.push_back(parity::normalize(std::span(&lit, 1)));
+    parity::Stats work;
+    const auto affine = parity::affine_decide(formula.variables, rows, mode, work, false, true);
+    const auto parameterized = Clock::now();
+    stats.parameterize_us = micros(parameterized - start);
+    if (affine.status == 20) return skip(Stop::inconsistent);
+    if (affine.status != 10) return skip(Stop::inconclusive);
+    stats.rank = work.affine_rank;
+    if (!stats.rank) return skip(Stop::no_rank);
+    stats.coordinates = formula.variables - stats.rank;
+    if (stats.coordinates > 12) return skip(Stop::coordinate_limit);
+    stats.domain = std::size_t{1} << stats.coordinates;
+    if (stats.domain * (1 + stats.coordinates + work.affine_terms + formula.literals.size()) > 4'000'000) {
+        return skip(Stop::work_limit);
+    }
+
+    Recovered net{Graph(stats.coordinates), std::vector<Signal>(formula.variables + 1), {}, {}};
+    Signal next_input = 2;
+    for (int variable = 1; variable <= formula.variables; ++variable) {
+        const auto& pivot = affine.pivots[variable];
+        if (pivot.vars.empty()) {
+            net.variables[variable] = next_input;
+            next_input += 2;
+            continue;
+        }
+        Signal value = 0;
+        for (const int pin : std::span(pivot.vars).first(pivot.vars.size() - 1)) {
+            value = value ? net.graph.add(Op::parity, value, net.variables[pin]) : net.variables[pin];
+        }
+        net.variables[variable] = value ^ pivot.rhs;
+    }
+    Signal output = 1;
+    clauses(formula, [&](auto clause) {
+        Signal all_false = 1;
+        for (const int lit : clause) {
+            const Signal false_signal = net.variables[std::abs(lit)] ^ (lit > 0);
+            all_false = all_false == 1 ? false_signal : net.graph.add(Op::conjunction, all_false, false_signal);
+        }
+        output = output == 1 ? all_false ^ 1 : net.graph.add(Op::conjunction, output, all_false ^ 1);
+    });
+    net.graph.outputs.push_back(output);
+    const auto rebuilt = Clock::now();
+    stats.nodes = net.graph.nodes.size();
+    stats.rebuild_us = micros(rebuilt - parameterized);
+    PackedStats search;
+    const auto inputs = packed_witness(net.graph, {}, search, PackedLimit::larger, PackedKernel::wide);
+    const auto searched = Clock::now();
+    stats.enumerate_us = micros(searched - rebuilt);
+    stats.assignments = search.assignments;
+    if (!inputs) return skip(Stop::exhausted);
+    auto model = lift(formula, net, *inputs);
+    if (!model || !std::ranges::all_of(rows, [&](const auto& row) {
+            bool value = false;
+            for (const int pin : row.vars) value ^= (*model)[pin - 1] > 0;
+            return value == row.rhs;
+        })) {
+        throw std::logic_error("affine projection witness violates the original query");
+    }
+    stats.reconstruct_us = micros(Clock::now() - searched);
+    stats.stop = Stop::hit;
+    return model;
+}
+
 std::optional<std::vector<int>> recover_witness(const Cnf& formula, Recovery mode, RecoveryStats& stats,
                                                 std::vector<int>* phases, bool choose_cubes, bool adaptive_budget,
                                                 const PackedPolicy& policy, RecoveryIndex index) {

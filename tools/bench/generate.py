@@ -247,7 +247,7 @@ def affine_fixture(spec):
     for v in range(free + 1, n + 1):
         pins = [v, *rng.sample(range(1, v), min(2, v - 1))]
         equations.append((pins, sum(values[p] for p in pins) % 2))
-    if spec["expected"] == "UNSAT":
+    if spec["expected"] == "UNSAT" and not spec.get("block_projection"):
         support, rhs = set(), 1
         for pins, bit in rng.sample(equations, 7 if spec.get("native") else 2):
             support.symmetric_difference_update(pins)
@@ -265,6 +265,10 @@ def affine_fixture(spec):
     clauses = []
     if spec.get("mixed"):
         clauses.append([v if values[v] else -v for v in (1, 2, 3)])
+    clauses.extend(planted_clauses(rng, range(1, n + 1), values, spec.get("mixed_clauses", 0)))
+    if spec.get("block_projection"):
+        clauses.extend([-v if bit else v for v, bit in enumerate(bits, 1)]
+                       for bits in product((False, True), repeat=free))
     if not spec.get("native"):
         for pins, rhs in signed:
             for bits in product((0, 1), repeat=len(pins)):
@@ -272,6 +276,26 @@ def affine_fixture(spec):
                     clauses.append([-var if b else var for var, b in zip(pins, bits)])
         signed = []
     return n, clauses, signed
+
+
+def native_ripple_fixture(spec):
+    width, left, right = spec["width"], spec["left"], spec["right"]
+    a = range(1, width + 1)
+    b = range(width + 1, 2 * width + 1)
+    carry = range(2 * width + 1, 3 * width + 2)
+    sums = range(3 * width + 2, 4 * width + 2)
+    total = left + right
+    clauses = [[-carry[0]]]
+    rows = []
+    for bit, (aa, bb, cin, cout, out) in enumerate(zip(a, b, carry[:-1], carry[1:], sums, strict=True)):
+        for first, second in combinations((aa, bb, cin), 2):
+            clauses.extend(([-first, -second, cout], [first, second, -cout]))
+        rows.append(([aa, bb, cin, out], 0))
+        clauses.append([out if total & (1 << bit) else -out])
+        if bit < spec["input_relations"]:
+            rows.append(([aa, bb], ((left ^ right) >> bit) & 1))
+    clauses.append([carry[-1] if total >> width else -carry[-1]])
+    return sums[-1], clauses, rows
 
 
 def deletion_backdoor_fixture(spec):

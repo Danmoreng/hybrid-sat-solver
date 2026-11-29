@@ -515,6 +515,40 @@ def certified_affine(exe, directory):
             run([*verify, proof, "--assume", "-1"], {1})
 
 
+def affine_reduction(exe, directory):
+    source, proof = (directory / name for name in ("mixed-affine.cnf", "mixed-affine.proof"))
+    for kernel in ("sparse", "packed"):
+        base = [exe, "--native-xor", "--proof-format=auto-binary", "--proof", proof, "--timing"]
+        opts = [*base, f"--affine-reduce={kernel}"]
+        for expected in ("SAT", "UNSAT"):
+            n, clauses, equations = affine_fixture(
+                {"seed": 53109, "variables": 43, "free": 5, "native": True, "expected": expected,
+                 "mixed_clauses": 48, "block_projection": expected == "UNSAT"})
+            source.write_text(encode(n, clauses, equations))
+            result = run([*opts, source], {10 if expected == "SAT" else 20})
+            assert "rank=38 coordinates=5 domain=32 assignments=32 " in result.stderr, result.stderr
+            if expected == "UNSAT":
+                assert "c affine_reduction stop=7 " in result.stderr
+                assert check_backend_totals(result, 1)["backend_constructions"] == 1
+                run([sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", proof], {0})
+                continue
+            assert "c affine_reduction stop=0 " in result.stderr
+            assert check_backend_totals(result, 0)["backend_constructions"] == 0
+            _, rows = read_formula(source, True)
+            model = read_model(result.stdout.splitlines(), n)
+            assert valid(rows, [], model) and not proof.stat().st_size
+            scope = 1 if model[1] else -1
+            result = run([*opts, "--assume", str(scope), source], {10})
+            assert "rank=39 coordinates=4 domain=16 assignments=16 " in result.stderr
+            assert valid(rows, [scope], read_model(result.stdout.splitlines(), n))
+
+        query(source, 3, [(True, [1, 2]), (True, [1, -2]), (False, [2, 3])])
+        result = run([*opts, source], {20})
+        assert "c affine_reduction stop=3 " in result.stderr
+        assert check_backend_totals(result, 1)["backend_constructions"] == 1
+        run([sys.executable, VERIFY, source, "--native-xor", "--cake", CAKE, "--proof", proof], {0})
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -550,4 +584,5 @@ if __name__ == "__main__":
         adaptive_cubes(args.candidate, directory)
         deletion_backdoors(args.candidate, directory)
         certified_affine(args.candidate, directory)
+        affine_reduction(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

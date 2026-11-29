@@ -255,6 +255,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     stderr = read_log(directory, proc["stderr"])
     phases = re.search(r"^c phase_seconds (.*)$", stderr, re.M) if tool == "candidate" else None
     xor = re.search(r"^c xor_stats (.*)$", stderr, re.M) if tool == "candidate" else None
+    affine = re.search(r"^c affine_reduction (.*)$", stderr, re.M) if tool == "candidate" else None
     part = re.search(r"^c component_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     sharing = re.search(r"^c sharing_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     recovery = re.search(r"^c recovered_circuit (.*)$", stderr, re.M) if tool == "candidate" else None
@@ -283,6 +284,8 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
                        for call in backend_calls],
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
+        "affine_reduction": {k: int(v) for k, v in (item.split("=") for item in affine[1].split())}
+        if affine else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,
         "status": "UNKNOWN", "event": failure_kind(proc, stdout, stderr), "process": proc,
         "phase_seconds": {k: float(v) for k, v in (item.split("=") for item in phases[1].split())}

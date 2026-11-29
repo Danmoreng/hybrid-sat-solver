@@ -8,7 +8,7 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, affine_fixture, cube_guarded, deletion_backdoor_fixture, encode, nested_guards, pigeonhole, planted_clauses
+from generate import abstraction_noise, affine_fixture, cube_guarded, deletion_backdoor_fixture, encode, native_ripple_fixture, nested_guards, pigeonhole, planted_clauses
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
 from search_reduction import dump
@@ -37,7 +37,18 @@ def prepare(design, output):
     controls = {case["id"]: case for case in json.loads((ROOT / "benchmarks" / manifest).read_text())}
     cases = []
     for spec in design["fresh_cases"] + [controls[name] for name in design["control_cases"]]:
-        if spec.get("kind") == "planted":
+        if spec.get("kind") == "external-cnf":
+            path = inputs / spec["source_file"]
+            need(path.parent == inputs, "external control must use a filename")
+            need(sha256(path) == spec["sha256"], "external control input hash mismatch")
+            with path.open() as source:
+                header = next(line for line in source if line.startswith("p cnf ")).split()
+            cases.append(dict(name=spec["name"], file=path.name, family="external-cnf", input_sha256=spec["sha256"],
+                              expected=spec["expected"], split="regression", variables=int(header[2]), clauses=int(header[3])))
+            continue
+        if spec.get("kind") == "native-ripple":
+            variables, clauses, equations = native_ripple_fixture(spec)
+        elif spec.get("kind") == "planted":
             variables = spec["variables"]
             ids = range(1, variables + 1)
             rng = random.Random(spec["seed"])
@@ -158,8 +169,12 @@ def run(args):
                         row[key] = work.get(key)
                     xor = raw["xor_stats"] or {}
                     for key in ("affine_rank", "affine_nullity", "affine_status", "affine_stop", "affine_provenance_work",
-                                "affine_provenance_bytes", "affine_coordinates", "affine_assignments"):
+                                "affine_provenance_bytes"):
                         row[key] = xor.get(key)
+                    projection = raw["affine_reduction"] or {}
+                    for key in ("rank", "stop", "coordinates", "domain", "assignments", "nodes", "parameterize_us",
+                                "rebuild_us", "enumerate_us", "reconstruct_us"):
+                        row[f"projection_{key}"] = projection.get(key)
                     if work:
                         for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                             need(sum(call[key] for call in raw["cdcl_calls"]) == work[key], f"bad aggregate {key}")

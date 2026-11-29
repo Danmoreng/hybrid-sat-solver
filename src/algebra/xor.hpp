@@ -76,7 +76,6 @@ struct Stats {
     std::size_t affine_provenance_work = 0, affine_provenance_bytes = 0, affine_nullity = 0;
     int affine_status = 0;
     AffineStop affine_stop = AffineStop::none;
-    std::size_t affine_coordinates = 0, affine_assignments = 0;
 };
 
 Equation normalize(std::span<const int> literals, bool rhs = true);
