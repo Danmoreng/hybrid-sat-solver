@@ -1,0 +1,78 @@
+{
+  "exact_tweet_reproduction": false,
+  "instances": [
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "xnf",
+      "instance_id": "cache-repeated-native",
+      "original_source_path": "cache-repeated-native.source.json",
+      "original_source_sha256": "934d5dd65f94207b32277132a0ded2a59a5b90369bed18fb1d99ae402d5a10c3",
+      "path": "cache-repeated-native.xnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "SAT",
+        "family": "native-mixed",
+        "id": "cache-repeated-native",
+        "kind": "cached-parts",
+        "native": true,
+        "pattern": "same",
+        "seed": 287423,
+        "variables": 2160
+      },
+      "sha256": "b5530386d7e18bdf79a0dfe2834792e3e73cd27c5689fa58c5a53a1d0f50358e",
+      "source_family": "native-mixed",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "xnf",
+      "instance_id": "native-signed-equivalents",
+      "original_source_path": "native-signed-equivalents.source.json",
+      "original_source_sha256": "d6f9e59cebd0ee5ae7990e11fc9ba6d1bd357fd5256e7b49c83e80742aee6994",
+      "path": "native-signed-equivalents.xnf",
+      "semantic_parameters": {
+        "count": 240,
+        "expected_status": "SAT",
+        "family": "fresh-native",
+        "id": "native-signed-equivalents",
+        "kind": "cached-parts",
+        "native": true,
+        "pattern": "reordered",
+        "seed": 631163,
+        "transform": "signed-xor",
+        "variables": 2880
+      },
+      "sha256": "74610b743a5312eede71fbed7de62cf41dc4194e69aefe657740e43cbfe399fb",
+      "source_family": "fresh-native",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "UNSAT",
+      "format": "xnf",
+      "instance_id": "native-signed-counterexample",
+      "original_source_path": "native-signed-counterexample.source.json",
+      "original_source_sha256": "342d17c2250dcd75860f412b3b94965c5207fdcf4cdc2f29642519f177667508",
+      "path": "native-signed-counterexample.xnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "UNSAT",
+        "family": "fresh-near-miss",
+        "id": "native-signed-counterexample",
+        "kind": "cached-parts",
+        "native": true,
+        "pattern": "altered",
+        "seed": 631171,
+        "transform": "signed-xor",
+        "variables": 2160
+      },
+      "sha256": "9acf1e930dbe2c535e1f067c3c803d0c8f91ab877dc3ac4874fc8de0625c9f0e",
+      "source_family": "fresh-near-miss",
+      "split": "confirmation"
+    }
+  ],
+  "suite": "component-cache-native",
+  "timing_regime": "native_xor_file_end_to_end"
+}

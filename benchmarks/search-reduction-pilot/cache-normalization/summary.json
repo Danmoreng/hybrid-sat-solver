@@ -1,0 +1,362 @@
+[
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.04416574100014259,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 58,
+    "median_checked_par2_s": 0.04390393199992104,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 58,
+    "median_checked_par2_s": 0.04380444100024761,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.04600029299945163,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0451928110001063,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05189612400045007,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.052542774000357895,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05130781300022136,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "cache-reordered-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.04429181300019991,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-reordered-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.051505933000044024,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-reordered-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 179,
+    "median_checked_par2_s": 0.04335527900047964,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-reordered-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.051004692999867984,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "cache-repeated-horn",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03476300900001661,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-repeated-horn",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 179,
+    "median_checked_par2_s": 0.03434415899982923,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-repeated-horn",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 179,
+    "median_checked_par2_s": 0.03438459899962254,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-repeated-horn",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.034604108999701566,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "cache-repeated-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0578893430001699,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-repeated-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 399,
+    "median_checked_par2_s": 0.05626657399989199,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-repeated-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 399,
+    "median_checked_par2_s": 0.056931966000320244,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-repeated-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.07224752899992382,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "cache-repeated-native",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0458056120000947,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "cache-repeated-native",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 179,
+    "median_checked_par2_s": 0.04379317100028857,
+    "profile": "cache-model"
+  },
+  {
+    "case": "cache-repeated-native",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 179,
+    "median_checked_par2_s": 0.04392287100017711,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "cache-repeated-native",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05246961199964062,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "native-signed-counterexample",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06697277400007806,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "native-signed-counterexample",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.061564303999603,
+    "profile": "cache-model"
+  },
+  {
+    "case": "native-signed-counterexample",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 178,
+    "median_checked_par2_s": 0.05282074099977763,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "native-signed-counterexample",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.061083453000264853,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "native-signed-equivalents",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.058434161999684875,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "native-signed-equivalents",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06420548299956863,
+    "profile": "cache-model"
+  },
+  {
+    "case": "native-signed-equivalents",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 239,
+    "median_checked_par2_s": 0.05086846099993636,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "native-signed-equivalents",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06323311300047862,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "renumbered-rows-a",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.06283251700006076,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "renumbered-rows-a",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0750694990001648,
+    "profile": "cache-model"
+  },
+  {
+    "case": "renumbered-rows-a",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 383,
+    "median_checked_par2_s": 0.05827785800011043,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "renumbered-rows-a",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.0740163800001028,
+    "profile": "cache-symbolic"
+  },
+  {
+    "case": "renumbered-rows-b",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.09015213400016364,
+    "profile": "cache-flat"
+  },
+  {
+    "case": "renumbered-rows-b",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08693363299971679,
+    "profile": "cache-model"
+  },
+  {
+    "case": "renumbered-rows-b",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 479,
+    "median_checked_par2_s": 0.06551374700029555,
+    "profile": "cache-normalized"
+  },
+  {
+    "case": "renumbered-rows-b",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08576167299997906,
+    "profile": "cache-symbolic"
+  }
+]

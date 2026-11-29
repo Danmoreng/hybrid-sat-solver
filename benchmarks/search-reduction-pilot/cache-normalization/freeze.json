@@ -1,0 +1,90 @@
+{
+  "component-cache": {
+    "artifacts": {
+      "abc": "72dbb875c90df8d2666edb2d93c4f0460b03ac3772a18194232e6d9f9efc6685",
+      "cadical": "db6f863c9b962eaed8d40746cc9e04368c455fa06cfdfd7bcd5af903fe7c0ce4",
+      "cadical_release_library": "33cf49e33f4c909b456697209bb218bea98fb85fcc54e82cc41468dc285a0a17",
+      "cadical_sanitizer_library": "e1adba8337aa660e3e4df7646563b8da999d62488d8be831f3ecdb1212554c72",
+      "cake_xlrup": "9449df1fd7587200f4a4e176cd391be7bc3dcd46cc60e92dbd00d303a20afff2",
+      "candidate": "1da41c43726f9e9d92fda0b2792bca69546b1b270188c085409d4bc288b54816",
+      "component_checker": "f96847f19cbe9e045241ed6b60a53bb9829bd8a3888b0739e24c4f0432e58a30",
+      "cryptominisat": "1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d",
+      "drat-trim": "e17cd2e8de37c4c43bf88360ae3d17740781fe971175bf0b0c935ee3aae4ae19",
+      "kissat": "beb3683634ff40b43be40ce35979d3f1883d6360d5cfcf1df98632985d26326b",
+      "model_checker": "90c8f7ae0ef0cd8707a115ca03808b757d601ce528674a5935aa9a93dd7dceff",
+      "share_checker": "0be0547a1844ee4b5f8231ab5ce6b9dd13fb022075ecb521e46934120545d4f5",
+      "xor_checker": "14d0118bd14e3f089a69c8e2df804e252c9875396ace5a4cef14bdccfd7acebc"
+    },
+    "host": {
+      "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+      "frequency_governor": "powersave",
+      "kernel": "Linux-7.2.9-1-MANJARO-x86_64-with-glibc2.44",
+      "selected_cpu": 5,
+      "sibling_exclusive": false,
+      "smt_siblings": "5,11"
+    },
+    "input_manifest_sha256": "8531a301a9526ae35b1b8891173ce6cf93e97ad96259a72f1d92adaa9803934b",
+    "limits": {
+      "checker_wall_seconds": 60.0,
+      "cpu": 5,
+      "file_bytes": 134217728,
+      "memory_bytes": 8589934592,
+      "solver_wall_seconds": 2.0
+    },
+    "order_seed": 531627,
+    "profiles": [
+      "cache-flat",
+      "cache-symbolic",
+      "cache-model",
+      "cache-normalized"
+    ],
+    "repetitions": 5,
+    "solver_budget_core_seconds": 500,
+    "source_commit": "9ca1676af808914d47fac717a08abe7ab2f43922",
+    "timing_regime": "identical_cnf_end_to_end"
+  },
+  "component-cache-native": {
+    "artifacts": {
+      "abc": "72dbb875c90df8d2666edb2d93c4f0460b03ac3772a18194232e6d9f9efc6685",
+      "cadical": "db6f863c9b962eaed8d40746cc9e04368c455fa06cfdfd7bcd5af903fe7c0ce4",
+      "cadical_release_library": "33cf49e33f4c909b456697209bb218bea98fb85fcc54e82cc41468dc285a0a17",
+      "cadical_sanitizer_library": "e1adba8337aa660e3e4df7646563b8da999d62488d8be831f3ecdb1212554c72",
+      "cake_xlrup": "9449df1fd7587200f4a4e176cd391be7bc3dcd46cc60e92dbd00d303a20afff2",
+      "candidate": "1da41c43726f9e9d92fda0b2792bca69546b1b270188c085409d4bc288b54816",
+      "component_checker": "f96847f19cbe9e045241ed6b60a53bb9829bd8a3888b0739e24c4f0432e58a30",
+      "cryptominisat": "1c9d0390881f4aea4e227c984e50d2c2e2e382c2595cc45f40a54871fd6dcf5d",
+      "drat-trim": "e17cd2e8de37c4c43bf88360ae3d17740781fe971175bf0b0c935ee3aae4ae19",
+      "kissat": "beb3683634ff40b43be40ce35979d3f1883d6360d5cfcf1df98632985d26326b",
+      "model_checker": "90c8f7ae0ef0cd8707a115ca03808b757d601ce528674a5935aa9a93dd7dceff",
+      "share_checker": "0be0547a1844ee4b5f8231ab5ce6b9dd13fb022075ecb521e46934120545d4f5",
+      "xor_checker": "14d0118bd14e3f089a69c8e2df804e252c9875396ace5a4cef14bdccfd7acebc"
+    },
+    "host": {
+      "cpu": "AMD Ryzen 5 7600 6-Core Processor",
+      "frequency_governor": "powersave",
+      "kernel": "Linux-7.2.9-1-MANJARO-x86_64-with-glibc2.44",
+      "selected_cpu": 5,
+      "sibling_exclusive": false,
+      "smt_siblings": "5,11"
+    },
+    "input_manifest_sha256": "106e8d8dad31a24b1ce14754f3aa85c14399ee47db3830b319d930040d26b068",
+    "limits": {
+      "checker_wall_seconds": 60.0,
+      "cpu": 5,
+      "file_bytes": 134217728,
+      "memory_bytes": 8589934592,
+      "solver_wall_seconds": 2.0
+    },
+    "order_seed": 531627,
+    "profiles": [
+      "cache-flat",
+      "cache-symbolic",
+      "cache-model",
+      "cache-normalized"
+    ],
+    "repetitions": 5,
+    "solver_budget_core_seconds": 500,
+    "source_commit": "9ca1676af808914d47fac717a08abe7ab2f43922",
+    "timing_regime": "native_xor_file_end_to_end"
+  }
+}

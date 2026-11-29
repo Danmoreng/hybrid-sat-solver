@@ -1,0 +1,162 @@
+{
+  "exact_tweet_reproduction": false,
+  "instances": [
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "cache-repeated-mixed",
+      "original_source_path": "cache-repeated-mixed.source.json",
+      "original_source_sha256": "fe143cccd069bd022c4c1186c24a2c866f038e6ef3fd23359bbcf774c23f25d6",
+      "path": "cache-repeated-mixed.cnf",
+      "semantic_parameters": {
+        "count": 400,
+        "expected_status": "SAT",
+        "family": "repeated",
+        "id": "cache-repeated-mixed",
+        "kind": "cached-parts",
+        "pattern": "same",
+        "seed": 287421,
+        "variables": 4800
+      },
+      "sha256": "a8a8949250897422cf2be5e1d0deca759c3071fd02ce706a1e16f860a182f7fb",
+      "source_family": "repeated",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "cache-reordered-mixed",
+      "original_source_path": "cache-reordered-mixed.source.json",
+      "original_source_sha256": "82e441e3bfad27af90ce95d184383e94fe0ef0bca86ef06e6ea07ae57691c35b",
+      "path": "cache-reordered-mixed.cnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "SAT",
+        "family": "order-control",
+        "id": "cache-reordered-mixed",
+        "kind": "cached-parts",
+        "pattern": "reordered",
+        "seed": 287421,
+        "variables": 2160
+      },
+      "sha256": "1d9d14691b70fdefeec052645de2794dfa7caba5030f76e0cfdab1c1c8ade091",
+      "source_family": "order-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "cache-distinct-mixed",
+      "original_source_path": "cache-distinct-mixed.source.json",
+      "original_source_sha256": "d45a6282e6a22ff086303620b46898482232a7a08460a8111116998673d208f6",
+      "path": "cache-distinct-mixed.cnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "SAT",
+        "family": "distinct-control",
+        "id": "cache-distinct-mixed",
+        "kind": "cached-parts",
+        "pattern": "distinct",
+        "seed": 287421,
+        "variables": 2160
+      },
+      "sha256": "24bbe4b7f45700d50a397febf14ebfa0d51af2a16ef8d1b893b6173cb863aa24",
+      "source_family": "distinct-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "UNSAT",
+      "format": "cnf",
+      "instance_id": "cache-altered-unsat",
+      "original_source_path": "cache-altered-unsat.source.json",
+      "original_source_sha256": "1c5712681239a5cb94033191baec2421d8ae2c1106bbf259fe4243c4a1d9ead9",
+      "path": "cache-altered-unsat.cnf",
+      "semantic_parameters": {
+        "count": 60,
+        "expected_status": "UNSAT",
+        "family": "scope-control",
+        "id": "cache-altered-unsat",
+        "kind": "cached-parts",
+        "pattern": "altered",
+        "seed": 287421,
+        "variables": 720
+      },
+      "sha256": "2e19fcb8ba4cc6b386e195056310eb367ca35f4a1cb1a0fd7578fc4cf148c2cb",
+      "source_family": "scope-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "cache-repeated-horn",
+      "original_source_path": "cache-repeated-horn.source.json",
+      "original_source_sha256": "4c187998647c1ae2e2e2228a85d4b6e04fc1e51c3baa70f2e8c3120ebeddead9",
+      "path": "cache-repeated-horn.cnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "SAT",
+        "family": "cheap-control",
+        "id": "cache-repeated-horn",
+        "kind": "parts",
+        "style": "horn",
+        "variables": 1800
+      },
+      "sha256": "8d0574c8e7fca2810e780b20026e27b5411a0c8782a40c57ca0110c2ca9dd7b7",
+      "source_family": "cheap-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "renumbered-rows-a",
+      "original_source_path": "renumbered-rows-a.source.json",
+      "original_source_sha256": "c3ba3c39c7671b8588b51a064bd09895c5f9215a9d6a5d1914beb7e9af79c34d",
+      "path": "renumbered-rows-a.cnf",
+      "semantic_parameters": {
+        "count": 384,
+        "expected_status": "SAT",
+        "family": "fresh-rows",
+        "id": "renumbered-rows-a",
+        "kind": "cached-parts",
+        "pattern": "reordered",
+        "seed": 631151,
+        "transform": "literal-order",
+        "variables": 4608
+      },
+      "sha256": "6d6f0639ad05f320aad8fe902d78f8eb8bef0a39db91757638c837cc5fc4dff9",
+      "source_family": "fresh-rows",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "renumbered-rows-b",
+      "original_source_path": "renumbered-rows-b.source.json",
+      "original_source_sha256": "5fb909ff35271c4a4ced54ab888e618465afacf69c0801771287eef2eaee0199",
+      "path": "renumbered-rows-b.cnf",
+      "semantic_parameters": {
+        "count": 480,
+        "expected_status": "SAT",
+        "family": "fresh-rows",
+        "id": "renumbered-rows-b",
+        "kind": "cached-parts",
+        "pattern": "reordered",
+        "seed": 631157,
+        "transform": "literal-order",
+        "variables": 5760
+      },
+      "sha256": "bd3036b2f612b05e672981c0a8ad98fd4e63ff53e0cca5897224092af741fccf",
+      "source_family": "fresh-rows",
+      "split": "confirmation"
+    }
+  ],
+  "suite": "component-cache",
+  "timing_regime": "identical_cnf_end_to_end"
+}

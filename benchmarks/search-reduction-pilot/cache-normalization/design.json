@@ -1,0 +1,19 @@
+{
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 5,
+  "solver_wall_seconds": 2,
+  "checker_wall_seconds": 60,
+  "memory_bytes": 8589934592,
+  "proof_file_bytes": 134217728,
+  "order_seed": 531627,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "historical_controls": ["cache-repeated-mixed", "cache-reordered-mixed", "cache-distinct-mixed", "cache-altered-unsat", "cache-repeated-native", "cache-repeated-horn"],
+  "confirmation": [
+    {"id": "renumbered-rows-a", "family": "fresh-rows", "kind": "cached-parts", "count": 384, "seed": 631151, "pattern": "reordered", "transform": "literal-order", "expected_status": "SAT"},
+    {"id": "renumbered-rows-b", "family": "fresh-rows", "kind": "cached-parts", "count": 480, "seed": 631157, "pattern": "reordered", "transform": "literal-order", "expected_status": "SAT"},
+    {"id": "native-signed-equivalents", "family": "fresh-native", "kind": "cached-parts", "count": 240, "seed": 631163, "pattern": "reordered", "native": true, "transform": "signed-xor", "expected_status": "SAT"},
+    {"id": "native-signed-counterexample", "family": "fresh-near-miss", "kind": "cached-parts", "count": 180, "seed": 631171, "pattern": "altered", "native": true, "transform": "signed-xor", "expected_status": "UNSAT"}
+  ]
+}
