@@ -1,4 +1,5 @@
 #include "decomposition.hpp"
+#include "circuit/recover.hpp"
 #include "graph/scc.hpp"
 #include "input_digest.hpp"
 
@@ -860,19 +861,23 @@ void bundle(const SolveOptions& options, const Part& part, std::span<const std::
     out.close();
 }
 
-void branch_bundle(const SolveOptions& options, std::span<const int> variables,
-                   std::span<const std::unique_ptr<Temporary>> proofs) {
+void branch_header(std::ostream& out, const SolveOptions& options) {
     if (options.digest.empty()) {
         throw std::logic_error("branch certificate requires an original input digest");
     }
-    std::ofstream out(options.proof, std::ios::binary);
-    out.exceptions(std::ios::badbit | std::ios::failbit);
     out << "hybrid-branches 1 " << options.digest << ' ' << unsigned(options.native) << '\n';
     out << "assumptions " << options.assumptions.size();
     for (const int lit : options.assumptions) {
         out << ' ' << lit;
     }
     out << '\n';
+}
+
+void branch_bundle(const SolveOptions& options, std::span<const int> variables,
+                   std::span<const std::unique_ptr<Temporary>> proofs) {
+    std::ofstream out(options.proof, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    branch_header(out, options);
     std::size_t leaf = 0;
     const auto write = [&](const auto& recurse, std::size_t depth) -> void {
         if (depth == variables.size()) {
@@ -1760,6 +1765,241 @@ std::optional<SolveResult> repartition_conditioned(const Cnf& input, const std::
     return complete;
 }
 
+// Exploration and certificate replay share this allowance. A caller's conflict
+// limit also covers the complete fallback, which receives the reserved work.
+struct ConditionalBudget {
+    explicit ConditionalBudget(std::int64_t requested)
+        : limited(requested > 0), remaining(limited ? requested : 24'000),
+          reserve(limited ? std::max<std::int64_t>(1, requested / 4) : 0) {}
+
+    std::int64_t probe_limit() const { return std::min<std::int64_t>(3000, std::max<std::int64_t>(0, remaining - reserve)); }
+
+    void charge(const SolveResult& result) {
+        search += result.search;
+        remaining = result.search.conflicts < 0 ? 0 : std::max<std::int64_t>(0, remaining - result.search.conflicts);
+    }
+
+    bool limited;
+    std::int64_t remaining, reserve;
+    SearchStats search;
+};
+
+bool certify_tree(const Cnf& input, const std::vector<SourceRow>& source, const SolveOptions& options,
+                  std::span<const int> tree, ConditionalBudget& budget, std::size_t& certified) {
+    if (tree.empty() || !tree.front()) return false;
+    auto assignment = scoped_values(input.variables, options.assumptions);
+    if (!assignment) return false;
+    auto& fixed = *assignment;
+    auto scoped = options;
+    scoped.assumptions.clear();
+    Temporary output;
+    std::ofstream out(output.path, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    branch_header(out, options);
+    std::size_t index = 0, proof_bytes = 0;
+    const auto write = [&](const auto& recurse, unsigned depth) -> bool {
+        if (index >= tree.size()) throw std::logic_error("incomplete split tree");
+        const int var = tree[index++];
+        if (var) {
+            if (depth >= 6 || fixed[var]) throw std::logic_error("invalid split tree scope");
+            out << "split " << var << '\n';
+            fixed[var] = -1;
+            if (!recurse(recurse, depth + 1)) return false;
+            fixed[var] = 1;
+            const bool positive = recurse(recurse, depth + 1);
+            fixed[var] = 0;
+            return positive;
+        }
+        if (!budget.probe_limit()) return false;
+        const auto residual = condition(input.variables, source, fixed);
+        Temporary proof;
+        scoped.proof = proof.path.c_str();
+        scoped.conflict_limit = budget.probe_limit();
+        const auto digest = scoped.hybrid_proof ? input_digest(serialize(residual)) : std::string{};
+        scoped.digest = digest;
+        const auto result = solve_cnf(residual, scoped);
+        budget.charge(result);
+        if (result.status == 10) throw std::logic_error("a closed leaf has a satisfiable residual");
+        if (!result.status) return false;
+        const auto bytes = std::filesystem::file_size(proof.path);
+        if (bytes > 16 * 1024 * 1024 - proof_bytes) return false;
+        proof_bytes += bytes;
+        out << "leaf " << bytes << '\n';
+        copy_body(out, proof.path);
+        ++certified;
+        return true;
+    };
+    if (!write(write, 0)) return false;
+    if (index != tree.size()) throw std::logic_error("trailing internal split tree");
+    out.close();
+    std::ofstream final(options.proof, std::ios::binary);
+    final.exceptions(std::ios::badbit | std::ios::failbit);
+    copy_body(final, output.path);
+    final.close();
+    return true;
+}
+
+SolveResult finish_conditional(const Cnf& input, const SolveOptions& options, ConditionalBudget& budget,
+                               Clock::time_point start, PlainCnfSession* resume = nullptr) {
+    const auto fallback = Clock::now();
+    if (budget.limited && !budget.remaining) {
+        return {0, {}, std::chrono::duration<double>(fallback - start).count(), 0, 0, 0, {}, budget.search};
+    }
+    auto scoped = options;
+    scoped.conflict_limit = budget.limited ? budget.remaining : 0;
+    auto result = resume && !options.proof ? resume->query({}, scoped.conflict_limit) : solve_cnf(input, scoped);
+    if (result.status == 10 && resume && !options.proof && (!satisfies_cnf(input, result.model) ||
+        !std::ranges::all_of(options.assumptions, [&](int lit) { return result.model[std::abs(lit) - 1] == lit; }))) {
+        throw std::logic_error("conditional fallback returned an invalid original witness");
+    }
+    result.search += budget.search;
+    result.algebra_seconds += std::chrono::duration<double>(fallback - start).count();
+    return result;
+}
+
+int adaptive_split(const std::vector<SourceRow>& source, std::span<const std::int8_t> fixed,
+                   std::size_t& work, Stats& stats) {
+    std::vector<std::array<unsigned, 2>> occurrences(fixed.size());
+    for (const auto& row : source) {
+        const auto cost = 1 + row.literals.size();
+        if (cost > work) {
+            work = 0;
+            return 0;
+        }
+        work -= cost;
+        for (const int lit : row.literals) ++occurrences[std::abs(lit)][lit < 0];
+    }
+    std::vector<std::pair<unsigned, int>> candidates;
+    for (std::size_t var = 1; var < occurrences.size(); ++var) {
+        const auto [positive, negative] = occurrences[var];
+        if (!fixed[var] && positive && negative) {
+            candidates.emplace_back(std::min(positive, negative), static_cast<int>(var));
+        }
+    }
+    const auto end = candidates.begin() + std::min<std::size_t>(4, candidates.size());
+    std::partial_sort(candidates.begin(), end, candidates.end(), std::greater{});
+    std::tuple<bool, std::size_t, unsigned, int> best{};
+    for (auto it = candidates.begin(); it != end && work; ++it) {
+        const auto [occurrences, var] = *it;
+        const auto low = lookahead(source, fixed, -var, work);
+        const auto high = lookahead(source, fixed, var, work);
+        stats.adaptive_probes += 2;
+        if (!work) break;
+        const bool closes = std::max(low, high) >= fixed.size();
+        const auto guaranteed = std::min(low, high);
+        if (closes || guaranteed >= 2) {
+            best = std::max(best, std::tuple{closes, guaranteed, occurrences, var});
+        }
+    }
+    return std::get<3>(best);
+}
+
+Attempt small_residual(const Cnf& residual, const std::vector<SourceRow>& source, Stats& stats) {
+    if (residual.literals.size() > 3072) return {};
+    const auto groups = components(source);
+    std::vector<std::int8_t> model(residual.variables + 1, -1);
+    for (const auto& indices : groups) {
+        const auto part = compact(source, indices);
+        const auto local = rows(part.formula);
+        auto result = two_sat(local, part.formula.variables);
+        if (!result.status) result = horn(local, part.formula.variables);
+        if (!result.status && part.formula.variables <= 96 && part.formula.literals.size() <= 1200) {
+            // Fully encoded small AND circuits use the existing one-word evaluator.
+            // The recovery API validates a returned witness against every residual clause.
+            circuit::RecoveryStats recovered;
+            if (auto packed = circuit::recover_witness(part.formula, circuit::Recovery::word, recovered)) {
+                ++stats.adaptive_packed;
+                result.status = 10;
+                result.values.resize(part.formula.variables + 1);
+                for (const int lit : *packed) result.values[std::abs(lit)] = lit > 0 ? 1 : -1;
+            }
+        }
+        if (result.status != 10) return result;
+        for (std::size_t i = 0; i < part.variables.size(); ++i) model[part.variables[i]] = result.values[i + 1];
+    }
+    return {10, Kind::none, std::move(model)};
+}
+
+SolveResult solve_adaptive_cubes(const Cnf& input, const std::vector<SourceRow>& source,
+                                 const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    ConditionalBudget budget(options.conflict_limit);
+    const auto base = scoped_values(input.variables, options.assumptions);
+    if (!supports_plain_session(input, options) || !base || input.variables > 24'000 ||
+        source.size() < 24 || source.size() > 20'000 || input.literals.size() > 120'000) {
+        return finish_conditional(input, options, budget, start);
+    }
+    constexpr std::size_t analysis_cap = 600'000;
+    std::size_t work = analysis_cap;
+    std::vector<int> path, tree, witness;
+    std::optional<PlainCnfSession> session;
+    const auto close = [&] {
+        ++stats.adaptive_closed;
+        tree.push_back(0);
+        return 20;
+    };
+    const auto visit = [&](const auto& recurse, std::vector<std::int8_t> fixed, unsigned depth) -> int {
+        if (++stats.adaptive_nodes > 31 || !work || !budget.probe_limit()) return 0;
+        if (propagate(source, fixed, work, 3).contradiction) return close();
+        if (!work) return 0;
+        const auto residual = condition(input.variables, source, fixed);
+        const auto simplified = rows(residual);
+        if (depth > 0) {
+            const auto specialized = small_residual(residual, simplified, stats);
+            if (specialized.status) {
+                ++stats.adaptive_specialists;
+                if (specialized.status == 20) return close();
+                witness.clear();
+                for (int var = 1; var <= input.variables; ++var) {
+                    witness.push_back(specialized.values[var] > 0 ? var : -var);
+                }
+                lift_conditioned(source, fixed, witness);
+                return 10;
+            }
+        }
+        const int split = depth < 4 ? adaptive_split(simplified, fixed, work, stats) : 0;
+        if (split) {
+            ++stats.adaptive_splits;
+            tree.push_back(split);
+            for (int value : {-1, 1}) {
+                fixed[split] = value;
+                path.push_back(value * split);
+                const int status = recurse(recurse, fixed, depth + 1);
+                path.pop_back();
+                if (status != 20) return status;
+            }
+            return 20;
+        }
+        if (!depth || !work) return 0;
+        if (!session) {
+            session.emplace(input.variables, options.assumptions, options.disable_chronological_backtracking(),
+                            options.local_search == LocalSearch::disabled, options.backend_trace);
+            session->add_clauses(input.literals);
+        }
+        auto result = session->query(path, budget.probe_limit());
+        budget.charge(result);
+        if (result.status == 20) return close();
+        if (result.status == 10) {
+            witness = std::move(result.model);
+            lift_conditioned(source, fixed, witness);
+        }
+        return result.status;
+    };
+    const int status = visit(visit, *base, 0);
+    stats.adaptive_work += analysis_cap - work;
+    if (status == 10 && options.proof) {
+        std::ofstream out(options.proof, std::ios::binary);
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        out.close();
+    }
+    if (status == 10 || (status == 20 && (!options.proof ||
+        certify_tree(input, source, options, tree, budget, stats.adaptive_replay)))) {
+        return {status, std::move(witness), 0, 0, std::chrono::duration<double>(Clock::now() - start).count(),
+                0, {}, budget.search};
+    }
+    ++stats.adaptive_fallbacks;
+    return finish_conditional(input, options, budget, start, session ? &*session : nullptr);
+}
+
 }  // namespace
 
 SolveResult solve_input_cubes(const Cnf& input, const SolveOptions& options,
@@ -1780,6 +2020,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     if (mode == Mode::cubes || mode == Mode::cubes_incremental || mode == Mode::cubes_rebuild) {
         return solve_cubes(input, source, options, stats, start, {}, mode);
     }
+    if (mode == Mode::adaptive_cubes) return solve_adaptive_cubes(input, source, options, stats, start);
     const auto groups = components(source);
     if (mode == Mode::conditioned_components) {
         if (auto conditioned = repartition_conditioned(input, source, groups.size(), options, stats, start)) {
@@ -1822,6 +2063,11 @@ void log(std::ostream& out, const Stats& s) {
         << " cube_leaves=" << s.cube_leaves << " cube_fallbacks=" << s.cube_fallbacks
         << " cube_sessions=" << s.cube_sessions << " cube_replay_leaves=" << s.cube_replay_leaves
         << " cube_reused_fallbacks=" << s.cube_reused_fallbacks
+        << " adaptive_nodes=" << s.adaptive_nodes << " adaptive_splits=" << s.adaptive_splits
+        << " adaptive_probes=" << s.adaptive_probes << " adaptive_closed=" << s.adaptive_closed
+        << " adaptive_specialists=" << s.adaptive_specialists << " adaptive_packed=" << s.adaptive_packed
+        << " adaptive_replay=" << s.adaptive_replay << " adaptive_work=" << s.adaptive_work
+        << " adaptive_fallbacks=" << s.adaptive_fallbacks
         << '\n';
 }
 

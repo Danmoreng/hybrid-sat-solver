@@ -239,6 +239,22 @@ def padded_3cnf(spec):
     return variables, clauses
 
 
+def nested_guards(spec):
+    clauses = []
+    paths = ((-1,), (1, -2), (1, 2, -3), (1, 2, 3))
+    for index, scope in enumerate(paths):
+        guard = [-lit for lit in scope]
+        a, b = 4 + 2 * index, 5 + 2 * index
+        core = [[*guard, a], [*guard, b]]
+        if index != spec["sat_leaf"]:
+            core.append([*guard, -a])
+        clauses.extend(core * spec["size"])
+    rng = random.Random(spec["seed"])
+    variables = 11
+    labels = rng.sample(range(1, variables + 1), variables)
+    return variables, [[labels[abs(lit) - 1] * (1 if lit > 0 else -1) for lit in row] for row in clauses]
+
+
 def cube_guarded(spec):
     variables = 2
     clauses = []

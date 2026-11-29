@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "tools/validate"))
 sys.path.insert(0, str(ROOT / "tools/bench"))
 from model import read_formula, read_model
 from frontier import broadcast, contradiction
-from generate import encode, frontier_path
+from generate import encode, frontier_path, nested_guards
 
 VERIFY = ROOT / "tools/validate/component.py"
 DRAT = ROOT / ".deps/src/drat-trim/drat-trim"
@@ -413,6 +413,25 @@ def cube_session(exe, directory):
             run([*check, proof, *scope], {0})
 
 
+def adaptive_cubes(exe, directory):
+    source, proof, bad = (directory / name for name in ("adaptive.cnf", "adaptive.proof", "bad-adaptive.proof"))
+    args = [exe, "--decompose=adaptive-cubes", "--proof-format=auto-binary", "--timing", "--proof", proof]
+    verify = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof"]
+    for sat_leaf in (-1, 0, 3):
+        width, clauses = nested_guards({"seed": 91337, "size": 8, "sat_leaf": sat_leaf})
+        rows = [(False, clause) for clause in clauses]
+        query(source, width, rows)
+        result = run([*args, source], {20 if sat_leaf < 0 else 10})
+        if sat_leaf < 0:
+            payload = proof.read_bytes()
+            assert payload.startswith(b"hybrid-branches ") and b"split " in payload
+            run([*verify, proof], {0})
+            bad.write_bytes(payload[:-1])
+            run([*verify, bad], {1})
+        else:
+            assert valid(rows, [], read_model(result.stdout.splitlines(), width))
+
+
 def backend_work(exe, directory):
     source = directory / "ordinary-work.cnf"
     # Five pigeons in four holes, forced through the ordinary backend.
@@ -445,4 +464,5 @@ if __name__ == "__main__":
         abstraction_session(args.candidate, directory)
         cubes(args.candidate, directory)
         cube_session(args.candidate, directory)
+        adaptive_cubes(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

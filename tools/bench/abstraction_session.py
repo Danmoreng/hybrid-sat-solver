@@ -8,7 +8,7 @@ import random
 from statistics import median
 import subprocess
 
-from generate import abstraction_noise, cube_guarded, encode, pigeonhole, planted_clauses
+from generate import abstraction_noise, cube_guarded, encode, nested_guards, pigeonhole, planted_clauses
 from profiles import run_case
 from run import ROOT, artifacts, environment, need, sha256
 from search_reduction import dump
@@ -42,6 +42,9 @@ def prepare(design, output):
             ids = range(1, variables + 1)
             rng = random.Random(spec["seed"])
             clauses = planted_clauses(rng, ids, {var: bool(rng.getrandbits(1)) for var in ids}, spec["count"])
+            equations = []
+        elif spec.get("kind") == "nested-guards":
+            variables, clauses = nested_guards(spec)
             equations = []
         elif spec.get("kind") == "cube-guarded":
             variables, clauses = cube_guarded(spec)
@@ -87,9 +90,9 @@ def run(args):
     tools, dependencies = artifacts(candidate)
     prior = args.prior.resolve()
     modes = design["comparison"]
+    labels = design.get("comparison_labels", ["certified-cold", "persistent", "same-route-rebuild"])
     cohort = [("prior", modes[0], {**tools, "candidate": {"path": str(prior), "sha256": sha256(prior)}}),
-              ("certified-cold", modes[0], tools), ("persistent", modes[1], tools),
-              ("same-route-rebuild", modes[2], tools)]
+              *[(label, mode, tools) for label, mode in zip(labels, modes, strict=True)]]
     limits = dict(cpu=design["cpu"], solver_wall_seconds=design["solver_seconds"],
                   checker_wall_seconds=design["checker_seconds"], memory_bytes=design["address_space_bytes"],
                   file_bytes=design["proof_file_bytes"], extended_checker=True)
@@ -140,7 +143,9 @@ def run(args):
                     for key in ("abstraction_rounds", "abstraction_sessions", "abstraction_clauses_loaded",
                                 "abstraction_certificate_replays", "refinement_rows", "abstraction_fallbacks",
                                 "cube_leaves", "cube_sessions", "cube_replay_leaves", "cube_reused_fallbacks",
-                                "cube_fallbacks"):
+                                "cube_fallbacks", "adaptive_nodes", "adaptive_splits", "adaptive_probes",
+                                "adaptive_closed", "adaptive_specialists", "adaptive_packed", "adaptive_replay",
+                                "adaptive_work", "adaptive_fallbacks"):
                         row[key] = component.get(key)
                     for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations"):
                         row[key] = work.get(key)
