@@ -1,0 +1,24 @@
+[
+  {
+    "clauses": 16,
+    "expected": "SAT",
+    "family": "tseitin",
+    "file": "guarded-ternary-sat.xnf",
+    "input_sha256": "a58705d695cdcfcbc2325eb6c96cd4e709e75c132aa3344eb27ff4c4098002dd",
+    "name": "guarded-ternary-sat",
+    "native": true,
+    "split": "confirmation",
+    "variables": 80
+  },
+  {
+    "clauses": 13,
+    "expected": "UNSAT",
+    "family": "tseitin",
+    "file": "guarded-ternary-unsat.xnf",
+    "input_sha256": "64a0540c6ad316f37a2552e5132b16de4af9f323dea8d9203248cf38ee9b6f50",
+    "name": "guarded-ternary-unsat",
+    "native": true,
+    "split": "confirmation",
+    "variables": 79
+  }
+]

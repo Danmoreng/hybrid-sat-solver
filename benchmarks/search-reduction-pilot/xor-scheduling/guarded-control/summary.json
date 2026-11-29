@@ -1,0 +1,98 @@
+[
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.031719307000457775,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.03162540599987551,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.03765909100002318,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.034860873999605246,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.031675776000156475,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-sat",
+    "checked_par2_median_s": 0.03786763999960385,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 0.03944172899991827,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 0.038970398999481404,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 0.039813538000089466,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 0.039949826998963545,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 366,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 0
+  },
+  {
+    "case": "guarded-ternary-unsat",
+    "checked_par2_median_s": 366,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "root",
+    "verified": 0
+  }
+]

@@ -1,0 +1,69 @@
+{
+  "reference_commit": "c9a82c0",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 3,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.2,
+  "general_par2_loss_ceiling": 0.05,
+  "control_cases": [],
+  "fresh_cases": [
+    {
+      "name": "guarded-ternary-sat",
+      "kind": "tseitin",
+      "vertices": 48,
+      "seed": 93017,
+      "guarded": true,
+      "sat": true,
+      "native": true,
+      "expected": "SAT"
+    },
+    {
+      "name": "guarded-ternary-unsat",
+      "kind": "tseitin",
+      "vertices": 48,
+      "seed": 93017,
+      "guarded": true,
+      "sat": false,
+      "native": true,
+      "expected": "UNSAT"
+    }
+  ],
+  "policy": [
+    "--proof-format=auto-binary",
+    "--counting=off",
+    "--cdcl-chrono=off",
+    "--timing"
+  ],
+  "comparison": [
+    "--xor=root",
+    [
+      "--xor=pivot",
+      "--xor-observation=all"
+    ],
+    [
+      "--xor=pivot",
+      "--xor-observation=gated"
+    ],
+    [
+      "--xor=pivot",
+      "--xor-observation=all",
+      "--xor-component-stats"
+    ],
+    [
+      "--xor=pivot",
+      "--xor-observation=gated",
+      "--xor-component-stats"
+    ]
+  ],
+  "comparison_labels": [
+    "root",
+    "maintained-all",
+    "maintained-gated",
+    "diagnostic-all",
+    "diagnostic-gated"
+  ]
+}
