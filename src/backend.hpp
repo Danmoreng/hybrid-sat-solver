@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -65,3 +66,19 @@ struct SolveResult {
 void log_search_stats(std::ostream& out, const SearchStats& stats);
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options);
+
+// A monotone plain-CNF solver. Any proof of a scoped result is produced by a separate certified solve.
+class PlainCnfSession {
+public:
+    PlainCnfSession(int variables, std::span<const int> base_assumptions, bool disable_chrono, bool disable_walk,
+                    std::ostream* trace = nullptr);
+    ~PlainCnfSession();
+
+    void add_clauses(std::span<const int> clauses);
+    SolveResult query(std::span<const int> assumptions, std::int64_t conflict_limit,
+                      std::vector<int>* failed_assumptions = nullptr);
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};

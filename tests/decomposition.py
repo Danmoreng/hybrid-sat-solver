@@ -281,6 +281,29 @@ def abstraction(exe, directory):
     assert valid(rows, [], read_model(outcome.stdout.splitlines(), 11))
 
 
+def abstraction_session(exe, directory):
+    source, proof = directory / "session.cnf", directory / "session.proof"
+    clauses = [[-var] for var in range(1, 9)] + [list(range(1, 10))]
+    clauses += [[1, -1, 5, 6, 7, 8, 9, 10, 11]] * 128
+    rows = [(False, clause) for clause in clauses]
+    query(source, 11, rows)
+    check = [sys.executable, VERIFY, source, "--drat", DRAT, "--cake", CAKE, "--proof", proof]
+    for mode, constructions in (("abstraction-incremental", 1), ("abstraction-rebuild", 2)):
+        args = [exe, f"--decompose={mode}", "--xor=off", "--proof-format=auto-binary", "--timing", "--proof", proof]
+        result = run([*args, "--assume", "-9", source], {20})
+        assert "abstraction_rounds=2 " in result.stderr and "abstraction_certificate_replays=1" in result.stderr
+        total = check_backend_totals(result, 3)
+        assert total["backend_constructions"] == constructions + 1
+        assert total["backend_queries"] == 3
+        run([*check, "--assume", "-9"], {0})
+        run(check, {1})
+        run([*check, "--assume", "9"], {1})
+
+        result = run([*args, "--assume", "9", source], {10})
+        assert "abstraction_certificate_replays=0" in result.stderr
+        assert valid(rows, [9], read_model(result.stdout.splitlines(), 11))
+
+
 def cubes(exe, directory):
     source, proof, bad = (directory / name for name in ("cubes.xnf", "cubes.proof", "bad-cubes.proof"))
     rows = [(True, [-7])]
@@ -336,5 +359,6 @@ if __name__ == "__main__":
         ordered_frontier(args.candidate, directory)
         symmetry(args.candidate, directory)
         abstraction(args.candidate, directory)
+        abstraction_session(args.candidate, directory)
         cubes(args.candidate, directory)
         print("64 exhaustive systems, width, cache, conditioning, symmetry, refinement, cubes and proof mutations passed.")

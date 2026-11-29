@@ -7,7 +7,7 @@
 
 namespace decomposition {
 
-enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes, frontier_ordered };
+enum class Mode { off, exact, symbolic, separator, cached, frontier, symmetry, abstraction, cubes, frontier_ordered, abstraction_incremental, abstraction_rebuild };
 
 struct Stats {
     std::size_t parts = 0;
@@ -43,6 +43,9 @@ struct Stats {
     std::size_t abstraction_rows = 0;
     std::size_t refinement_rows = 0;
     std::size_t abstraction_fallbacks = 0;
+    std::size_t abstraction_sessions = 0;
+    std::size_t abstraction_clauses_loaded = 0;
+    std::size_t abstraction_certificate_replays = 0;
     int cube_first = 0, cube_second = 0;
     std::size_t cube_probes = 0;
     std::size_t cube_leaves = 0;

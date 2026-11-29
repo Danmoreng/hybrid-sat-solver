@@ -26,6 +26,24 @@ void add_clause(CaDiCaL::Solver& solver, std::span<const int> clause) {
     solver.add(0);
 }
 
+SearchStats snapshot(const CaDiCaL::Solver& solver) {
+    return {solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
+            solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks")};
+}
+
+std::vector<int> full_model(CaDiCaL::Solver& solver, int variables) {
+    std::vector<int> model;
+    model.reserve(variables);
+    for (int variable = 1; variable <= variables; ++variable) {
+        model.push_back(solver.val(variable));
+    }
+    return model;
+}
+
+std::int64_t microseconds(Clock::duration duration) {
+    return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
+}
+
 bool eligible_initial_walk(const Cnf& formula, const SolveOptions& options) {
     if (options.native || options.mode != parity::Mode::off || formula.variables < 128 ||
         formula.variables > 2048 || !formula.xors.empty()) {
@@ -301,20 +319,19 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     }
     const auto solved = Clock::now();
 
-    std::vector<int> model;
-    if (status == 10) {
-        model.reserve(original.variables);
-        for (int variable = 1; variable <= original.variables; ++variable) {
-            model.push_back(solver.val(variable));
-        }
-    }
+    auto model = status == 10 ? full_model(solver, original.variables) : std::vector<int>{};
     if (propagator) {
         solver.disconnect_external_propagator();
     }
     const auto modeled = Clock::now();
-    const SearchStats search{solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
-                             solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks,
-                             walk.work, walk.initial, walk.best, seed_conflicts, 1, queries};
+    auto search = snapshot(solver);
+    search.initial_walk_ticks = walk_ticks;
+    search.walk_work = walk.work;
+    search.walk_initial = walk.initial;
+    search.walk_best = walk.best;
+    search.seed_conflicts = seed_conflicts;
+    search.backend_constructions = 1;
+    search.backend_queries = queries;
     if (auto* trace = options.backend_trace) {
         *trace << "c cdcl_call status=" << status << " input_variables=" << original.variables
                << " loaded_variables=" << variables
@@ -326,16 +343,128 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
                << " substituted=" << solver.get_statistic_value("substituted")
                << " active_xor=" << stats.active_initial << " inactive_xor=" << stats.inactive_initial
                << " observed_variables=" << stats.observed_variables
-               << " algebra_us=" << std::chrono::duration_cast<std::chrono::microseconds>(algebra - start).count()
-               << " load_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loaded - loading).count()
-               << " walk_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loading - algebra).count()
-               << " search_us=" << std::chrono::duration_cast<std::chrono::microseconds>(search_completed - loaded).count()
-               << " proof_close_us=" << std::chrono::duration_cast<std::chrono::microseconds>(solved - search_completed).count()
-               << " model_us=" << std::chrono::duration_cast<std::chrono::microseconds>(modeled - solved).count();
+               << " algebra_us=" << microseconds(algebra - start)
+               << " load_us=" << microseconds(loaded - loading)
+               << " walk_us=" << microseconds(loading - algebra)
+               << " search_us=" << microseconds(search_completed - loaded)
+               << " proof_close_us=" << microseconds(solved - search_completed)
+               << " model_us=" << microseconds(modeled - solved);
         log_search_stats(*trace, search);
         *trace << '\n';
     }
     return {status, std::move(model), seconds(start, algebra), seconds(loading, loaded),
             walk_seconds + seconds(loaded, solved), seconds(solved, modeled), stats, search,
             seconds(search_completed, solved)};
+}
+
+struct PlainCnfSession::State {
+    State(int variables, std::span<const int> scope, bool disable_chrono, bool disable_walk, std::ostream* trace)
+        : variables(variables), base(scope.begin(), scope.end()), trace(trace) {
+        solver.set("quiet", 1);
+        if (disable_chrono) solver.set("chrono", 0);
+        if (disable_walk) solver.set("walk", 0);
+        solver.resize(variables);
+    }
+
+    void validate(std::span<const int> literals, bool allow_zero) const {
+        for (const int lit : literals) {
+            if (lit < -variables || lit > variables || (!lit && !allow_zero)) {
+                throw std::invalid_argument("literal outside the fixed session variable universe");
+            }
+        }
+    }
+
+    CaDiCaL::Solver solver;
+    int variables;
+    std::vector<int> base;
+    std::ostream* trace;
+    SearchStats previous;
+    std::size_t clauses = 0, added = 0;
+    bool first = true;
+    Clock::duration loading{};
+};
+
+PlainCnfSession::PlainCnfSession(int variables, std::span<const int> base_assumptions,
+                                 bool disable_chrono, bool disable_walk, std::ostream* trace) {
+    if (variables < 0) throw std::invalid_argument("negative session variable count");
+    const auto start = Clock::now();
+    state_ = std::make_unique<State>(variables, base_assumptions, disable_chrono, disable_walk, trace);
+    state_->validate(base_assumptions, false);
+    state_->loading = Clock::now() - start;
+}
+
+PlainCnfSession::~PlainCnfSession() = default;
+
+void PlainCnfSession::add_clauses(std::span<const int> clauses) {
+    if (clauses.empty()) return;
+    if (clauses.back()) throw std::invalid_argument("unterminated session clause");
+    const auto start = Clock::now();
+    auto& state = *state_;
+    state.validate(clauses, true);
+    for (const int lit : clauses) {
+        state.solver.add(lit);
+        state.added += lit == 0;
+    }
+    state.loading += Clock::now() - start;
+}
+
+SolveResult PlainCnfSession::query(std::span<const int> assumptions, std::int64_t conflict_limit,
+                                   std::vector<int>* failed_assumptions) {
+    auto& state = *state_;
+    auto& solver = state.solver;
+    state.validate(assumptions, false);
+    const auto start = Clock::now();
+    for (const int lit : state.base) solver.assume(lit);
+    for (const int lit : assumptions) solver.assume(lit);
+    solver.limit("conflicts", conflict_limit > 0 ? conflict_limit : -1);
+    const auto ready = Clock::now();
+    const int status = solver.solve();
+    const auto solved = Clock::now();
+    auto model = status == 10 ? full_model(solver, state.variables) : std::vector<int>{};
+    if (failed_assumptions) {
+        std::vector<int> failed;
+        if (status == 20) {
+            for (const auto scope : {std::span<const int>(state.base), assumptions}) {
+                for (const int lit : scope) {
+                    if (solver.failed(lit)) failed.push_back(lit);
+                }
+            }
+        }
+        *failed_assumptions = std::move(failed);
+    }
+    const auto modeled = Clock::now();
+    const auto current = snapshot(solver);
+    const auto delta = [](std::int64_t value, std::int64_t prior) {
+        return value < 0 || prior < 0 ? -1 : value - prior;
+    };
+    SearchStats work{delta(current.conflicts, state.previous.conflicts),
+                     delta(current.decisions, state.previous.decisions),
+                     delta(current.propagations, state.previous.propagations),
+                     delta(current.ticks, state.previous.ticks)};
+    work.backend_constructions = state.first;
+    work.backend_queries = 1;
+    state.clauses += state.added;
+    const auto loading = state.loading + (ready - start);
+    if (state.trace) {
+        auto& out = *state.trace;
+        out << "c cdcl_call status=" << status << " input_variables=" << state.variables
+            << " loaded_variables=" << state.variables << " input_clauses=" << state.clauses
+            << " native_xors=0 assumptions=" << state.base.size() + assumptions.size()
+            << " irredundant=" << solver.get_statistic_value("irredundant")
+            << " fixed=" << solver.get_statistic_value("fixed")
+            << " eliminated=" << solver.get_statistic_value("eliminated")
+            << " substituted=" << solver.get_statistic_value("substituted")
+            << " active_xor=0 inactive_xor=0 observed_variables=0 session=1 added_clauses=" << state.added
+            << " algebra_us=0 load_us=" << microseconds(loading) << " walk_us=0"
+            << " search_us=" << microseconds(solved - ready) << " proof_close_us=0"
+            << " model_us=" << microseconds(modeled - solved);
+        log_search_stats(out, work);
+        out << '\n';
+    }
+    state.previous = current;
+    state.first = false;
+    state.added = 0;
+    state.loading = Clock::duration::zero();
+    return {status, std::move(model), 0, std::chrono::duration<double>(loading).count(),
+            seconds(ready, solved), seconds(solved, modeled), {}, work};
 }

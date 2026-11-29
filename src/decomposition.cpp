@@ -988,8 +988,14 @@ bool satisfied_by(const SourceRow& row, std::span<const int> model) {
 }
 
 SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& source,
-                              const SolveOptions& options, Stats& stats, Clock::time_point start) {
+                              const SolveOptions& options, Stats& stats, Clock::time_point start, Mode mode) {
     SearchStats rounds;
+    const bool rebuild = mode == Mode::abstraction_rebuild;
+    const bool session_eligible = mode != Mode::abstraction && !options.native && input.xors.empty() &&
+        options.mode == parity::Mode::off && options.affine == parity::AffineMode::off &&
+        options.recovery_phases.empty() &&
+        (!options.local_search || options.local_search == LocalSearch::backend ||
+                                 options.local_search == LocalSearch::disabled);
     std::vector<std::size_t> selected;
     if (input.variables <= 32'768 && source.size() >= 128 && source.size() <= 40'000 &&
         input.literals.size() <= 600'000) {
@@ -1007,10 +1013,35 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
         constexpr std::int64_t conflicts = 6000;
         scoped.conflict_limit = scoped.conflict_limit > 0 ? std::min(scoped.conflict_limit, conflicts) : conflicts;
         std::unique_ptr<Temporary> proof;
-        if (options.proof) {
-            proof = std::make_unique<Temporary>();
-            scoped.proof = proof->path.c_str();
-        }
+        const auto solve_cold = [&](const Part& part) {
+            auto certified = scoped;
+            std::string digest;
+            if (options.proof) {
+                if (!proof) proof = std::make_unique<Temporary>();
+                certified.proof = proof->path.c_str();
+                if (certified.hybrid_proof) {
+                    digest = input_digest(serialize(part.formula));
+                    certified.digest = digest;
+                }
+            }
+            return solve_cnf(part.formula, certified);
+        };
+        std::optional<PlainCnfSession> session;
+        std::vector<int> feed;
+        std::size_t loaded = 0;
+        // The synthetic user-scope rows stay in selected for certificates. Keep them
+        // out of the permanent session database and pass them as assumptions instead.
+        const auto original_rows = source.size() - options.assumptions.size();
+        const auto append = [&](std::span<const std::size_t> indices) {
+            if (!session_eligible) return;
+            for (const auto index : indices) {
+                if (index >= original_rows) continue;
+                const auto literals = source[index].literals;
+                feed.insert(feed.end(), literals.begin(), literals.end());
+                feed.push_back(0);
+            }
+        };
+        append(selected);
         std::vector<bool> included(source.size());
         for (const auto index : selected) {
             included[index] = true;
@@ -1018,31 +1049,56 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
         for (unsigned round = 0; round < 4; ++round) {
             ++stats.abstraction_rounds;
             stats.abstraction_rows = selected.size();
-            const auto part = compact(source, selected);
-            std::string digest;
-            if (options.proof && scoped.hybrid_proof) {
-                digest = input_digest(serialize(part.formula));
-                scoped.digest = digest;
-            }
-            auto result = solve_cnf(part.formula, scoped);
-            rounds += result.search;
-            if (result.status == 20) {
-                if (options.proof) {
-                    bundle(options, part, selected, proof->path);
+            Part part;
+            SolveResult result{};
+            if (session_eligible) {
+                if (!session || rebuild) {
+                    session.emplace(input.variables, options.assumptions, scoped.disable_chronological_backtracking(),
+                                    scoped.local_search == LocalSearch::disabled, scoped.backend_trace);
+                    ++stats.abstraction_sessions;
+                    loaded = 0;
                 }
+                const auto new_clauses = std::span<const int>(feed).subspan(loaded);
+                session->add_clauses(new_clauses);
+                stats.abstraction_clauses_loaded += std::ranges::count(new_clauses, 0);
+                loaded = feed.size();
+                result = session->query({}, scoped.conflict_limit);
+                rounds += result.search;
+                if (result.status == 20 && options.proof) {
+                    // The discovered contradiction is scoped. Produce the existing proof
+                    // for exactly the selected source rows on a fresh certified solver.
+                    ++stats.abstraction_certificate_replays;
+                    part = compact(source, selected);
+                    result = solve_cold(part);
+                    rounds += result.search;
+                    if (result.status == 10) {
+                        throw std::logic_error("incremental abstraction refuted a satisfiable certified subset");
+                    }
+                    if (!result.status) break;
+                }
+            } else {
+                part = compact(source, selected);
+                result = solve_cold(part);
+                rounds += result.search;
+            }
+            if (result.status == 20) {
+                if (options.proof) bundle(options, part, selected, proof->path);
                 return {20, {}, setup, 0, std::chrono::duration<double>(Clock::now() - chosen).count(),
                         0, result.xor_stats, rounds};
             }
-            if (result.status != 10) {
-                break;
-            }
-            std::vector<int> witness(input.variables);
-            for (int var = 1; var <= input.variables; ++var) {
-                witness[var - 1] = -var;
-            }
-            for (const int lit : result.model) {
-                const int var = part.variables[std::abs(lit) - 1];
-                witness[var - 1] = lit > 0 ? var : -var;
+            if (result.status != 10) break;
+            std::vector<int> witness;
+            if (session_eligible) {
+                witness = std::move(result.model);
+            } else {
+                witness.resize(input.variables);
+                for (int var = 1; var <= input.variables; ++var) {
+                    witness[var - 1] = -var;
+                }
+                for (const int lit : result.model) {
+                    const int var = part.variables[std::abs(lit) - 1];
+                    witness[var - 1] = lit > 0 ? var : -var;
+                }
             }
             std::vector<std::size_t> violated;
             for (std::size_t i = 0; i < source.size(); ++i) {
@@ -1070,6 +1126,7 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
                 break;
             }
             stats.refinement_rows += violated.size();
+            append(violated);
             selected.insert(selected.end(), violated.begin(), violated.end());
             std::ranges::sort(selected);
             for (const auto index : violated) {
@@ -1354,8 +1411,8 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
     if (mode == Mode::symmetry) {
         return solve_symmetry(input, source, options, stats, start);
     }
-    if (mode == Mode::abstraction) {
-        return solve_abstraction(input, source, options, stats, start);
+    if (mode == Mode::abstraction || mode == Mode::abstraction_incremental || mode == Mode::abstraction_rebuild) {
+        return solve_abstraction(input, source, options, stats, start, mode);
     }
     if (mode == Mode::cubes) {
         return solve_cubes(input, source, options, stats, start);
@@ -1512,6 +1569,9 @@ void log(std::ostream& out, const Stats& s) {
         << " symmetry_candidates=" << s.symmetry_candidates << " symmetry_pairs=" << s.symmetry_pairs
         << " abstraction_rounds=" << s.abstraction_rounds << " abstraction_rows=" << s.abstraction_rows
         << " refinement_rows=" << s.refinement_rows << " abstraction_fallbacks=" << s.abstraction_fallbacks
+        << " abstraction_sessions=" << s.abstraction_sessions
+        << " abstraction_clauses_loaded=" << s.abstraction_clauses_loaded
+        << " abstraction_certificate_replays=" << s.abstraction_certificate_replays
         << " cube_first=" << s.cube_first << " cube_second=" << s.cube_second << " cube_probes=" << s.cube_probes
         << " cube_leaves=" << s.cube_leaves << " cube_fallbacks=" << s.cube_fallbacks
         << '\n';
