@@ -3,6 +3,7 @@
 #include "algebra/xor.hpp"
 
 #include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,7 @@ struct SolveOptions {
     std::string_view drat_prefix;
     std::span<const int> recovery_phases;
     std::vector<int> assumptions;
+    std::ostream* backend_trace = nullptr;
 
     bool disable_chronological_backtracking() const {
         return parity::uses_trail(mode) ||
@@ -42,6 +44,9 @@ struct SearchStats {
     int initial_walk_ticks = 0;
     std::size_t walk_work = 0, walk_initial = 0, walk_best = 0;
     std::int64_t seed_conflicts = 0;
+    std::size_t backend_constructions = 0, backend_queries = 0;
+
+    SearchStats& operator+=(const SearchStats& other);
 };
 
 struct SolveResult {
@@ -55,5 +60,7 @@ struct SolveResult {
     SearchStats search{};
     double proof_close_seconds = 0;
 };
+
+void log_search_stats(std::ostream& out, const SearchStats& stats);
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options);

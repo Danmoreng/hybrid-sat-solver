@@ -814,6 +814,7 @@ bool satisfied_by(const SourceRow& row, std::span<const int> model) {
 
 SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& source,
                               const SolveOptions& options, Stats& stats, Clock::time_point start) {
+    SearchStats rounds;
     std::vector<std::size_t> selected;
     if (input.variables <= 32'768 && source.size() >= 128 && source.size() <= 40'000 &&
         input.literals.size() <= 600'000) {
@@ -849,12 +850,13 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
                 scoped.digest = digest;
             }
             auto result = solve_cnf(part.formula, scoped);
+            rounds += result.search;
             if (result.status == 20) {
                 if (options.proof) {
                     bundle(options, part, selected, proof->path);
                 }
                 return {20, {}, setup, 0, std::chrono::duration<double>(Clock::now() - chosen).count(),
-                        0, result.xor_stats};
+                        0, result.xor_stats, rounds};
             }
             if (result.status != 10) {
                 break;
@@ -887,7 +889,7 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
                     out.close();
                 }
                 return {10, std::move(witness), setup, 0,
-                        std::chrono::duration<double>(Clock::now() - chosen).count(), 0, result.xor_stats};
+                        std::chrono::duration<double>(Clock::now() - chosen).count(), 0, result.xor_stats, rounds};
             }
             if (round == 3 || (selected.size() + violated.size()) * 5 > source.size() * 4) {
                 break;
@@ -903,6 +905,7 @@ SolveResult solve_abstraction(const Cnf& input, const std::vector<SourceRow>& so
     }
     const auto fallback = Clock::now();
     auto result = solve_cnf(input, options);
+    result.search += rounds;
     result.algebra_seconds += setup;
     result.solve_seconds += std::chrono::duration<double>(fallback - chosen).count();
     return result;
@@ -1036,6 +1039,7 @@ void lift_conditioned(const std::vector<SourceRow>& source, std::span<const std:
 SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                        const SolveOptions& options, Stats& stats, Clock::time_point start,
                        std::array<int, 2> selected = {}) {
+    SearchStats leaves;
     std::optional<Clock::time_point> branch_start;
     if (input.variables <= 24'000 && source.size() >= 24 && source.size() <= 20'000) {
         auto scoped_assignment = scoped_values(input.variables, options.assumptions);
@@ -1067,6 +1071,7 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                     }
                     ++stats.cube_leaves;
                     auto result = solve_cnf(residual, scoped);
+                    leaves += result.search;
                     const auto setup = std::chrono::duration<double>(partitioned - start).count();
                     if (result.status == 10) {
                         lift_conditioned(source, fixed, result.model);
@@ -1076,14 +1081,14 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
                             out.close();
                         }
                         return {10, std::move(result.model), setup, 0,
-                                std::chrono::duration<double>(Clock::now() - partitioned).count(), 0, result.xor_stats};
+                                std::chrono::duration<double>(Clock::now() - partitioned).count(), 0, result.xor_stats, leaves};
                     }
                     if (result.status == 20 && leaf + 1 == proofs.size()) {
                         if (options.proof) {
                             branch_bundle(options, cuts, proofs);
                         }
                         return {20, {}, setup, 0, std::chrono::duration<double>(Clock::now() - partitioned).count(),
-                                0, result.xor_stats};
+                                0, result.xor_stats, leaves};
                     }
                     if (result.status != 20) {
                         ++stats.cube_fallbacks;
@@ -1095,6 +1100,7 @@ SolveResult solve_cubes(const Cnf& input, const std::vector<SourceRow>& source,
     }
     const auto prepared = Clock::now();
     auto result = solve_cnf(input, options);
+    result.search += leaves;
     const auto partitioned = branch_start.value_or(prepared);
     result.algebra_seconds += std::chrono::duration<double>(partitioned - start).count();
     result.solve_seconds += std::chrono::duration<double>(prepared - partitioned).count();
@@ -1135,6 +1141,7 @@ std::optional<SolveResult> solve_separator(const Cnf& input, const std::vector<S
         }
         ++stats.conditioned_branches;
         auto branch = solve(residual, scoped, Mode::symbolic, stats);
+        result.search += branch.search;
         if (branch.status == 10) {
             lift_conditioned(source, fixed, branch.model);
             result.status = 10;
@@ -1223,6 +1230,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
         if (!attempt.status && groups.size() == 1) {
             ++stats.backend;
             auto fallback = solve_cnf(input, options);
+            fallback.search += result.search;
             fallback.algebra_seconds += result.algebra_seconds;
             return fallback;
         }
@@ -1246,6 +1254,7 @@ SolveResult solve(const Cnf& input, const SolveOptions& options, Mode mode, Stat
                 suboptions.mode = parity::Mode::root;
             }
             const auto solved = solve_cnf(part.formula, suboptions);
+            result.search += solved.search;
             if (attempt.status && solved.status != attempt.status) {
                 throw std::logic_error("specialized answer differed from its certificate solve");
             }

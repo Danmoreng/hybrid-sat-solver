@@ -1,6 +1,6 @@
 """Independent models, decomposition certificates and entangled regressions."""
 import argparse
-from itertools import product
+from itertools import combinations, product
 from pathlib import Path
 import random
 import subprocess
@@ -22,6 +22,21 @@ def run(args, codes):
     assert p.returncode in codes and "Sanitizer" not in p.stderr and "runtime error:" not in p.stderr, (
         args, p.returncode, p.stdout, p.stderr)
     return p
+
+
+def check_backend_totals(outcome, expected_calls):
+    def records(label):
+        prefix = f"c {label} "
+        return [dict((key, int(value)) for key, value in
+                     (item.split("=") for item in line[len(prefix):].split()))
+                for line in outcome.stderr.splitlines() if line.startswith(prefix)]
+
+    total, = records("cdcl_stats")
+    calls = records("cdcl_call")
+    assert len(calls) == expected_calls, outcome.stderr
+    for key in ("backend_constructions", "backend_queries", "conflicts", "decisions", "propagations", "ticks"):
+        assert total[key] == sum(call[key] for call in calls), (key, outcome.stderr)
+    return total
 
 
 def query(path, variables, rows):
@@ -203,10 +218,11 @@ def abstraction(exe, directory):
     rows += [(True, [-1]), (False, list(range(1, 10)))]
     rows += [(False, [1, -1, 5, 6, 7, 8, 9, 10, 11])] * 128
     query(source, 11, rows)
-    args = [exe, "--native-xor", "--decompose=abstraction", "--proof-format=auto-binary", "--proof", proof]
+    args = [exe, "--native-xor", "--decompose=abstraction", "--proof-format=auto-binary", "--timing", "--proof", proof]
     scope = ["--assume", "-9"]
     outcome = run([*args, *scope, source], {20})
     assert "abstraction_rounds=2 " in outcome.stderr and "refinement_rows=1 " in outcome.stderr
+    check_backend_totals(outcome, 2)
     payload = proof.read_bytes().split(b"\n", 4)
     assert payload[0].startswith(b"hybrid-component ")
     check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
@@ -217,6 +233,7 @@ def abstraction(exe, directory):
     run([*check, bad, *scope], {1})
     outcome = run([*args, source], {10})
     assert "abstraction_rounds=2 " in outcome.stderr and "refinement_rows=1 " in outcome.stderr
+    check_backend_totals(outcome, 2)
     assert valid(rows, [], read_model(outcome.stdout.splitlines(), 11))
 
 
@@ -228,10 +245,11 @@ def cubes(exe, directory):
         rows.extend([(False, [*guards, 3 + mask]), (False, [*guards, -3 - mask])] * 4)
     query(source, 7, rows)
     scope = ["--assume", "-7"]
-    args = [exe, "--native-xor", "--decompose=cubes", "--proof-format=auto-binary",
+    args = [exe, "--native-xor", "--decompose=cubes", "--proof-format=auto-binary", "--timing",
             *scope, "--proof", proof, source]
     outcome = run(args, {20})
     assert "cube_leaves=4 " in outcome.stderr
+    check_backend_totals(outcome, 4)
     payload = proof.read_bytes().split(b"\n", 4)
     assert payload[0].startswith(b"hybrid-branches ") and payload[2] != payload[3]
     check = [sys.executable, VERIFY, source, "--native-xor", "--drat", DRAT, "--cake", CAKE, "--proof"]
@@ -243,7 +261,19 @@ def cubes(exe, directory):
     query(source, 7, rows)
     outcome = run(args, {10})
     assert "cube_leaves=4 " in outcome.stderr
+    check_backend_totals(outcome, 4)
     assert valid(rows, [-7], read_model(outcome.stdout.splitlines(), 7))
+
+
+def backend_work(exe, directory):
+    source = directory / "ordinary-work.cnf"
+    # Five pigeons in four holes, forced through the ordinary backend.
+    pigeons = [list(range(1 + 4 * i, 5 + 4 * i)) for i in range(5)]
+    clauses = pigeons + [[-left, -right] for hole in zip(*pigeons) for left, right in combinations(hole, 2)]
+    query(source, 20, [(False, clause) for clause in clauses])
+    outcome = run([exe, "--counting=off", "--timing", source], {20})
+    total = check_backend_totals(outcome, 1)
+    assert total["decisions"] > 0, outcome.stderr
 
 
 if __name__ == "__main__":
@@ -252,6 +282,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     with tempfile.TemporaryDirectory(prefix="sat-decomp-test-") as tmp:
         directory = Path(tmp)
+        backend_work(args.candidate, directory)
         random_queries(args.candidate, directory)
         certificates(args.candidate, directory)
         separator(args.candidate, directory)

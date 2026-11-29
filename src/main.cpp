@@ -553,6 +553,7 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
             (!circuit_input.xnf_trace.empty() && xnf_method != xnf::Mode::resolve)) {
             throw std::runtime_error("XNF defines its own source query and resolution trace");
         }
+        if (timing) options.backend_trace = &std::cerr;
         const bool aiger = circuit_input.enabled;
         if (early_aig_crossover && !aiger) {
             throw std::runtime_error("--packed-aig-crossover requires direct AIGER input");
@@ -1158,13 +1159,10 @@ int solve_command(int argc, char** argv, Clock::time_point entry) {
                   << " algebra=" << result.algebra_seconds << " load=" << result.load_seconds
                   << " solve_and_proof_close=" << result.solve_seconds << " model=" << result.model_seconds
                   << " backend_solve=" << backend_seconds << '\n';
-        if (options.local_search) {
-            std::cerr << "c cdcl_stats conflicts=" << result.search.conflicts << " decisions=" << result.search.decisions
-                      << " propagations=" << result.search.propagations << " ticks=" << result.search.ticks
-                      << " initial_walk_ticks=" << result.search.initial_walk_ticks
-                      << " walk_work=" << result.search.walk_work << " walk_initial=" << result.search.walk_initial
-                      << " walk_best=" << result.search.walk_best << " seed_conflicts=" << result.search.seed_conflicts
-                      << '\n';
+        if (timing || result.search.backend_constructions || options.local_search) {
+            std::cerr << "c cdcl_stats";
+            log_search_stats(std::cerr, result.search);
+            std::cerr << '\n';
         }
         if (options.mode != parity::Mode::off || options.affine != parity::AffineMode::off) {
             const auto& stats = result.xor_stats;

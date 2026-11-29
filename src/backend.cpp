@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <iterator>
 #include <memory>
+#include <ostream>
 #include <stdexcept>
 
 namespace {
@@ -44,7 +45,7 @@ bool eligible_initial_walk(const Cnf& formula, const SolveOptions& options) {
 }
 
 int solve_in_stages(CaDiCaL::Solver& solver, std::span<const int> assignment, std::int64_t conflict_limit,
-                    std::int64_t& seed_conflicts) {
+                    std::int64_t& seed_conflicts, std::size_t& queries) {
     constexpr std::int64_t first_stage = 64;
     const auto budget = conflict_limit > 0 ? std::min(first_stage, conflict_limit) : first_stage;
     for (const int literal : assignment) {
@@ -60,8 +61,36 @@ int solve_in_stages(CaDiCaL::Solver& solver, std::span<const int> assignment, st
         solver.unphase(std::abs(literal));
     }
     solver.limit("conflicts", conflict_limit > 0 ? conflict_limit - seed_conflicts : -1);
+    ++queries;
     return solver.solve();
 }
+}
+
+SearchStats& SearchStats::operator+=(const SearchStats& other) {
+    const auto sum = [](std::int64_t left, std::int64_t right) {
+        return left < 0 || right < 0 ? -1 : left + right;
+    };
+    conflicts = sum(conflicts, other.conflicts);
+    decisions = sum(decisions, other.decisions);
+    propagations = sum(propagations, other.propagations);
+    ticks = sum(ticks, other.ticks);
+    initial_walk_ticks = std::max(initial_walk_ticks, other.initial_walk_ticks);
+    walk_work += other.walk_work;
+    walk_initial += other.walk_initial;
+    walk_best += other.walk_best;
+    seed_conflicts = sum(seed_conflicts, other.seed_conflicts);
+    backend_constructions += other.backend_constructions;
+    backend_queries += other.backend_queries;
+    return *this;
+}
+
+void log_search_stats(std::ostream& out, const SearchStats& stats) {
+    out << " conflicts=" << stats.conflicts << " decisions=" << stats.decisions
+        << " propagations=" << stats.propagations << " ticks=" << stats.ticks
+        << " initial_walk_ticks=" << stats.initial_walk_ticks
+        << " walk_work=" << stats.walk_work << " walk_initial=" << stats.walk_initial
+        << " walk_best=" << stats.walk_best << " seed_conflicts=" << stats.seed_conflicts
+        << " backend_constructions=" << stats.backend_constructions << " backend_queries=" << stats.backend_queries;
 }
 
 SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
@@ -257,7 +286,9 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     const bool staged = options.recovery_phases.empty() && (seed_phases || resume_only) && improved;
     const auto phases = seed_phases ? std::span<const int>(walk.assignment) : std::span<const int>{};
     std::int64_t seed_conflicts = 0;
-    const int status = staged ? solve_in_stages(solver, phases, options.conflict_limit, seed_conflicts) : solver.solve();
+    std::size_t queries = 1;
+    const int status = staged ? solve_in_stages(solver, phases, options.conflict_limit, seed_conflicts, queries)
+                              : solver.solve();
     const auto search_completed = Clock::now();
     if (certificate) {
         certificate->finish();
@@ -280,13 +311,29 @@ SolveResult solve_cnf(const Cnf& original, const SolveOptions& options) {
     if (propagator) {
         solver.disconnect_external_propagator();
     }
-    SearchStats search;
-    if (options.local_search) {
-        search = {solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
-                  solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks,
-                  walk.work, walk.initial, walk.best, seed_conflicts};
+    const auto modeled = Clock::now();
+    const SearchStats search{solver.get_statistic_value("conflicts"), solver.get_statistic_value("decisions"),
+                             solver.get_statistic_value("propagations"), solver.get_statistic_value("ticks"), walk_ticks,
+                             walk.work, walk.initial, walk.best, seed_conflicts, 1, queries};
+    if (auto* trace = options.backend_trace) {
+        *trace << "c cdcl_call status=" << status << " input_variables=" << original.variables
+               << " loaded_variables=" << variables
+               << " input_clauses=" << std::ranges::count(original.literals, 0)
+               << " native_xors=" << original.xors.size() << " assumptions=" << options.assumptions.size()
+               << " irredundant=" << solver.get_statistic_value("irredundant")
+               << " fixed=" << solver.get_statistic_value("fixed")
+               << " eliminated=" << solver.get_statistic_value("eliminated")
+               << " substituted=" << solver.get_statistic_value("substituted")
+               << " algebra_us=" << std::chrono::duration_cast<std::chrono::microseconds>(algebra - start).count()
+               << " load_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loaded - loading).count()
+               << " walk_us=" << std::chrono::duration_cast<std::chrono::microseconds>(loading - algebra).count()
+               << " search_us=" << std::chrono::duration_cast<std::chrono::microseconds>(search_completed - loaded).count()
+               << " proof_close_us=" << std::chrono::duration_cast<std::chrono::microseconds>(solved - search_completed).count()
+               << " model_us=" << std::chrono::duration_cast<std::chrono::microseconds>(modeled - solved).count();
+        log_search_stats(*trace, search);
+        *trace << '\n';
     }
     return {status, std::move(model), seconds(start, algebra), seconds(loading, loaded),
-            walk_seconds + seconds(loaded, solved), seconds(solved, Clock::now()), stats, search,
+            walk_seconds + seconds(loaded, solved), seconds(solved, modeled), stats, search,
             seconds(search_completed, solved)};
 }

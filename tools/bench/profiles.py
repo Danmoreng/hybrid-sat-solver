@@ -255,6 +255,7 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
     proof_stats = re.search(r"^c proof_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     cdcl = re.search(r"^c cdcl_stats (.*)$", stderr, re.M) if tool == "candidate" else None
     timing = re.search(r"^c timing (.*)$", stderr, re.M) if tool == "candidate" else None
+    backend_calls = re.findall(r"^c cdcl_call (.*)$", stderr, re.M) if tool == "candidate" else []
     counters = cdcl[1].split() if cdcl else ()
     values = dict(item.split("=") for item in counters)
     if profile == "cadical-full-stats":
@@ -270,6 +271,8 @@ def run_case(profile, artifacts, formula, directory, limits, native=False, diagn
         if recovery else None,
         "progress_stats": dict(item.split("=") for item in progress[1].split()) if progress else None,
         "cdcl_stats": {key: int(value) for key, value in values.items()} or None,
+        "cdcl_calls": [{key: int(value) for key, value in (item.split("=") for item in call.split())}
+                       for call in backend_calls],
         "xor_stats": {k: int(v) for k, v in (item.split("=") for item in xor[1].split())}
         if xor else None,
         "profile": profile, "solver": artifacts[tool], "thread_count": 1, "solver_seed": 0,
