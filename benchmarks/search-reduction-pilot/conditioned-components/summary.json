@@ -1,0 +1,128 @@
+[
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 58,
+    "median_checked_par2_s": 0.04428604499980793,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "cache-altered-unsat",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 58,
+    "median_checked_par2_s": 0.04439210500004265,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.051435914000194316,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "cache-distinct-mixed",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.05207232499969905,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "contradictory-bridge",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08230371600029684,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "contradictory-bridge",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08214258599991808,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "distinct-bridge-480",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08550367199950415,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "distinct-bridge-480",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08078596800032756,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "entangled-no-units",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.03222986899982061,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "entangled-no-units",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.031986128999506036,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "unit-bridge-400",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.08231789599994954,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "unit-bridge-400",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 399,
+    "median_checked_par2_s": 0.06045183400010501,
+    "profile": "conditioned-components"
+  },
+  {
+    "case": "unit-bridge-640",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 0,
+    "median_checked_par2_s": 0.13054551499999434,
+    "profile": "cache-normalized-plain"
+  },
+  {
+    "case": "unit-bridge-640",
+    "events": {
+      "SOLVED": 5
+    },
+    "median_cache_hits": 639,
+    "median_checked_par2_s": 0.07892092900010539,
+    "profile": "conditioned-components"
+  }
+]

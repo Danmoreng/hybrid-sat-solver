@@ -1,0 +1,69 @@
+{
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 5,
+  "solver_wall_seconds": 2,
+  "checker_wall_seconds": 60,
+  "memory_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "order_seed": 531673,
+  "target_checked_gain": 0.2,
+  "general_par2_loss_ceiling": 0.05,
+  "historical_controls": [
+    "cache-distinct-mixed",
+    "cache-altered-unsat"
+  ],
+  "confirmation": [
+    {
+      "id": "unit-bridge-400",
+      "family": "root-split",
+      "kind": "cached-parts",
+      "count": 400,
+      "seed": 940181,
+      "pattern": "reordered",
+      "transform": "unit-bridge",
+      "expected_status": "SAT"
+    },
+    {
+      "id": "unit-bridge-640",
+      "family": "root-split",
+      "kind": "cached-parts",
+      "count": 640,
+      "seed": 940201,
+      "pattern": "reordered",
+      "transform": "unit-bridge",
+      "expected_status": "SAT"
+    },
+    {
+      "id": "distinct-bridge-480",
+      "family": "root-split-distinct",
+      "kind": "cached-parts",
+      "count": 480,
+      "seed": 940223,
+      "pattern": "distinct",
+      "transform": "unit-bridge",
+      "expected_status": "SAT"
+    },
+    {
+      "id": "contradictory-bridge",
+      "family": "root-conflict",
+      "kind": "cached-parts",
+      "count": 400,
+      "seed": 940247,
+      "pattern": "altered",
+      "transform": "unit-bridge",
+      "expected_status": "UNSAT"
+    },
+    {
+      "id": "entangled-no-units",
+      "family": "no-gate-control",
+      "kind": "planted",
+      "variables": 140,
+      "count": 490,
+      "seed": 940261,
+      "transform": "literal-order",
+      "expected_status": "SAT"
+    }
+  ],
+  "storage_note": "The branch comparison uses a 1 MiB file cap in both arms. No measurement took place before reducing the file cap."
+}

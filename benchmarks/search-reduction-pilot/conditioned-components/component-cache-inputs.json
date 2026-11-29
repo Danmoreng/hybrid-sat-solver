@@ -1,0 +1,165 @@
+{
+  "exact_tweet_reproduction": false,
+  "instances": [
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "cache-distinct-mixed",
+      "original_source_path": "cache-distinct-mixed.source.json",
+      "original_source_sha256": "d45a6282e6a22ff086303620b46898482232a7a08460a8111116998673d208f6",
+      "path": "cache-distinct-mixed.cnf",
+      "semantic_parameters": {
+        "count": 180,
+        "expected_status": "SAT",
+        "family": "distinct-control",
+        "id": "cache-distinct-mixed",
+        "kind": "cached-parts",
+        "pattern": "distinct",
+        "seed": 287421,
+        "variables": 2160
+      },
+      "sha256": "24bbe4b7f45700d50a397febf14ebfa0d51af2a16ef8d1b893b6173cb863aa24",
+      "source_family": "distinct-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "UNSAT",
+      "format": "cnf",
+      "instance_id": "cache-altered-unsat",
+      "original_source_path": "cache-altered-unsat.source.json",
+      "original_source_sha256": "1c5712681239a5cb94033191baec2421d8ae2c1106bbf259fe4243c4a1d9ead9",
+      "path": "cache-altered-unsat.cnf",
+      "semantic_parameters": {
+        "count": 60,
+        "expected_status": "UNSAT",
+        "family": "scope-control",
+        "id": "cache-altered-unsat",
+        "kind": "cached-parts",
+        "pattern": "altered",
+        "seed": 287421,
+        "variables": 720
+      },
+      "sha256": "2e19fcb8ba4cc6b386e195056310eb367ca35f4a1cb1a0fd7578fc4cf148c2cb",
+      "source_family": "scope-control",
+      "split": "regression"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "unit-bridge-400",
+      "original_source_path": "unit-bridge-400.source.json",
+      "original_source_sha256": "ebfc0196f329e4cb4db0d3cb7e401011c5206336471476e572112b3b8ce7b298",
+      "path": "unit-bridge-400.cnf",
+      "semantic_parameters": {
+        "count": 400,
+        "expected_status": "SAT",
+        "family": "root-split",
+        "id": "unit-bridge-400",
+        "kind": "cached-parts",
+        "pattern": "reordered",
+        "seed": 940181,
+        "transform": "unit-bridge",
+        "variables": 4801
+      },
+      "sha256": "c0211e07f6dea9d8d113eb191beb5ff43695d16ee63bbba89f529c15be7a4373",
+      "source_family": "root-split",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "unit-bridge-640",
+      "original_source_path": "unit-bridge-640.source.json",
+      "original_source_sha256": "5da20ef0dda507d7f0d40111e92c3c6e81446b2c73a548b3dc82963d9dd2b4a1",
+      "path": "unit-bridge-640.cnf",
+      "semantic_parameters": {
+        "count": 640,
+        "expected_status": "SAT",
+        "family": "root-split",
+        "id": "unit-bridge-640",
+        "kind": "cached-parts",
+        "pattern": "reordered",
+        "seed": 940201,
+        "transform": "unit-bridge",
+        "variables": 7681
+      },
+      "sha256": "454b39fa49ea1ae55a80a82a46485a00b584cb013096cf6cd29c1db188f4a9fc",
+      "source_family": "root-split",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "distinct-bridge-480",
+      "original_source_path": "distinct-bridge-480.source.json",
+      "original_source_sha256": "8605341c094854ee239b8984921bb372163078a7b9c7bab6b7588f1e0654d35f",
+      "path": "distinct-bridge-480.cnf",
+      "semantic_parameters": {
+        "count": 480,
+        "expected_status": "SAT",
+        "family": "root-split-distinct",
+        "id": "distinct-bridge-480",
+        "kind": "cached-parts",
+        "pattern": "distinct",
+        "seed": 940223,
+        "transform": "unit-bridge",
+        "variables": 5761
+      },
+      "sha256": "68b1da07b29e4ce585a32dba0ecb7f58c7442584823c64debfe75803484d8848",
+      "source_family": "root-split-distinct",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "UNSAT",
+      "format": "cnf",
+      "instance_id": "contradictory-bridge",
+      "original_source_path": "contradictory-bridge.source.json",
+      "original_source_sha256": "fba0dd992b25d8b26939a5a94002856aa563810fdc9d0d4647d1fe50158a58ee",
+      "path": "contradictory-bridge.cnf",
+      "semantic_parameters": {
+        "count": 400,
+        "expected_status": "UNSAT",
+        "family": "root-conflict",
+        "id": "contradictory-bridge",
+        "kind": "cached-parts",
+        "pattern": "altered",
+        "seed": 940247,
+        "transform": "unit-bridge",
+        "variables": 4801
+      },
+      "sha256": "33d9bdb6efec41d344897164ab9e4765272811a40aceb966bcbc884b5ccd8979",
+      "source_family": "root-conflict",
+      "split": "confirmation"
+    },
+    {
+      "encoding_commit": "e84d8cd",
+      "expected_status": "SAT",
+      "format": "cnf",
+      "instance_id": "entangled-no-units",
+      "original_source_path": "entangled-no-units.source.json",
+      "original_source_sha256": "f1e9cb41b5040f8a07091716478856eb12d5ff6841ba89e810f5fc883c0402c0",
+      "path": "entangled-no-units.cnf",
+      "semantic_parameters": {
+        "count": 490,
+        "expected_status": "SAT",
+        "family": "no-gate-control",
+        "id": "entangled-no-units",
+        "kind": "planted",
+        "seed": 940261,
+        "transform": "literal-order",
+        "variables": 140
+      },
+      "sha256": "c8938e493496e3c9a55cc45105affed4727306cde71f54ee2fbc1f90efd0a321",
+      "source_family": "no-gate-control",
+      "split": "confirmation"
+    }
+  ],
+  "suite": "component-cache",
+  "timing_regime": "identical_cnf_end_to_end"
+}
