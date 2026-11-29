@@ -1,0 +1,25 @@
+{
+  "reference_commit": "3d325bd",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 5,
+  "solver_seconds": 2,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1073741824,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "control_manifest": "cube-and-conquer.json",
+  "control_cases": ["cube-two-switch-42-late-sat", "cube-two-switch-70-unsat", "cube-pigeon-control"],
+  "fresh_cases": [
+    {"name":"fresh-42-early","kind":"cube-guarded","vertices":42,"seed":823521,"sat_cube":0,"expected":"SAT"},
+    {"name":"fresh-42-late","kind":"cube-guarded","vertices":42,"seed":823559,"sat_cube":3,"expected":"SAT"},
+    {"name":"fresh-42-unsat","kind":"cube-guarded","vertices":42,"seed":823561,"sat_cube":-1,"expected":"UNSAT"},
+    {"name":"fresh-56-late","kind":"cube-guarded","vertices":56,"seed":823579,"sat_cube":3,"expected":"SAT"},
+    {"name":"fresh-56-unsat","kind":"cube-guarded","vertices":56,"seed":823583,"sat_cube":-1,"expected":"UNSAT"},
+    {"name":"fresh-70-late","kind":"cube-guarded","vertices":70,"seed":823621,"sat_cube":3,"expected":"SAT"},
+    {"name":"fresh-70-unsat","kind":"cube-guarded","vertices":70,"seed":823637,"sat_cube":-1,"expected":"UNSAT"}
+  ],
+  "policy": ["--xor=off", "--proof-format=auto-binary", "--counting=off", "--timing"],
+  "comparison": ["--decompose=cubes", "--decompose=cubes-incremental", "--decompose=cubes-rebuild"]
+}

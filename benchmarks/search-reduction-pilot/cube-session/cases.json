@@ -1,0 +1,102 @@
+[
+  {
+    "clauses": 672,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "fresh-42-early.cnf",
+    "input_sha256": "70ef3172732129be0f1b72a9103cbf7af39cea717821cbf4242d66849cf077d0",
+    "name": "fresh-42-early",
+    "split": "confirmation",
+    "variables": 254
+  },
+  {
+    "clauses": 672,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "fresh-42-late.cnf",
+    "input_sha256": "90c65c891913c382137852863380e914bcd7abcfbcaf556ecd7f6650f2c54fd2",
+    "name": "fresh-42-late",
+    "split": "confirmation",
+    "variables": 254
+  },
+  {
+    "clauses": 672,
+    "expected": "UNSAT",
+    "family": "cube-guarded",
+    "file": "fresh-42-unsat.cnf",
+    "input_sha256": "04d48c68bee948e1693659ead4a917f262acce4ba4b9af7226be89081b8ee2a4",
+    "name": "fresh-42-unsat",
+    "split": "confirmation",
+    "variables": 254
+  },
+  {
+    "clauses": 896,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "fresh-56-late.cnf",
+    "input_sha256": "edd81d16655202953ee4409d5831cb858c84185c1e850e507b6817d0a1f3ac53",
+    "name": "fresh-56-late",
+    "split": "confirmation",
+    "variables": 338
+  },
+  {
+    "clauses": 896,
+    "expected": "UNSAT",
+    "family": "cube-guarded",
+    "file": "fresh-56-unsat.cnf",
+    "input_sha256": "ee53f1763529d9e9a989ae30cd944a6afadb9864f7ee0d3e79fba7abfa816266",
+    "name": "fresh-56-unsat",
+    "split": "confirmation",
+    "variables": 338
+  },
+  {
+    "clauses": 1120,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "fresh-70-late.cnf",
+    "input_sha256": "aa8ebb2ad2b25fd87d162e3db16a7cee61acce7e57527f3d94fc7cc416965099",
+    "name": "fresh-70-late",
+    "split": "confirmation",
+    "variables": 422
+  },
+  {
+    "clauses": 1120,
+    "expected": "UNSAT",
+    "family": "cube-guarded",
+    "file": "fresh-70-unsat.cnf",
+    "input_sha256": "0468257b3c36e31095ff0504fd77c945429262e984bb270853134efc248d23f3",
+    "name": "fresh-70-unsat",
+    "split": "confirmation",
+    "variables": 422
+  },
+  {
+    "clauses": 672,
+    "expected": "SAT",
+    "family": "cube-guarded",
+    "file": "cube-two-switch-42-late-sat.cnf",
+    "input_sha256": "168543c3ccdfedf76462e78c3b7f770dbf6b674bcf5417692786edb90e0de66f",
+    "name": "cube-two-switch-42-late-sat",
+    "split": "regression",
+    "variables": 254
+  },
+  {
+    "clauses": 1120,
+    "expected": "UNSAT",
+    "family": "cube-guarded",
+    "file": "cube-two-switch-70-unsat.cnf",
+    "input_sha256": "68a8c5789248bc36a290cc88e444c5b73449f363118e5462f802d3801312e2ee",
+    "name": "cube-two-switch-70-unsat",
+    "split": "regression",
+    "variables": 422
+  },
+  {
+    "clauses": 204,
+    "expected": "UNSAT",
+    "family": "pigeonhole",
+    "file": "cube-pigeon-control.cnf",
+    "input_sha256": "9d3cf44ea2c5ff0475e8ace839471cd56afbe7f08c421d4a9539c0e32ac8cc1e",
+    "name": "cube-pigeon-control",
+    "split": "regression",
+    "variables": 56
+  }
+]
