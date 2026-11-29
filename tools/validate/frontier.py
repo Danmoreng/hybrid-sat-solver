@@ -18,6 +18,24 @@ def relation(is_xor, signs, width):
     return table
 
 
+@lru_cache(maxsize=1024)
+def broadcast(table, positions, width):
+    """Expand a factor into the union scope, duplicating each missing coordinate."""
+    filled = len(positions)
+    for position in range(width):
+        if position in positions:
+            continue
+        span = 1 << position
+        mask = (1 << span) - 1
+        expanded = 0
+        for start in range(0, 1 << filled, span):
+            chunk = (table >> start) & mask
+            expanded |= (chunk | (chunk << span)) << (2 * start)
+        table = expanded
+        filled += 1
+    return table
+
+
 def contradiction(variables, rows):
     buckets = [{} for _ in range(variables + 1)]
     work = 25_000_000
@@ -46,19 +64,17 @@ def contradiction(variables, rows):
         if work < 0:
             raise ValueError("frontier checker work limit exceeded")
         positions = {v: i for i, v in enumerate(scope)}
-        indexed = [(tuple(positions[v] for v in support), allowed) for support, allowed in factors.items()]
-        lower_mask = (1 << (len(scope) - 1)) - 1
-        projection = 0
-        for assignment in range(1 << len(scope)):
-            for indices, allowed in indexed:
-                index = sum(((assignment >> position) & 1) << k for k, position in enumerate(indices))
-                if not allowed & (1 << index):
-                    break
-            else:
-                projection |= 1 << (assignment & lower_mask)
-        if not projection:
-            return True
-        if projection != (1 << (lower_mask + 1)) - 1:
+        assignments = 1 << len(scope)
+        combined = (1 << assignments) - 1
+        for support, allowed in factors.items():
+            indices = tuple(positions[var] for var in support)
+            combined &= broadcast(allowed, indices, len(scope))
+            if not combined:
+                return True
+        half = assignments >> 1
+        lower_table = (1 << half) - 1
+        projection = (combined & lower_table) | (combined >> half)
+        if projection != lower_table:
             reduced = scope[:-1]
             bucket = buckets[reduced[-1]]
             bucket[reduced] = bucket[reduced] & projection if reduced in bucket else projection

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/validate"))
 sys.path.insert(0, str(ROOT / "tools/bench"))
 from model import read_formula, read_model
-from frontier import contradiction
+from frontier import broadcast, contradiction
 from generate import encode, frontier_path
 
 VERIFY = ROOT / "tools/validate/component.py"
@@ -190,6 +190,19 @@ def frontier_components(exe, directory):
     assert valid(rows, [], read_model(result.stdout.splitlines(), 3))
 
 
+def frontier_aligned_factors():
+    rng = random.Random(6504)
+    for width in range(1, 9):
+        for size in range(width + 1):
+            for positions in combinations(range(width), size):
+                table = rng.getrandbits(1 << size)
+                expected = 0
+                for assignment in range(1 << width):
+                    index = sum(((assignment >> position) & 1) << k for k, position in enumerate(positions))
+                    expected |= ((table >> index) & 1) << assignment
+                assert broadcast(table, positions, width) == expected
+
+
 def ordered_frontier(exe, directory):
     source = directory / "ordered.xnf"
     proof, bad = directory / "ordered.proof", directory / "ordered-bad.proof"
@@ -319,6 +332,7 @@ if __name__ == "__main__":
         separator(args.candidate, directory)
         cached_components(args.candidate, directory)
         frontier_components(args.candidate, directory)
+        frontier_aligned_factors()
         ordered_frontier(args.candidate, directory)
         symmetry(args.candidate, directory)
         abstraction(args.candidate, directory)
