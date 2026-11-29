@@ -1,0 +1,77 @@
+[
+  {
+    "clauses": 0,
+    "expected": "SAT",
+    "family": "binary-forest",
+    "file": "binary-forest-native.xnf",
+    "input_sha256": "19f2e3f9bd2ed9e0b72cfb0c562bc5b9b614bee4480abfdbb3adb27face29a2a",
+    "name": "binary-forest-native",
+    "native": true,
+    "split": "confirmation",
+    "variables": 1536
+  },
+  {
+    "clauses": 3060,
+    "expected": "SAT",
+    "family": "binary-forest",
+    "file": "binary-forest-cnf.cnf",
+    "input_sha256": "c886ffa64b0b41f555c32b0d6121ab3edaab68de5070d4ba41af3bde11bcac3f",
+    "name": "binary-forest-cnf",
+    "split": "confirmation",
+    "variables": 1536
+  },
+  {
+    "clauses": 0,
+    "expected": "SAT",
+    "family": "binary-forest",
+    "file": "mixed-binary-ternary-native.xnf",
+    "input_sha256": "628dd6c7d3d6ebc9bd443bdebb7c99084259ed8e602246279f1af323b5c9c5bd",
+    "name": "mixed-binary-ternary-native",
+    "native": true,
+    "split": "confirmation",
+    "variables": 1096
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "tseitin",
+    "file": "ternary-local-unsat.xnf",
+    "input_sha256": "941d12e6d4df70d38648cd60d161eca9b02249c439818708ff347f27eefb9df0",
+    "name": "ternary-local-unsat",
+    "native": true,
+    "split": "confirmation",
+    "variables": 66
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "oversized-cycle",
+    "file": "binary-cross-block-unsat.xnf",
+    "input_sha256": "bd85ba9b98aee20b3a95ebdf999f91b41fbb8308cb5c99232fde37148d512748",
+    "name": "binary-cross-block-unsat",
+    "native": true,
+    "split": "confirmation",
+    "variables": 603
+  },
+  {
+    "clauses": 0,
+    "expected": "UNSAT",
+    "family": "affine-system",
+    "file": "higher-arity-cross-block-unsat.xnf",
+    "input_sha256": "e64524eb3c6904619180c1cd4b6d9fb52b658ecf8089752e84dd309504219867",
+    "name": "higher-arity-cross-block-unsat",
+    "native": true,
+    "split": "confirmation",
+    "variables": 820
+  },
+  {
+    "clauses": 490,
+    "expected": "SAT",
+    "family": "planted",
+    "file": "abstraction-no-gate.cnf",
+    "input_sha256": "1167155efc7cee30613a20cbc4557167b54bb0cbba8ce504ba55526c2f992f5f",
+    "name": "abstraction-no-gate",
+    "split": "regression",
+    "variables": 140
+  }
+]

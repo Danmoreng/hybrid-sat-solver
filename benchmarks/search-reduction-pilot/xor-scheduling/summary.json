@@ -1,0 +1,506 @@
+[
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.0326220850001846,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03257122499962861,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03269541499957995,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.032470403999468544,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03257016600036877,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.0325519340003666,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.0326180750007552,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03265200500118226,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "abstraction-no-gate",
+    "checked_par2_median_s": 0.03268857500006561,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.043407397000919445,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.04328067700043903,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.043694816999959585,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.043453796999529004,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.04355256700000609,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.039630391000173404,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.04355685599966819,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.04341670700068789,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "binary-cross-block-unsat",
+    "checked_par2_median_s": 0.043992356999297044,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.042589787999531836,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.0442302870005733,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.04279329899964068,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.0437610870003482,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.043080147999717155,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.03607601200019417,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.04256923800039658,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.042791828000190435,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-cnf",
+    "checked_par2_median_s": 0.04281935800008796,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.04266707900114852,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.04443880700000591,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.04288870799973665,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.044174478000059025,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.042683439000029466,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.03637623299982806,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.04392713799916237,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.042326118999881146,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "binary-forest-native",
+    "checked_par2_median_s": 0.042906249000225216,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09314165800060437,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09341412000048877,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.092671239000083,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09356000800107722,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09305586900063645,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.04136116800054879,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09223377000034816,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09324483900036284,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "higher-arity-cross-block-unsat",
+    "checked_par2_median_s": 0.09380097800021758,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.038877541000147176,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.040156930000193825,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.03883905099974072,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.040045789999567205,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.0390096020009878,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.03461460400012584,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.03868492099991272,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.0387436910004908,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "mixed-binary-ternary-native",
+    "checked_par2_median_s": 0.03894172099990101,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.038859250000314205,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "degree-two-graph",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03894923999996536,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-all",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03905127999951219,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "diagnostic-gated",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.039102279999497114,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-all",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03878695200000948,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "maintained-gated",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.0378715419992659,
+    "constructions": 0,
+    "trials": 3,
+    "variant": "packed-affine",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03914221100058057,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "prior",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03914640099992539,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root",
+    "verified": 3
+  },
+  {
+    "case": "ternary-local-unsat",
+    "checked_par2_median_s": 0.03910981100034405,
+    "constructions": 1,
+    "trials": 3,
+    "variant": "root-blocks",
+    "verified": 3
+  }
+]

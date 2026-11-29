@@ -1,0 +1,33 @@
+{
+  "reference_commit": "9b97ee5",
+  "cpu": 5,
+  "smt_sibling": 11,
+  "repetitions": 3,
+  "solver_seconds": 3,
+  "checker_seconds": 180,
+  "address_space_bytes": 8589934592,
+  "proof_file_bytes": 1048576,
+  "target_checked_gain": 0.20,
+  "general_par2_loss_ceiling": 0.05,
+  "control_cases": ["abstraction-no-gate"],
+  "fresh_cases": [
+    {"name":"binary-forest-native","kind":"binary-forest","components":6,"seed":92849,"native":true,"expected":"SAT"},
+    {"name":"binary-forest-cnf","kind":"binary-forest","components":6,"seed":92849,"native":false,"expected":"SAT"},
+    {"name":"mixed-binary-ternary-native","kind":"binary-forest","components":4,"seed":92861,"ternary":true,"native":true,"expected":"SAT"},
+    {"name":"ternary-local-unsat","kind":"tseitin","vertices":44,"seed":92867,"sat":false,"native":true,"expected":"UNSAT"},
+    {"name":"binary-cross-block-unsat","kind":"oversized-cycle","variables":603,"sat":false,"native":true,"expected":"UNSAT"},
+    {"name":"higher-arity-cross-block-unsat","kind":"affine-system","variables":820,"free":16,"seed":92879,"native":true,"expected":"UNSAT"}
+  ],
+  "policy": ["--proof-format=auto-binary", "--counting=off", "--cdcl-chrono=off", "--timing"],
+  "comparison": [
+    "--xor=root",
+    ["--xor=root", "--xor-split=root"],
+    ["--xor=root", "--xor-graph=degree-two"],
+    ["--xor=pivot", "--xor-observation=all"],
+    ["--xor=pivot", "--xor-observation=gated"],
+    ["--xor=pivot", "--xor-observation=all", "--xor-component-stats"],
+    ["--xor=pivot", "--xor-observation=gated", "--xor-component-stats"],
+    ["--xor=root", "--affine-decision=packed"]
+  ],
+  "comparison_labels": ["root", "root-blocks", "degree-two-graph", "maintained-all", "maintained-gated", "diagnostic-all", "diagnostic-gated", "packed-affine"]
+}
